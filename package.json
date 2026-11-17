@@ -1,0 +1,10 @@
+{
+  "name": "sherwood-rush",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node funtico-launch-server.mjs"
+  }
+}
