@@ -30,6 +30,27 @@ body {
 
 button { color: inherit; font: inherit; }
 button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.studio-credit { margin: 0 0 10px; color: #b7c5d6; font: 600 .65rem var(--display); letter-spacing: .2em; }
+.combo-progress { width: min(960px, 100%); margin: 0 auto 10px; display: flex; align-items: center; gap: 12px; }
+.combo-progress[hidden] { display: none; }
+.combo-progress span { flex: 0 0 125px; color: #c3cedd; font: 600 .7rem var(--display); }
+.combo-progress progress { width: 100%; height: 4px; border: 0; background: #202638; accent-color: var(--magenta); }
+.combo-progress progress::-webkit-progress-bar { background: #202638; }
+.combo-progress progress::-webkit-progress-value { background: var(--magenta); }
+.combo-progress progress::-moz-progress-bar { background: var(--magenta); }
+#pauseScreen h2 { margin: 0; font: 700 clamp(1.6rem, 4vw, 2.5rem) var(--display); }
+#helpDialog { width: min(560px, calc(100% - 24px)); max-height: calc(100svh - 32px); padding: 24px; color: var(--text); background: #0a0e18; border: 1px solid #36485b; border-radius: 12px; }
+#helpDialog::backdrop { background: rgba(2, 4, 10, .85); }
+#helpDialog form { display: flex; justify-content: flex-end; }
+#helpDialog h2 { margin: 12px 0; font: 700 1.8rem var(--display); }
+#helpDialog p, .help-rules dd { color: #b8c4d4; font-size: .85rem; line-height: 1.6; }
+.help-rules { margin-bottom: 0; }
+.help-rules > div { padding: 12px 0; border-top: 1px solid var(--line); }
+.help-rules dt { margin-bottom: 4px; font-weight: 600; }
+.help-rules dd { margin: 0; }
+.power-symbol { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 5px; border: 1px solid currentColor; border-radius: 7px; }
+.power-symbol.overdrive { color: var(--amber); }
+.power-symbol.shield { color: var(--lime); }
 .hidden { display: none !important; }
 
 .app-shell { width: min(1220px, 100%); min-height: 100vh; margin: 0 auto; padding: 0 24px 28px; }

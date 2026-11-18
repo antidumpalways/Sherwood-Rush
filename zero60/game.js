@@ -33,6 +33,15 @@
   const restartButton = document.getElementById("restartButton");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
   const rankStat = document.getElementById("rankStat");
+  const helpButton = document.getElementById("helpButton");
+  const helpDialog = document.getElementById("helpDialog");
+  const pauseScreen = document.getElementById("pauseScreen");
+  const resumeButton = document.getElementById("resumeButton");
+  const comboProgress = document.getElementById("comboProgress");
+  const comboHint = document.getElementById("comboHint");
+  const comboMeter = document.getElementById("comboMeter");
+  const soundButton = document.getElementById("soundButton");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   const ui = {
     score: document.getElementById("score"),
@@ -65,6 +74,7 @@
   function createState() {
     return {
       running: false,
+      paused: false,
       elapsed: 0,
       timeLeft: RUN_TIME,
       score: 0,
@@ -86,6 +96,7 @@
 
   function loadProgress() {
     try {
+      soundEnabled = localStorage.getItem("sherwood-rush-sound") !== "off";
       const savedBest = Number(localStorage.getItem("sherwood60-best"));
       if (Number.isSafeInteger(savedBest) && savedBest > 0) bestScore = savedBest;
       const saved = JSON.parse(localStorage.getItem("sherwood60-history") || "[]");
@@ -136,6 +147,10 @@
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    state.targets.forEach(target => {
+      target.x *= rect.width / width;
+      target.y *= rect.height / height;
+    });
     width = rect.width;
     height = rect.height;
     canvas.width = Math.floor(width * ratio);
@@ -156,6 +171,10 @@
     explorerResult.hidden = true;
     explorerStatus.hidden = true;
     state.running = true;
+    helpButton.disabled = true;
+    historyTab.disabled = true;
+    pauseScreen.classList.add("hidden");
+    comboProgress.hidden = false;
     startScreen.classList.add("hidden");
     resultScreen.classList.add("hidden");
     timerWrap.classList.remove("frenzy");
@@ -169,6 +188,11 @@
 
   function finishGame() {
     state.running = false;
+    state.paused = false;
+    pauseScreen.classList.add("hidden");
+    comboProgress.hidden = true;
+    helpButton.disabled = false;
+    historyTab.disabled = false;
     state.targets = [];
     const isBest = state.score > bestScore;
     if (isBest) bestScore = state.score;
@@ -327,14 +351,35 @@
   function loop(now) {
     const delta = Math.min((now - lastFrame) / 1000, .05);
     lastFrame = now;
-    if (state.running) update(delta);
+    if (state.running && !state.paused) update(delta);
     draw();
-    animationId = state.running ? requestAnimationFrame(loop) : null;
+    animationId = state.running && !state.paused ? requestAnimationFrame(loop) : null;
+  }
+
+  function pausePractice() {
+    if (!state.running || state.paused || state.explorerRunId) return;
+    state.paused = true;
+    pauseScreen.classList.remove("hidden");
+    resumeButton.focus({ preventScroll: true });
+  }
+
+  function resumePractice() {
+    if (!state.paused) return;
+    state.paused = false;
+    pauseScreen.classList.add("hidden");
+    lastFrame = performance.now();
+    ensureAudio();
+    if (!animationId) animationId = requestAnimationFrame(loop);
   }
 
   function update(delta) {
     state.elapsed = state.explorerRunId ? (performance.now() - state.startedAt) / 1000 : state.elapsed + delta;
     state.timeLeft = Math.max(0, RUN_TIME - state.elapsed);
+    if (state.timeLeft <= 0) {
+      finishGame();
+      updateHud();
+      return;
+    }
 
     if (!state.frenzyStarted && state.timeLeft <= 10) {
       state.frenzyStarted = true;
@@ -384,7 +429,6 @@
     state.particles = state.particles.filter(particle => particle.life > 0);
     state.shake = Math.max(0, state.shake - delta * 20);
 
-    if (state.timeLeft <= 0) finishGame();
     updateHud();
   }
 
@@ -424,7 +468,13 @@
   }
 
   function handlePointer(event) {
-    if (!state.running) return;
+    if (!state.running || state.paused) return;
+    if (state.explorerRunId && performance.now() - state.startedAt >= RUN_TIME * 1000) {
+      state.timeLeft = 0;
+      finishGame();
+      updateHud();
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) * (width / rect.width);
     const y = (event.clientY - rect.top) * (height / rect.height);
@@ -529,19 +579,28 @@
     ui.timer.textContent = Math.ceil(state.timeLeft).toString().padStart(2, "0");
     ui.combo.textContent = state.combo;
     ui.multiplier.textContent = `×${getMultiplier()}`;
+    const milestones = [0, 5, 12, 20, 30];
+    const multiplier = getMultiplier();
+    const goal = milestones[multiplier] || 30;
+    const floor = milestones[multiplier - 1];
+    comboMeter.max = goal - floor || 1;
+    comboMeter.value = multiplier === 5 ? comboMeter.max : state.combo - floor;
+    comboHint.textContent = multiplier === 5
+      ? "×5 MAX MULTIPLIER"
+      : `${goal - state.combo} ${goal - state.combo === 1 ? "hit" : "hits"} to ×${multiplier + 1}`;
     timerProgress.style.strokeDasharray = CIRCUMFERENCE;
     timerProgress.style.strokeDashoffset = CIRCUMFERENCE * (1 - state.timeLeft / RUN_TIME);
     const powerParts = [];
     if (state.elapsed < state.overdriveUntil) powerParts.push(`OVERDRIVE ${Math.ceil(state.overdriveUntil - state.elapsed)}s`);
     if (state.shield > 0) powerParts.push(`SHIELD ×${state.shield}`);
     ui.powerStatus.classList.toggle("active", powerParts.length > 0);
-    ui.powerStatus.querySelector("strong").textContent = powerParts.join(" / ") || "STANDBY";
+    ui.powerStatus.querySelector("strong").textContent = powerParts.join(" / ") || "INACTIVE";
   }
 
   function draw() {
     context.save();
     context.clearRect(0, 0, width, height);
-    if (state.shake > 0) context.translate((Math.random() - .5) * state.shake, (Math.random() - .5) * state.shake);
+    if (state.shake > 0 && !reducedMotion.matches) context.translate((Math.random() - .5) * state.shake, (Math.random() - .5) * state.shake);
     drawBackground();
     state.targets.forEach(drawTarget);
     state.particles.forEach(drawParticle);
@@ -707,20 +766,38 @@
   document.getElementById("brandButton").addEventListener("click", () => {
     showView("arena");
     if (state.running || explorerBusy) return;
+    state = createState();
+    comboProgress.hidden = true;
+    updateHud();
+    timerWrap.classList.remove("frenzy");
+    frenzyBanner.classList.remove("show");
+    draw();
     startScreen.classList.remove("hidden");
     resultScreen.classList.add("hidden");
   });
-  document.getElementById("soundButton").addEventListener("click", event => {
+  helpButton.addEventListener("click", () => {
+    if (!state.running && !explorerBusy) helpDialog.showModal();
+  });
+  resumeButton.addEventListener("click", resumePractice);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pausePractice();
+  });
+  soundButton.addEventListener("click", event => {
     soundEnabled = !soundEnabled;
     event.currentTarget.classList.toggle("muted", !soundEnabled);
     event.currentTarget.setAttribute("aria-pressed", String(soundEnabled));
+    try {
+      localStorage.setItem("sherwood-rush-sound", soundEnabled ? "on" : "off");
+    } catch {
+      // Sound remains available when browser storage is blocked.
+    }
     if (soundEnabled) tone(440, .08, "sine", .035);
   });
   colorButtons.forEach(button => button.addEventListener("click", () => selectColor(button.dataset.color)));
   canvas.addEventListener("pointerdown", handlePointer);
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", event => {
-    if (gameView.classList.contains("hidden") || explorerBusy || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (gameView.classList.contains("hidden") || helpDialog.open || state.paused || explorerBusy || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["1", "2", "3", "4"].includes(event.key)) selectColor(COLOR_KEYS[Number(event.key) - 1]);
     if (event.repeat || state.running) return;
     if (event.code === "Space" && event.target === document.body && !startScreen.classList.contains("hidden")) {
@@ -734,6 +811,8 @@
 
   resizeCanvas();
   loadProgress();
+  soundButton.classList.toggle("muted", !soundEnabled);
+  soundButton.setAttribute("aria-pressed", String(soundEnabled));
   ui.bestScore.textContent = formatScore(bestScore);
   updateHud();
   draw();

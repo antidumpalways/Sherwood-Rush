@@ -23,6 +23,7 @@
       <nav class="top-actions" aria-label="Game navigation">
         <button class="nav-button active" id="arenaTab" type="button" aria-current="page">Arena</button>
         <button class="nav-button" id="historyTab" type="button">History</button>
+        <button class="nav-button" id="helpButton" type="button" aria-haspopup="dialog">How to play</button>
         <button class="sound-button" id="soundButton" type="button" aria-label="Sound" aria-pressed="true">
           <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a4.5 4.5 0 0 0-2-4.03v8.05A4.5 4.5 0 0 0 16.5 12Z"/><path d="M14.5 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/></svg>
           <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 4 0 5-4v14l-5-4H4V9Zm12.2-.6 1.4-1.4 2.4 2.4L22.4 7l1.4 1.4-2.4 2.4 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4Z"/></svg>
@@ -52,6 +53,10 @@
           </div>
         </div>
 
+        <div class="combo-progress" id="comboProgress" hidden>
+          <span id="comboHint">5 hits to ×2</span>
+          <progress id="comboMeter" max="5" value="0" aria-label="Combo progress toward the next multiplier"></progress>
+        </div>
         <div class="game-frame" id="gameFrame">
           <canvas id="gameCanvas" aria-label="Game arena. Select a color and hit targets with the matching number."></canvas>
           <div class="scanlines" aria-hidden="true"></div>
@@ -61,6 +66,7 @@
           <div class="toast" id="toast" aria-hidden="true"></div>
 
           <div class="start-screen panel-screen" id="startScreen">
+            <p class="studio-credit">RINOVA GAMES</p>
             <h1>SHERWOOD <span>RUSH</span></h1>
             <p class="lead">Match targets and build combos in a 60-second score attack.</p>
             <div class="how-to">
@@ -73,6 +79,12 @@
               <button class="secondary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
             </div>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
+          </div>
+
+          <div class="panel-screen hidden" id="pauseScreen">
+            <h2>Practice paused</h2>
+            <p class="lead">Pick up where you left off.</p>
+            <button class="primary-button" id="resumeButton" type="button">RESUME PRACTICE</button>
           </div>
 
           <div class="result-screen panel-screen hidden" id="resultScreen">
@@ -103,7 +115,7 @@
             <button class="color-button lime" data-color="lime" type="button" aria-label="Lime, 3" aria-pressed="false"><kbd>3</kbd><span></span></button>
             <button class="color-button amber" data-color="amber" type="button" aria-label="Amber, 4" aria-pressed="false"><kbd>4</kbd><span></span></button>
           </div>
-          <div class="power-status" id="powerStatus"><span>POWER-UP</span><strong>STANDBY</strong></div>
+          <div class="power-status" id="powerStatus"><span>POWER-UP</span><strong>INACTIVE</strong></div>
         </div>
       </section>
 
@@ -122,6 +134,19 @@
       </section>
     </main>
   </div>
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <form method="dialog"><button class="back-button" autofocus>CLOSE</button></form>
+    <h2 id="helpTitle">How to play</h2>
+    <p>Select a color with the buttons or keys 1–4, then tap targets with the matching number.</p>
+    <dl class="help-rules">
+      <div><dt>Build your combo</dt><dd>Consecutive matches raise your multiplier at 5, 12, 20, and 30 hits, up to ×5.</dd></div>
+      <div><dt>Avoid penalties</dt><dd>An empty tap costs 100 points. A wrong color costs 150. Red crosses cost 750. Each resets your combo. An expired target costs 75 points and two combo hits.</dd></div>
+      <div><dt><span class="power-symbol overdrive">×2</span> Overdrive</dt><dd>Tap the gold hexagon for double points for seven seconds. Any active color works.</dd></div>
+      <div><dt><span class="power-symbol shield">+</span> Shield</dt><dd>Tap the green hexagon to block one red-cross hit. Hold up to two shields. Any active color works.</dd></div>
+      <div><dt>Finish with Frenzy</dt><dd>The final ten seconds double your points. Overdrive stacks with Frenzy.</dd></div>
+      <div><dt>Practice and Explorer</dt><dd>Practice saves on this device and pauses when you leave the tab. Explorer submits your score to Funtico and its timer keeps running.</dd></div>
+    </dl>
+  </dialog>
   <script src="game.js"></script>
 </body>
 </html>
