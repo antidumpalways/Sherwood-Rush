@@ -8,16 +8,20 @@
     amber: "#ffb800"
   };
   const COLOR_KEYS = Object.keys(COLORS);
+  const colorButtons = document.querySelectorAll(".color-button");
+  const scoreFormat = new Intl.NumberFormat("en-US");
+  const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const RUN_TIME = 60;
   const CIRCUMFERENCE = 2 * Math.PI * 33;
 
   const canvas = document.getElementById("gameCanvas");
   const context = canvas.getContext("2d");
-  const gameFrame = document.getElementById("gameFrame");
   const startScreen = document.getElementById("startScreen");
   const resultScreen = document.getElementById("resultScreen");
   const gameView = document.getElementById("gameView");
-  const tournamentView = document.getElementById("tournamentView");
+  const historyView = document.getElementById("historyView");
+  const arenaTab = document.getElementById("arenaTab");
+  const historyTab = document.getElementById("historyTab");
   const timerProgress = document.getElementById("timerProgress");
   const timerWrap = document.getElementById("timerWrap");
   const frenzyBanner = document.getElementById("frenzyBanner");
@@ -28,6 +32,7 @@
   const resultLabel = document.getElementById("resultLabel");
   const restartButton = document.getElementById("restartButton");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
+  const rankStat = document.getElementById("rankStat");
 
   const ui = {
     score: document.getElementById("score"),
@@ -41,9 +46,7 @@
     finalCombo: document.getElementById("finalCombo"),
     finalAccuracy: document.getElementById("finalAccuracy"),
     finalTargets: document.getElementById("finalTargets"),
-    finalRank: document.getElementById("finalRank"),
-    boardScore: document.getElementById("boardScore"),
-    boardRank: document.getElementById("boardRank")
+    finalRank: document.getElementById("finalRank")
   };
 
   let state = createState();
@@ -56,6 +59,8 @@
   let toastTimer = null;
   let explorerBusy = false;
   let explorerSessionKey;
+  let bestScore = 0;
+  let runHistory = [];
 
   function createState() {
     return {
@@ -79,61 +84,64 @@
     };
   }
 
-  function loadBest() {
-    const value = Number(localStorage.getItem("sherwood60-best") || 0);
-    ui.bestScore.textContent = formatScore(value);
-    updateBoard(value);
-    return value;
-  }
-
-  function getHistory() {
+  function loadProgress() {
     try {
+      const savedBest = Number(localStorage.getItem("sherwood60-best"));
+      if (Number.isSafeInteger(savedBest) && savedBest > 0) bestScore = savedBest;
       const saved = JSON.parse(localStorage.getItem("sherwood60-history") || "[]");
-      return Array.isArray(saved) ? saved : [];
+      if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
     } catch {
-      return [];
+      return;
     }
   }
 
   function saveHistory() {
     const accuracy = state.attempts ? Math.round((state.hits / state.attempts) * 100) : 0;
-    const entries = getHistory();
-    entries.unshift({
+    runHistory.unshift({
       score: Math.floor(state.score),
       combo: state.bestCombo,
       accuracy,
       targets: state.hits,
+      mode: state.explorerRunId ? "Explorer" : "Practice",
       playedAt: new Date().toISOString()
     });
-    localStorage.setItem("sherwood60-history", JSON.stringify(entries.slice(0, 8)));
+    runHistory.length = Math.min(runHistory.length, 8);
+    try {
+      localStorage.setItem("sherwood60-best", String(bestScore));
+      localStorage.setItem("sherwood60-history", JSON.stringify(runHistory));
+    } catch {
+      return;
+    }
   }
 
   function renderHistory() {
     const historyList = document.getElementById("historyList");
-    const entries = getHistory();
-    if (!entries.length) {
-      historyList.innerHTML = '<div class="history-empty"><strong>BELUM ADA RUN TERSIMPAN</strong><span>Main satu run untuk mulai mengisi arsip skor.</span></div>';
+    if (!runHistory.length) {
+      historyList.innerHTML = '<div class="history-empty"><strong>NO RUNS YET</strong><span>Complete a run to see it here.</span></div>';
       return;
     }
-    historyList.innerHTML = entries.map((entry, index) => {
+    historyList.innerHTML = runHistory.map(entry => {
       const date = new Date(entry.playedAt);
-      const label = Number.isNaN(date.getTime()) ? "Unknown date" : date.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
-      return `<div class="history-row"><span class="run-number">#${String(entries.length - index).padStart(2, "0")}</span><span class="history-date">${label}</span><strong class="history-score">${Number(entry.score).toLocaleString("en-US")}</strong><span class="history-stat">${entry.combo}× combo</span><span class="history-stat">${entry.accuracy}%</span></div>`;
+      const label = Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date);
+      const mode = entry.mode === "Explorer" ? "Explorer" : entry.mode === "Practice" ? "Practice" : "Classic";
+      return `<div class="history-row"><span class="run-number">${mode}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
     }).join("");
   }
 
   function formatScore(value) {
-    return Math.max(0, Math.floor(value)).toString().padStart(6, "0");
+    return scoreFormat.format(Math.max(0, Math.floor(value)));
   }
 
   function resizeCanvas() {
-    const rect = gameFrame.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     width = rect.width;
     height = rect.height;
     canvas.width = Math.floor(width * ratio);
     canvas.height = Math.floor(height * ratio);
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    draw();
   }
 
   function startGame(explorerRunId = null) {
@@ -142,6 +150,9 @@
     state = createState();
     state.explorerRunId = explorerRunId;
     state.startedAt = performance.now();
+    clearTimeout(toastTimer);
+    toast.className = "toast";
+    frenzyBanner.classList.remove("show");
     explorerResult.hidden = true;
     explorerStatus.hidden = true;
     state.running = true;
@@ -159,25 +170,24 @@
   function finishGame() {
     state.running = false;
     state.targets = [];
-    const oldBest = Number(localStorage.getItem("sherwood60-best") || 0);
-    const isBest = state.score > oldBest;
-    if (isBest) localStorage.setItem("sherwood60-best", String(Math.floor(state.score)));
+    const isBest = state.score > bestScore;
+    if (isBest) bestScore = state.score;
     saveHistory();
-    const best = Math.max(oldBest, state.score);
-    ui.bestScore.textContent = formatScore(best);
+    ui.bestScore.textContent = formatScore(bestScore);
     ui.finalScore.textContent = formatScore(state.score);
     ui.finalCombo.textContent = `${state.bestCombo}×`;
     ui.finalAccuracy.textContent = `${state.attempts ? Math.round((state.hits / state.attempts) * 100) : 0}%`;
     ui.finalTargets.textContent = state.hits;
-    const rank = state.explorerRunId ? "#—" : getRank(state.score);
-    ui.finalRank.textContent = rank;
-    resultLabel.textContent = state.explorerRunId ? "FUNTICO STAGING // EXPLORER" : "TOURNAMENT SCORE";
-    restartButton.querySelector("span").textContent = state.explorerRunId ? "PRACTICE RUN" : "RUN IT BACK";
-    leaderboardButton.textContent = state.explorerRunId ? "CEK PERINGKAT" : "VIEW LEADERBOARD";
-    leaderboardButton.disabled = Boolean(state.explorerRunId);
+    const isExplorer = Boolean(state.explorerRunId);
+    ui.finalRank.textContent = "—";
+    rankStat.hidden = !isExplorer;
+    resultLabel.textContent = isExplorer ? "FUNTICO EXPLORER SCORE" : "PRACTICE SCORE";
+    restartButton.textContent = isExplorer ? "PLAY EXPLORER AGAIN" : "PRACTICE AGAIN";
+    leaderboardButton.hidden = !isExplorer;
+    leaderboardButton.disabled = isExplorer;
     ui.newBest.classList.toggle("hidden", !isBest);
-    updateBoard(best);
     resultScreen.classList.remove("hidden");
+    ui.finalScore.focus({ preventScroll: true });
     if (state.explorerRunId) void submitExplorer(state.explorerRunId, Math.floor(state.score));
     tone(520, .12, "sine", .05);
     tone(660, .14, "sine", .04, .12);
@@ -193,28 +203,28 @@
       },
       body: JSON.stringify(data)
     });
-    const result = await response.json();
-    if (action === "rank" && response.status === 404) {
-      throw new Error("Server Explorer lama masih berjalan. Hentikan dengan Ctrl+C dan jalankan ulang.");
-    }
-    if (!response.ok) throw new Error(result.error || "Permintaan ke staging gagal.");
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) throw new Error(result?.error || "Explorer is temporarily unavailable.");
     return result;
   }
 
   async function playExplorer() {
     if (state.running || explorerBusy) return;
     ensureAudio();
+    const status = resultScreen.classList.contains("hidden") ? explorerStatus : explorerResult;
     explorerBusy = true;
     explorerButton.disabled = true;
-    explorerStatus.hidden = false;
-    explorerStatus.textContent = "Membuka sesi Explorer…";
+    restartButton.disabled = true;
+    status.hidden = false;
+    status.textContent = "Joining the free Explorer room…";
     let run;
     try {
       run = await explorerRequest("join", {});
     } catch (error) {
-      explorerStatus.textContent = error.message;
+      status.textContent = error.message;
     } finally {
       explorerButton.disabled = false;
+      restartButton.disabled = false;
       explorerBusy = false;
     }
     if (run?.runId) startGame(run.runId);
@@ -231,26 +241,28 @@
     try {
       const response = await fetch("/api/explorer/status", { cache: "no-store" });
       if (!response.ok) {
-        if (token || location.origin === "http://127.0.0.1:4174") throw new Error("Server Explorer belum siap.");
+        if (token || location.origin === "http://127.0.0.1:4174") throw new Error("Explorer is temporarily unavailable.");
         return;
       }
       const status = await response.json();
-      if (status.provisionalRank !== true) throw new Error("Jalankan ulang server Explorer untuk memuat versi terbaru.");
+      if (status.provisionalRank !== true) throw new Error("Explorer is temporarily unavailable.");
       if (status.needsLaunch) {
         if (!token) {
           explorerStatus.hidden = false;
-          explorerStatus.textContent = "Untuk memainkan Explorer, buka Sherwood Rush dari Funtico staging.";
+          explorerStatus.textContent = "Open Sherwood Rush from Funtico to play Explorer.";
           return;
         }
         const { sessionKey } = await explorerRequest("launch", { token });
-        if (!sessionKey) throw new Error("Sesi Explorer belum tersedia.");
+        if (!sessionKey) throw new Error("Could not start a Funtico session.");
         explorerSessionKey = sessionKey;
       }
       explorerButton.classList.remove("hidden");
-    } catch (error) {
+      explorerStatus.hidden = false;
+      explorerStatus.textContent = "Explorer is free. Scores are submitted to Funtico.";
+    } catch {
       if (token || location.origin === "http://127.0.0.1:4174") {
         explorerStatus.hidden = false;
-        explorerStatus.textContent = error.message;
+        explorerStatus.textContent = "Explorer could not connect. Reopen the game from Funtico, or play Practice.";
       }
     }
   }
@@ -259,7 +271,7 @@
     explorerBusy = true;
     restartButton.disabled = true;
     explorerResult.hidden = false;
-    explorerResult.textContent = "Mengirim skor ke Funtico staging…";
+    explorerResult.textContent = "Submitting your score to Funtico…";
     try {
       const result = await explorerRequest("finish", { runId, score });
       showExplorerRank(result);
@@ -274,37 +286,34 @@
   function showExplorerRank(result) {
     if (!result.ranking) {
       leaderboardButton.disabled = false;
-      explorerResult.textContent = "Skor diterima. Jalankan ulang server Explorer untuk mengecek peringkat.";
+      explorerResult.textContent = "Score submitted. Room rankings are unavailable right now.";
       return;
     }
     leaderboardButton.disabled = result.ranking === "ready" || result.ranking === "closed";
     if (result.ranking !== "unavailable") {
-      ui.finalRank.textContent = result.rank ? `#${result.rank}` : "#—";
+      ui.finalRank.textContent = result.rank ? `#${result.rank}` : "—";
     }
     if (result.ranking === "pending") {
       explorerResult.textContent = result.rank
-        ? `Peringkat sementara #${result.rank}. Funtico belum memfinalkan hasil room.`
-        : "Skor diterima. Funtico belum memfinalkan hasil room.";
+        ? "Provisional rank. Funtico is still finalizing the room results."
+        : "Score submitted. Funtico is still finalizing the room results.";
     } else if (result.ranking === "closed") {
-      explorerResult.textContent = "Funtico menutup room tanpa hasil peringkat.";
+      explorerResult.textContent = "Funtico closed the room without a ranked result.";
     } else if (result.rank) {
-      explorerResult.textContent = "Skor diterima Funtico. Peringkat tersedia.";
+      explorerResult.textContent = "Funtico has confirmed your final room rank.";
     } else if (result.ranking === "unavailable") {
-      explorerResult.textContent = "Skor diterima. Peringkat belum bisa dimuat.";
+      explorerResult.textContent = "Score submitted. Room rank could not be refreshed.";
     } else {
-      explorerResult.textContent = "Skor diterima. Funtico tidak mencantumkan peringkat untuk ronde ini.";
+      explorerResult.textContent = "Score submitted. Funtico did not return a rank for this run.";
     }
   }
 
   async function checkLeaderboard() {
-    if (!state.explorerRunId) {
-      showView("tournament");
-      return;
-    }
+    if (!state.explorerRunId) return;
     if (leaderboardButton.disabled || explorerBusy) return;
     explorerBusy = true;
     leaderboardButton.disabled = true;
-    explorerResult.textContent = "Mengecek peringkat di Funtico…";
+    explorerResult.textContent = "Checking your room rank…";
     try {
       showExplorerRank(await explorerRequest("rank", { runId: state.explorerRunId }));
     } catch (error) {
@@ -315,26 +324,12 @@
     }
   }
 
-  function getRank(score) {
-    if (score >= 184920) return "#1";
-    if (score >= 149120) return "#5";
-    if (score >= 100000) return "#18";
-    if (score >= 60000) return "#47";
-    if (score >= 25000) return "#86";
-    return "#—";
-  }
-
-  function updateBoard(score) {
-    ui.boardScore.textContent = Number(score).toLocaleString("en-US");
-    ui.boardRank.textContent = getRank(score).replace("#", "") || "—";
-  }
-
   function loop(now) {
     const delta = Math.min((now - lastFrame) / 1000, .05);
     lastFrame = now;
     if (state.running) update(delta);
     draw();
-    animationId = requestAnimationFrame(loop);
+    animationId = state.running ? requestAnimationFrame(loop) : null;
   }
 
   function update(delta) {
@@ -521,8 +516,10 @@
 
   function selectColor(color) {
     state.activeColor = color;
-    document.querySelectorAll(".color-button").forEach(button => {
-      button.classList.toggle("active", button.dataset.color === color);
+    colorButtons.forEach(button => {
+      const active = button.dataset.color === color;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
     });
     if (state.running) tone(260 + COLOR_KEYS.indexOf(color) * 70, .04, "square", .018);
   }
@@ -604,14 +601,11 @@
       polygon(4, target.size, Math.PI / 4);
       context.fill(); context.stroke();
       context.rotate(-target.rotation);
-      context.beginPath();
-      context.arc(0, 0, target.size * .48, 0, Math.PI * 2);
-      context.stroke();
       context.fillStyle = color;
-      context.shadowBlur = 12;
-      context.beginPath();
-      context.arc(0, 0, target.size * .16, 0, Math.PI * 2);
-      context.fill();
+      context.font = `700 ${target.size * .92}px system-ui`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(String(COLOR_KEYS.indexOf(target.color) + 1), 0, 1);
     }
     context.globalAlpha = alpha * .5;
     context.shadowBlur = 0;
@@ -660,13 +654,16 @@
   }
 
   function ensureAudio() {
-    if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioContext.state === "suspended") audioContext.resume();
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!soundEnabled || !Audio) return;
+    if (!audioContext) audioContext = new Audio();
+    if (audioContext.state === "suspended") void audioContext.resume().catch(() => {});
   }
 
   function tone(frequency, duration, type, volume, delay = 0) {
     if (!soundEnabled) return;
     ensureAudio();
+    if (!audioContext) return;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
     const start = audioContext.currentTime + delay;
@@ -682,51 +679,62 @@
 
   function showView(view) {
     const isArena = view === "arena";
-    if (!isArena && (explorerBusy || state.running && state.explorerRunId)) return;
-    const isTournament = view === "tournament";
+    if (!isArena && (explorerBusy || state.running)) return;
     gameView.classList.toggle("hidden", !isArena);
-    tournamentView.classList.toggle("hidden", !isTournament);
-    document.getElementById("historyView").classList.toggle("hidden", view !== "history");
-    document.getElementById("arenaTab").classList.toggle("active", isArena);
-    document.getElementById("tournamentTab").classList.toggle("active", isTournament);
-    document.getElementById("historyTab").classList.toggle("active", view === "history");
+    historyView.classList.toggle("hidden", isArena);
+    arenaTab.classList.toggle("active", isArena);
+    historyTab.classList.toggle("active", !isArena);
+    const currentTab = isArena ? arenaTab : historyTab;
+    const otherTab = isArena ? historyTab : arenaTab;
+    currentTab.setAttribute("aria-current", "page");
+    otherTab.removeAttribute("aria-current");
     if (view === "history") renderHistory();
     if (isArena) requestAnimationFrame(resizeCanvas);
   }
 
   document.getElementById("startButton").addEventListener("click", () => startGame());
-  restartButton.addEventListener("click", () => startGame());
+  restartButton.addEventListener("click", () => {
+    if (state.explorerRunId) void playExplorer();
+    else startGame();
+  });
   void prepareExplorer();
   explorerButton.addEventListener("click", playExplorer);
   leaderboardButton.addEventListener("click", checkLeaderboard);
   document.getElementById("viewHistoryButton").addEventListener("click", () => showView("history"));
-  document.getElementById("playTournamentButton").addEventListener("click", () => { showView("arena"); startGame(); });
-  document.getElementById("arenaTab").addEventListener("click", () => showView("arena"));
-  document.getElementById("tournamentTab").addEventListener("click", () => showView("tournament"));
-  document.getElementById("historyTab").addEventListener("click", () => showView("history"));
-  document.getElementById("tournamentBackButton").addEventListener("click", () => showView("arena"));
+  arenaTab.addEventListener("click", () => showView("arena"));
+  historyTab.addEventListener("click", () => showView("history"));
   document.getElementById("historyBackButton").addEventListener("click", () => showView("arena"));
-  document.getElementById("brandButton").addEventListener("click", () => { showView("arena"); if (!state.running) { startScreen.classList.remove("hidden"); resultScreen.classList.add("hidden"); } });
+  document.getElementById("brandButton").addEventListener("click", () => {
+    showView("arena");
+    if (state.running || explorerBusy) return;
+    startScreen.classList.remove("hidden");
+    resultScreen.classList.add("hidden");
+  });
   document.getElementById("soundButton").addEventListener("click", event => {
     soundEnabled = !soundEnabled;
     event.currentTarget.classList.toggle("muted", !soundEnabled);
     event.currentTarget.setAttribute("aria-pressed", String(soundEnabled));
-    event.currentTarget.setAttribute("aria-label", soundEnabled ? "Nonaktifkan suara" : "Aktifkan suara");
     if (soundEnabled) tone(440, .08, "sine", .035);
   });
-  document.querySelectorAll(".color-button").forEach(button => button.addEventListener("click", () => selectColor(button.dataset.color)));
+  colorButtons.forEach(button => button.addEventListener("click", () => selectColor(button.dataset.color)));
   canvas.addEventListener("pointerdown", handlePointer);
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("keydown", event => {
+    if (gameView.classList.contains("hidden") || explorerBusy || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["1", "2", "3", "4"].includes(event.key)) selectColor(COLOR_KEYS[Number(event.key) - 1]);
-    if (explorerBusy || event.target === explorerButton) return;
-    if ((event.code === "Space" && !state.running && !startScreen.classList.contains("hidden")) || (event.key.toLowerCase() === "r" && !resultScreen.classList.contains("hidden"))) {
-      event.preventDefault(); startGame();
+    if (event.repeat || state.running) return;
+    if (event.code === "Space" && event.target === document.body && !startScreen.classList.contains("hidden")) {
+      event.preventDefault();
+      startGame();
+    } else if (event.key.toLowerCase() === "r" && !resultScreen.classList.contains("hidden")) {
+      event.preventDefault();
+      restartButton.click();
     }
   });
 
   resizeCanvas();
-  loadBest();
+  loadProgress();
+  ui.bestScore.textContent = formatScore(bestScore);
   updateHud();
   draw();
 })();

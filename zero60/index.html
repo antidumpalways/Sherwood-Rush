@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#070913">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Sherwood 60 — arcade score attack 60 detik.">
-  <title>Sherwood 60 — Neon Score Attack</title>
+  <meta name="description" content="Sherwood Rush is a 60-second arcade score attack with color matching, combos, and a final Frenzy.">
+  <title>Sherwood Rush — Arcade Score Attack</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23070913'/%3E%3Cpath d='M15 17h35L25 47h25' fill='none' stroke='%2300f6ff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='47' cy='17' r='5' fill='%23ff2bd6'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,15 +16,14 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <button class="brand" id="brandButton" type="button" aria-label="Kembali ke layar awal">
+      <button class="brand" id="brandButton" type="button" aria-label="Sherwood Rush home">
         <span class="brand-mark">S</span>
-        <span>SHERWOOD<span>60</span></span>
+        <span>SHERWOOD <span>RUSH</span></span>
       </button>
-      <nav class="top-actions" aria-label="Navigasi game">
-        <button class="nav-button active" id="arenaTab" type="button">Arena</button>
-        <button class="nav-button" id="tournamentTab" type="button">Tournament</button>
+      <nav class="top-actions" aria-label="Game navigation">
+        <button class="nav-button active" id="arenaTab" type="button" aria-current="page">Arena</button>
         <button class="nav-button" id="historyTab" type="button">History</button>
-        <button class="sound-button" id="soundButton" type="button" aria-label="Nonaktifkan suara" aria-pressed="true">
+        <button class="sound-button" id="soundButton" type="button" aria-label="Sound" aria-pressed="true">
           <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a4.5 4.5 0 0 0-2-4.03v8.05A4.5 4.5 0 0 0 16.5 12Z"/><path d="M14.5 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/></svg>
           <svg class="sound-off" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 4 0 5-4v14l-5-4H4V9Zm12.2-.6 1.4-1.4 2.4 2.4L22.4 7l1.4 1.4-2.4 2.4 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4Z"/></svg>
         </button>
@@ -32,8 +31,8 @@
     </header>
 
     <main>
-      <section class="game-view" id="gameView" aria-label="Sherwood 60 arena">
-        <div class="hud" aria-live="polite">
+      <section class="game-view" id="gameView" aria-label="Sherwood Rush arena">
+        <div class="hud">
           <div class="hud-block score-block">
             <span class="hud-label">SCORE</span>
             <strong id="score">000000</strong>
@@ -54,112 +53,70 @@
         </div>
 
         <div class="game-frame" id="gameFrame">
-          <canvas id="gameCanvas" aria-label="Arena permainan. Klik target yang warnanya sama dengan warna aktif."></canvas>
+          <canvas id="gameCanvas" aria-label="Game arena. Select a color and hit targets with the matching number."></canvas>
           <div class="scanlines" aria-hidden="true"></div>
           <div class="frenzy-banner" id="frenzyBanner" aria-hidden="true">
             <span>FINAL 10</span><strong>FRENZY</strong><span>2× SCORE</span>
           </div>
-          <div class="toast" id="toast" aria-live="assertive"></div>
+          <div class="toast" id="toast" aria-hidden="true"></div>
 
           <div class="start-screen panel-screen" id="startScreen">
-            <div class="mode-pill"><span></span> ARCADE PROTOCOL</div>
-            <h1>SHERWOOD<span>60</span></h1>
-            <p class="lead">Match the color. Hold the combo.<br>Own the final ten.</p>
+            <h1>SHERWOOD <span>RUSH</span></h1>
+            <p class="lead">Match targets and build combos in a 60-second score attack.</p>
             <div class="how-to">
-              <div><span class="step-number">01</span><p><b>SWITCH COLOR</b><small>Tap a color or use 1–4</small></p></div>
-              <div><span class="step-number">02</span><p><b>HIT THE MATCH</b><small>Wrong hits break your combo</small></p></div>
-              <div><span class="step-number">03</span><p><b>SURVIVE FRENZY</b><small>Final 10 seconds = double score</small></p></div>
+              <div><p><b>SWITCH COLOR</b><small>Tap a color button or press 1–4.</small></p></div>
+              <div><p><b>HIT MATCHING TARGETS</b><small>Match the number. Avoid red crosses.</small></p></div>
+              <div><p><b>MAKE THE FINAL TEN COUNT</b><small>Hits score double during Frenzy.</small></p></div>
             </div>
             <div class="start-actions">
-              <button class="primary-button" id="startButton" type="button"><span>START RUN</span><kbd>SPACE</kbd></button>
-              <button class="secondary-button hidden" id="explorerButton" type="button">PLAY EXPLORER</button>
+              <button class="primary-button hidden" id="explorerButton" type="button">PLAY EXPLORER</button>
+              <button class="secondary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
             </div>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
-            <div class="run-meta"><span>60 SECOND RUN</span><i></i><span>LOCAL HIGH SCORE</span></div>
           </div>
 
           <div class="result-screen panel-screen hidden" id="resultScreen">
             <div class="mode-pill result-pill">RUN COMPLETE</div>
             <p class="new-best hidden" id="newBest">NEW PERSONAL BEST</p>
-            <h2 id="finalScore">000000</h2>
-            <p class="rank-label" id="resultLabel">TOURNAMENT SCORE</p>
+            <h2 id="finalScore" tabindex="-1">0</h2>
+            <p class="rank-label" id="resultLabel">PRACTICE SCORE</p>
             <p class="explorer-status" id="explorerResult" role="status" hidden></p>
             <div class="result-grid">
               <div><span>BEST COMBO</span><strong id="finalCombo">0×</strong></div>
               <div><span>ACCURACY</span><strong id="finalAccuracy">0%</strong></div>
               <div><span>TARGETS</span><strong id="finalTargets">0</strong></div>
-              <div><span>RANK</span><strong id="finalRank">#—</strong></div>
+              <div id="rankStat" hidden><span>ROOM RANK</span><strong id="finalRank">—</strong></div>
             </div>
             <div class="result-actions">
-              <button class="primary-button" id="restartButton" type="button"><span>RUN IT BACK</span><kbd>R</kbd></button>
-              <button class="secondary-button" id="viewLeaderboardButton" type="button">VIEW LEADERBOARD</button>
-              <button class="secondary-button" id="viewHistoryButton" type="button">SCORE HISTORY</button>
+              <button class="primary-button" id="restartButton" type="button">PRACTICE AGAIN</button>
+              <button class="secondary-button" id="viewLeaderboardButton" type="button" hidden>CHECK RANK</button>
+              <button class="secondary-button" id="viewHistoryButton" type="button">RUN HISTORY</button>
             </div>
           </div>
         </div>
 
         <div class="controls-bar">
           <div class="active-color-label"><span>ACTIVE COLOR</span><small>KEYS 1–4</small></div>
-          <div class="color-controls" id="colorControls" role="group" aria-label="Pilih warna aktif">
-            <button class="color-button cyan active" data-color="cyan" type="button" aria-label="Pilih cyan"><kbd>1</kbd><span></span></button>
-            <button class="color-button magenta" data-color="magenta" type="button" aria-label="Pilih magenta"><kbd>2</kbd><span></span></button>
-            <button class="color-button lime" data-color="lime" type="button" aria-label="Pilih hijau neon"><kbd>3</kbd><span></span></button>
-            <button class="color-button amber" data-color="amber" type="button" aria-label="Pilih kuning"><kbd>4</kbd><span></span></button>
+          <div class="color-controls" id="colorControls" role="group" aria-label="Active color">
+            <button class="color-button cyan active" data-color="cyan" type="button" aria-label="Cyan, 1" aria-pressed="true"><kbd>1</kbd><span></span></button>
+            <button class="color-button magenta" data-color="magenta" type="button" aria-label="Magenta, 2" aria-pressed="false"><kbd>2</kbd><span></span></button>
+            <button class="color-button lime" data-color="lime" type="button" aria-label="Lime, 3" aria-pressed="false"><kbd>3</kbd><span></span></button>
+            <button class="color-button amber" data-color="amber" type="button" aria-label="Amber, 4" aria-pressed="false"><kbd>4</kbd><span></span></button>
           </div>
           <div class="power-status" id="powerStatus"><span>POWER-UP</span><strong>STANDBY</strong></div>
         </div>
       </section>
 
-      <section class="tournament-view hidden" id="tournamentView" aria-label="Tournament leaderboard">
-        <div class="tournament-heading">
-          <div>
-            <div class="mode-pill"><span></span> LIVE EVENT</div>
-            <h2>NEON CIRCUIT <span>// WEEK 04</span></h2>
-            <p>One run. One leaderboard. Your best score counts.</p>
-          </div>
-          <div class="tournament-actions">
-            <div class="event-clock"><span>EVENT ENDS IN</span><strong>02:14:36</strong></div>
-            <button class="back-button" id="tournamentBackButton" type="button">KEMBALI KE ARENA</button>
-          </div>
-        </div>
-
-        <div class="tournament-layout">
-          <div class="leaderboard-card">
-            <div class="card-head"><span>GLOBAL STANDINGS</span><span>TOP 100 QUALIFY</span></div>
-            <div class="leader-row champion"><span class="place">01</span><span class="avatar">VX</span><span class="player"><b>VEXA</b><small>Singapore</small></span><strong>184,920</strong></div>
-            <div class="leader-row"><span class="place">02</span><span class="avatar pink">KZ</span><span class="player"><b>KAZE</b><small>Japan</small></span><strong>176,440</strong></div>
-            <div class="leader-row"><span class="place">03</span><span class="avatar green">YN</span><span class="player"><b>YUNA.exe</b><small>South Korea</small></span><strong>169,850</strong></div>
-            <div class="leader-row"><span class="place">04</span><span class="avatar orange">RX</span><span class="player"><b>RAX</b><small>Indonesia</small></span><strong>157,300</strong></div>
-            <div class="leader-row"><span class="place">05</span><span class="avatar purple">N0</span><span class="player"><b>NOVA_0</b><small>Thailand</small></span><strong>149,120</strong></div>
-            <div class="leader-row you" id="playerRankRow"><span class="place" id="boardRank">—</span><span class="avatar user">YOU</span><span class="player"><b>PLAYER_01</b><small>Your local best</small></span><strong id="boardScore">0</strong></div>
-          </div>
-          <aside class="tournament-sidebar">
-            <div class="prize-card">
-              <span>WEEKLY PRIZE POOL</span><strong>10,000 <small>FTC</small></strong>
-              <div><p><b>1ST</b><span>5,000 FTC</span></p><p><b>2ND</b><span>3,000 FTC</span></p><p><b>3RD</b><span>2,000 FTC</span></p></div>
-            </div>
-            <div class="rules-card">
-              <span>EVENT MODIFIERS</span>
-              <p><i class="cyan-dot"></i><b>Frenzy Rush</b><small>Targets spawn 25% faster</small></p>
-              <p><i class="pink-dot"></i><b>Hard Reset</b><small>Hazards cost 1,000 points</small></p>
-            </div>
-            <button class="primary-button" id="playTournamentButton" type="button"><span>PLAY TOURNAMENT</span></button>
-            <p class="mock-note">Prototype leaderboard — scores are stored on this device.</p>
-          </aside>
-        </div>
-      </section>
-
-      <section class="history-view hidden" id="historyView" aria-label="Riwayat skor">
+      <section class="history-view hidden" id="historyView" aria-labelledby="historyTitle">
         <div class="history-heading">
           <div>
-            <div class="mode-pill"><span></span> LOCAL ARCHIVE</div>
-            <h2>RUN HISTORY <span>// LAST 8</span></h2>
-            <p>Setiap run tersimpan di perangkat ini.</p>
+            <h2 id="historyTitle">Run History</h2>
+            <p>Your last eight runs on this device.</p>
           </div>
-          <button class="back-button" id="historyBackButton" type="button">KEMBALI KE ARENA</button>
+          <button class="back-button" id="historyBackButton" type="button">BACK TO ARENA</button>
         </div>
         <div class="history-card">
-          <div class="history-head"><span>RUN</span><span>DATE</span><span>SCORE</span><span>COMBO</span><span>ACCURACY</span></div>
+          <div class="history-head"><span>MODE</span><span>DATE</span><span>SCORE</span><span>COMBO</span><span>ACCURACY</span></div>
           <div class="history-list" id="historyList"></div>
         </div>
       </section>

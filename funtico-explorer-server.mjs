@@ -54,7 +54,7 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
 
   return createServer(async (request, response) => {
     response.setHeader('Referrer-Policy', 'no-referrer');
-    if (request.headers.host !== publicHost) return sendJson(response, 403, { error: 'Gunakan alamat server game yang dikonfigurasi.' });
+    if (request.headers.host !== publicHost) return sendJson(response, 403, { error: 'Use the configured game URL.' });
     const path = request.url?.split('?')[0];
     if (request.method === 'GET' && path === '/api/explorer/status') {
       return sendJson(response, 200, { ranking: true, provisionalRank: true, needsLaunch: Boolean(authenticate) });
@@ -67,7 +67,7 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
         response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
         response.end(content);
       } catch {
-        sendJson(response, 404, { error: 'File game lokal tidak ditemukan.' });
+        sendJson(response, 404, { error: 'Game files could not be loaded.' });
       }
       return;
     }
@@ -76,9 +76,9 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     const isFinish = path === '/api/explorer/finish';
     const isRank = path === '/api/explorer/rank';
     const isLaunch = path === '/api/explorer/launch' && Boolean(authenticate);
-    if (request.method !== 'POST' || (!isJoin && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'Halaman tidak ditemukan.' });
+    if (request.method !== 'POST' || (!isJoin && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'This game feature is unavailable.' });
     if (request.headers.origin !== publicOrigin || request.headers['content-type'] !== 'application/json') {
-      return sendJson(response, 403, { error: 'Permintaan harus berasal dari halaman game.' });
+      return sendJson(response, 403, { error: 'Open the game page to use Explorer.' });
     }
     if (authenticate) {
       const now = Date.now();
@@ -88,19 +88,19 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     }
     if (isLaunch) {
       if (sessions.size + launchesInFlight >= maxSessions) {
-        return sendJson(response, 503, { error: 'Server uji sedang penuh. Coba lagi nanti.' });
+        return sendJson(response, 503, { error: 'Explorer is at capacity. Try again shortly.' });
       }
       launchesInFlight++;
       try {
         const body = await readJson(request, 16_384);
         if (typeof body?.token !== 'string' || !body.token) {
-          return sendJson(response, 400, { error: 'Sesi Funtico tidak tersedia. Buka game dari Funtico staging.' });
+          return sendJson(response, 400, { error: 'Open Sherwood Rush from Funtico to start a player session.' });
         }
         const player = await authenticate(body.token);
         for (const [key, previous] of sessions) {
           if (previous.playerId !== player.playerId) continue;
           if (previous.joining || previous.activeRun) {
-            return sendJson(response, 409, { error: 'Akun ini masih punya ronde aktif. Selesaikan dari tab sebelumnya.' });
+            return sendJson(response, 409, { error: 'You already have an active run. Finish it in the original tab.' });
           }
           sessions.delete(key);
         }
@@ -108,7 +108,7 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
         sessions.set(sessionKey, { ...player, expiresAt: Date.now() + sessionLifetime });
         return sendJson(response, 200, { sessionKey });
       } catch {
-        return sendJson(response, 401, { error: 'Login staging gagal. Buka kembali game dari Funtico.' });
+        return sendJson(response, 401, { error: 'Funtico sign-in failed. Reopen Sherwood Rush from Funtico.' });
       } finally {
         launchesInFlight--;
       }
@@ -117,17 +117,17 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     const sessionKey = request.headers.authorization?.match(/^Bearer ([a-f\d-]{36})$/i)?.[1];
     const player = authenticate ? sessions.get(sessionKey) : localPlayer;
     if (!player) {
-      return sendJson(response, 401, { error: 'Sesi uji berakhir. Buka kembali game dari Funtico staging.' });
+      return sendJson(response, 401, { error: 'Your Explorer session has ended. Reopen Sherwood Rush from Funtico.' });
     }
     const { sdk, playerId } = player;
 
     if (isJoin) {
-      if (player.joining || player.activeRun) return sendJson(response, 409, { error: 'Satu sesi Explorer masih aktif atau belum terkonfirmasi.' });
+      if (player.joining || player.activeRun) return sendJson(response, 409, { error: 'An Explorer run is already active or awaiting confirmation.' });
       player.joining = true;
       try {
         const rooms = await sdk.GetRooms();
         const room = rooms.find(room => room.Name === 'Explorer' && room.IsFree === true && room.Guid);
-        if (!room) return sendJson(response, 404, { error: 'Room Explorer gratis tidak ditemukan.' });
+        if (!room) return sendJson(response, 404, { error: 'The free Explorer room is currently unavailable.' });
         const activeRun = { id: randomUUID(), status: 'joining' };
         player.activeRun = activeRun;
         const session = await sdk.JoinRoom(room.Guid, false);
@@ -135,7 +135,7 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
         Object.assign(activeRun, { session, status: 'playing' });
         sendJson(response, 200, { runId: activeRun.id });
       } catch {
-        sendJson(response, 502, { error: player.activeRun ? 'Join Explorer belum terkonfirmasi. Cek sesi di staging sebelum mencoba lagi.' : 'Daftar room staging gagal dimuat.' });
+        sendJson(response, 502, { error: player.activeRun ? 'Funtico did not confirm the room entry. Check your room session before trying again.' : 'The room list could not be loaded.' });
       } finally {
         player.joining = false;
       }
@@ -146,16 +146,16 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     try {
       body = await readJson(request);
     } catch {
-      return sendJson(response, 400, { error: 'Hasil ronde tidak terbaca.' });
+      return sendJson(response, 400, { error: 'The run result could not be read.' });
     }
     if (typeof body?.runId !== 'string') {
-      return sendJson(response, 400, { error: 'ID ronde tidak valid.' });
+      return sendJson(response, 400, { error: 'The run ID is invalid.' });
     }
     const { activeRun, latestResult } = player;
     if (isRank) {
       const completedRun = latestResult;
       if (completedRun?.id !== body.runId) {
-        return sendJson(response, 409, { error: 'Hasil ronde ini tidak tersedia di server lokal.' });
+        return sendJson(response, 409, { error: 'This run is no longer available here. Check your Funtico room history.' });
       }
       if (['pending', 'unavailable'].includes(completedRun.result.ranking)) {
         const ranking = await readRank(sdk, completedRun.session);
@@ -166,11 +166,11 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
       return sendJson(response, 200, completedRun.result);
     }
     if (!Number.isSafeInteger(body.score) || body.score < 0) {
-      return sendJson(response, 400, { error: 'Hasil ronde tidak valid.' });
+      return sendJson(response, 400, { error: 'The run result is invalid.' });
     }
     if (latestResult?.id === body.runId) return sendJson(response, 200, latestResult.result);
     if (activeRun?.id !== body.runId || activeRun.status !== 'playing') {
-      return sendJson(response, 409, { error: 'Sesi tidak tersedia atau skor sudah diproses.' });
+      return sendJson(response, 409, { error: 'The run is unavailable or its score is already being processed.' });
     }
 
     activeRun.status = 'submitting';
@@ -178,7 +178,7 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     try {
       await sdk.EndRoomSP(EventId, SessionOrMatchId, body.score, playerId);
     } catch {
-      return sendJson(response, 502, { error: 'Penerimaan skor belum terkonfirmasi. Cek hasil di staging sebelum mencoba lagi.' });
+      return sendJson(response, 502, { error: 'Funtico did not confirm the score. Check your room history before trying again.' });
     }
     const result = { submitted: true, ...await readRank(sdk, activeRun.session) };
     player.latestResult = { id: activeRun.id, session: activeRun.session, result };
