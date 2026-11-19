@@ -231,6 +231,7 @@ button:disabled { cursor: default; opacity: .6; }
 .history-row { min-height: 70px; border-bottom: 1px solid rgba(123,168,202,.1); font-family: var(--display); }
 .history-row:last-child { border-bottom: 0; }
 .history-row .run-number { color: var(--cyan); font-weight: 700; }
+.history-row .run-number small { display: block; margin-top: 3px; color: var(--muted); font: 500 .58rem var(--body); }
 .history-row .history-date { color: var(--muted); font: 500 .7rem var(--body); }
 .history-row .history-score { font-size: 1rem; font-weight: 700; letter-spacing: .04em; }
 .history-row .history-stat { color: #b8c4d4; font-size: .78rem; }

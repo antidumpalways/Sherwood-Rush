@@ -12,6 +12,8 @@
   const scoreFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const RUN_TIME = 60;
+  const RULES_VERSION = 2;
+  const BEST_SCORE_KEY = "sherwood-rush-best-v2";
   const CIRCUMFERENCE = 2 * Math.PI * 33;
 
   const canvas = document.getElementById("gameCanvas");
@@ -90,6 +92,7 @@
       hits: 0,
       attempts: 0,
       targets: [],
+      colorBag: [],
       particles: [],
       activeColor: "cyan",
       spawnTimer: 0,
@@ -104,7 +107,7 @@
   function loadProgress() {
     try {
       soundEnabled = localStorage.getItem("sherwood-rush-sound") !== "off";
-      const savedBest = Number(localStorage.getItem("sherwood60-best"));
+      const savedBest = Number(localStorage.getItem(BEST_SCORE_KEY));
       if (Number.isSafeInteger(savedBest) && savedBest > 0) bestScore = savedBest;
       const saved = JSON.parse(localStorage.getItem("sherwood60-history") || "[]");
       if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
@@ -121,11 +124,12 @@
       accuracy,
       targets: state.hits,
       mode: state.explorerRunId ? "Explorer" : "Practice",
+      rulesVersion: RULES_VERSION,
       playedAt: new Date().toISOString()
     });
     runHistory.length = Math.min(runHistory.length, 8);
     try {
-      localStorage.setItem("sherwood60-best", String(bestScore));
+      localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
       localStorage.setItem("sherwood60-history", JSON.stringify(runHistory));
     } catch {
       return;
@@ -142,7 +146,8 @@
       const date = new Date(entry.playedAt);
       const label = Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date);
       const mode = entry.mode === "Explorer" ? "Explorer" : entry.mode === "Practice" ? "Practice" : "Classic";
-      return `<div class="history-row"><span class="run-number">${mode}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
+      const rulesLabel = entry.rulesVersion === RULES_VERSION ? "" : "<small>Earlier rules</small>";
+      return `<div class="history-row"><span class="run-number">${mode}${rulesLabel}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
     }).join("");
   }
 
@@ -422,13 +427,10 @@
       target.pulse += delta * 5;
     });
 
-    const expired = state.targets.filter(target => target.life <= 0);
-    expired.forEach(target => {
-      if (target.type === "target") {
-        state.combo = Math.max(0, state.combo - 2);
-        state.score = Math.max(0, state.score - 75);
-      }
-    });
+    const expiredCount = state.targets.filter(target => target.life <= 0 && target.type === "target").length;
+    const comboLost = Math.min(state.combo, expiredCount);
+    state.combo -= comboLost;
+    if (comboLost > 0) showToast(`TARGET EXPIRED // −${comboLost} COMBO`);
     state.targets = state.targets.filter(target => target.life > 0);
 
     state.particles.forEach(particle => {
@@ -443,13 +445,24 @@
     updateHud();
   }
 
+  function nextTargetColor() {
+    if (state.colorBag.length === 0) {
+      state.colorBag = [...COLOR_KEYS];
+      for (let index = state.colorBag.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [state.colorBag[index], state.colorBag[swapIndex]] = [state.colorBag[swapIndex], state.colorBag[index]];
+      }
+    }
+    return state.colorBag.pop();
+  }
+
   function spawnTarget() {
     const margin = 48;
     const isHazard = state.elapsed > 8 && Math.random() < (state.timeLeft <= 10 ? .17 : .11);
     const size = isHazard ? 27 : 23 + Math.random() * 14;
     state.targets.push({
       type: isHazard ? "hazard" : "target",
-      color: COLOR_KEYS[Math.floor(Math.random() * COLOR_KEYS.length)],
+      color: isHazard ? null : nextTargetColor(),
       x: margin + Math.random() * Math.max(1, width - margin * 2),
       y: margin + Math.random() * Math.max(1, height - margin * 2),
       size,
@@ -842,6 +855,7 @@
   reloadButton.addEventListener("click", () => location.reload());
 
   async function initializeGame() {
+    const loadingStartedAt = performance.now();
     try {
       loadProgress();
       loadingProgress.value = 40;
@@ -862,6 +876,9 @@
       resizeCanvas();
       updateHud();
       draw();
+      loadingProgress.value = 90;
+      loadingStatus.textContent = "Almost ready…";
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, 1800 - (performance.now() - loadingStartedAt))));
       loadingProgress.value = 100;
       loadingStatus.textContent = "Ready to play";
       await new Promise(requestAnimationFrame);
