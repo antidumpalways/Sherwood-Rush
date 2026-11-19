@@ -42,6 +42,13 @@
   const comboMeter = document.getElementById("comboMeter");
   const soundButton = document.getElementById("soundButton");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const appShell = document.getElementById("appShell");
+  const fullscreenButton = document.getElementById("fullscreenButton");
+  const loadingScreen = document.getElementById("loadingScreen");
+  const loadingProgress = document.getElementById("loadingProgress");
+  const loadingStatus = document.getElementById("loadingStatus");
+  const reloadButton = document.getElementById("reloadButton");
+  let gameReady = false;
 
   const ui = {
     score: document.getElementById("score"),
@@ -147,20 +154,24 @@
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelWidth = Math.floor(rect.width * ratio);
+    const pixelHeight = Math.floor(rect.height * ratio);
+    if (canvas.width === pixelWidth && canvas.height === pixelHeight && width === rect.width && height === rect.height) return;
     state.targets.forEach(target => {
-      target.x *= rect.width / width;
-      target.y *= rect.height / height;
+      const padding = target.size * 1.3;
+      target.x = Math.max(padding, Math.min(rect.width - padding, target.x * rect.width / width));
+      target.y = Math.max(padding, Math.min(rect.height - padding, target.y * rect.height / height));
     });
     width = rect.width;
     height = rect.height;
-    canvas.width = Math.floor(width * ratio);
-    canvas.height = Math.floor(height * ratio);
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     draw();
   }
 
   function startGame(explorerRunId = null) {
-    if (state.running || explorerBusy) return;
+    if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     state = createState();
     state.explorerRunId = explorerRunId;
@@ -233,7 +244,7 @@
   }
 
   async function playExplorer() {
-    if (state.running || explorerBusy) return;
+    if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     const status = resultScreen.classList.contains("hidden") ? explorerStatus : explorerResult;
     explorerBusy = true;
@@ -756,7 +767,6 @@
     if (state.explorerRunId) void playExplorer();
     else startGame();
   });
-  void prepareExplorer();
   explorerButton.addEventListener("click", playExplorer);
   leaderboardButton.addEventListener("click", checkLeaderboard);
   document.getElementById("viewHistoryButton").addEventListener("click", () => showView("history"));
@@ -778,6 +788,24 @@
   helpButton.addEventListener("click", () => {
     if (!state.running && !explorerBusy) helpDialog.showModal();
   });
+  fullscreenButton.hidden = !document.fullscreenEnabled || !document.documentElement.requestFullscreen;
+  fullscreenButton.addEventListener("click", async () => {
+    fullscreenButton.disabled = true;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      showToast("Fullscreen is unavailable in this view.", "bad");
+    } finally {
+      fullscreenButton.disabled = false;
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    const label = document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen";
+    fullscreenButton.setAttribute("aria-label", label);
+    fullscreenButton.title = label;
+    resizeCanvas();
+  });
   resumeButton.addEventListener("click", resumePractice);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pausePractice();
@@ -796,8 +824,10 @@
   colorButtons.forEach(button => button.addEventListener("click", () => selectColor(button.dataset.color)));
   canvas.addEventListener("pointerdown", handlePointer);
   window.addEventListener("resize", resizeCanvas);
+  const arenaResizeObserver = new ResizeObserver(resizeCanvas);
+  arenaResizeObserver.observe(document.getElementById("gameFrame"));
   window.addEventListener("keydown", event => {
-    if (gameView.classList.contains("hidden") || helpDialog.open || state.paused || explorerBusy || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!gameReady || gameView.classList.contains("hidden") || helpDialog.open || state.paused || explorerBusy || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["1", "2", "3", "4"].includes(event.key)) selectColor(COLOR_KEYS[Number(event.key) - 1]);
     if (event.repeat || state.running) return;
     if (event.code === "Space" && event.target === document.body && !startScreen.classList.contains("hidden")) {
@@ -809,11 +839,42 @@
     }
   });
 
-  resizeCanvas();
-  loadProgress();
-  soundButton.classList.toggle("muted", !soundEnabled);
-  soundButton.setAttribute("aria-pressed", String(soundEnabled));
-  ui.bestScore.textContent = formatScore(bestScore);
-  updateHud();
-  draw();
+  reloadButton.addEventListener("click", () => location.reload());
+
+  async function initializeGame() {
+    try {
+      loadProgress();
+      loadingProgress.value = 40;
+      loadingStatus.textContent = "Preparing fonts and controls…";
+      await new Promise(resolve => {
+        const fontTimeout = setTimeout(resolve, 2500);
+        document.fonts.ready.then(() => {
+          clearTimeout(fontTimeout);
+          resolve();
+        }, () => {
+          clearTimeout(fontTimeout);
+          resolve();
+        });
+      });
+      soundButton.classList.toggle("muted", !soundEnabled);
+      soundButton.setAttribute("aria-pressed", String(soundEnabled));
+      ui.bestScore.textContent = formatScore(bestScore);
+      resizeCanvas();
+      updateHud();
+      draw();
+      loadingProgress.value = 100;
+      loadingStatus.textContent = "Ready to play";
+      await new Promise(requestAnimationFrame);
+      gameReady = true;
+      appShell.inert = false;
+      document.body.classList.remove("booting");
+      loadingScreen.hidden = true;
+      void prepareExplorer();
+    } catch {
+      loadingStatus.textContent = "The game could not start. Please try again.";
+      reloadButton.hidden = false;
+    }
+  }
+
+  void initializeGame();
 })();
