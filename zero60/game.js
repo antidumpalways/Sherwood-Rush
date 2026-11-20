@@ -14,6 +14,11 @@
   const RUN_TIME = 60;
   const RULES_VERSION = 2;
   const BEST_SCORE_KEY = "sherwood-rush-best-v2";
+  const ROUTE_START = 8;
+  const ROUTE_DURATION = 3;
+  const ROUTE_BONUS = 300;
+  const ROUTE_FINISH = 4;
+  const PRACTICE_TARGET_GRACE = .12;
   const CIRCUMFERENCE = 2 * Math.PI * 33;
 
   const canvas = document.getElementById("gameCanvas");
@@ -33,6 +38,7 @@
   const explorerResult = document.getElementById("explorerResult");
   const resultLabel = document.getElementById("resultLabel");
   const restartButton = document.getElementById("restartButton");
+  const routePrompt = document.getElementById("routePrompt");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
   const rankStat = document.getElementById("rankStat");
   const helpButton = document.getElementById("helpButton");
@@ -84,6 +90,8 @@
     return {
       running: false,
       paused: false,
+      routePractice: false,
+      routeStep: 0,
       elapsed: 0,
       timeLeft: RUN_TIME,
       score: 0,
@@ -123,7 +131,7 @@
       combo: state.bestCombo,
       accuracy,
       targets: state.hits,
-      mode: state.explorerRunId ? "Explorer" : "Practice",
+      mode: state.routePractice ? "Route Practice" : state.explorerRunId ? "Explorer" : "Practice",
       rulesVersion: RULES_VERSION,
       playedAt: new Date().toISOString()
     });
@@ -145,7 +153,7 @@
     historyList.innerHTML = runHistory.map(entry => {
       const date = new Date(entry.playedAt);
       const label = Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date);
-      const mode = entry.mode === "Explorer" ? "Explorer" : entry.mode === "Practice" ? "Practice" : "Classic";
+      const mode = ["Explorer", "Practice", "Route Practice"].includes(entry.mode) ? entry.mode : "Classic";
       const rulesLabel = entry.rulesVersion === RULES_VERSION ? "" : "<small>Earlier rules</small>";
       return `<div class="history-row"><span class="run-number">${mode}${rulesLabel}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
     }).join("");
@@ -175,11 +183,14 @@
     draw();
   }
 
-  function startGame(explorerRunId = null) {
+  function startGame(explorerRunId = null, routePractice = false) {
     if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     state = createState();
     state.explorerRunId = explorerRunId;
+    state.routePractice = routePractice;
+    routePrompt.hidden = true;
+    ui.bestScore.parentElement.hidden = routePractice;
     state.startedAt = performance.now();
     clearTimeout(toastTimer);
     toast.className = "toast";
@@ -210,7 +221,8 @@
     helpButton.disabled = false;
     historyTab.disabled = false;
     state.targets = [];
-    const isBest = state.score > bestScore;
+    routePrompt.hidden = true;
+    const isBest = !state.routePractice && state.score > bestScore;
     if (isBest) bestScore = state.score;
     saveHistory();
     ui.bestScore.textContent = formatScore(bestScore);
@@ -223,6 +235,10 @@
     rankStat.hidden = !isExplorer;
     resultLabel.textContent = isExplorer ? "FUNTICO EXPLORER SCORE" : "PRACTICE SCORE";
     restartButton.textContent = isExplorer ? "PLAY EXPLORER AGAIN" : "PRACTICE AGAIN";
+    if (state.routePractice) {
+      resultLabel.textContent = "ROUTE PRACTICE SCORE";
+      restartButton.textContent = "ROUTE PRACTICE AGAIN";
+    }
     leaderboardButton.hidden = !isExplorer;
     leaderboardButton.disabled = isExplorer;
     ui.newBest.classList.toggle("hidden", !isBest);
@@ -427,11 +443,11 @@
       target.pulse += delta * 5;
     });
 
-    const expiredCount = state.targets.filter(target => target.life <= 0 && target.type === "target").length;
-    const comboLost = Math.min(state.combo, expiredCount);
-    state.combo -= comboLost;
-    if (comboLost > 0) showToast(`TARGET EXPIRED // −${comboLost} COMBO`);
+    if (state.routeStep > 0 && state.routeStep < ROUTE_FINISH && state.targets.some(target => target.routeOrder && target.life <= 0)) {
+      failRoute();
+    }
     state.targets = state.targets.filter(target => target.life > 0);
+    if (state.routePractice && state.routeStep === 0 && state.elapsed >= ROUTE_START) spawnRoute();
 
     state.particles.forEach(particle => {
       particle.x += particle.vx * delta;
@@ -456,22 +472,54 @@
     return state.colorBag.pop();
   }
 
-  function spawnTarget() {
+  function spawnTarget(forceOrdinary = false) {
     const margin = 48;
-    const isHazard = state.elapsed > 8 && Math.random() < (state.timeLeft <= 10 ? .17 : .11);
+    const isHazard = !forceOrdinary && state.elapsed > 8 && Math.random() < (state.timeLeft <= 10 ? .17 : .11);
     const size = isHazard ? 27 : 23 + Math.random() * 14;
-    state.targets.push({
+    const life = isHazard ? 2.7 : Math.max(1.25, 2.4 - state.elapsed * .012);
+    const grace = !isHazard && !state.explorerRunId ? PRACTICE_TARGET_GRACE : 0;
+    const target = {
       type: isHazard ? "hazard" : "target",
       color: isHazard ? null : nextTargetColor(),
       x: margin + Math.random() * Math.max(1, width - margin * 2),
       y: margin + Math.random() * Math.max(1, height - margin * 2),
       size,
-      life: isHazard ? 2.7 : Math.max(1.25, 2.4 - state.elapsed * .012),
-      maxLife: isHazard ? 2.7 : Math.max(1.25, 2.4 - state.elapsed * .012),
+      life: life + grace,
+      maxLife: life + grace,
       rotation: Math.random() * Math.PI,
       spin: (Math.random() - .5) * 2.2,
       pulse: Math.random() * Math.PI
-    });
+    };
+    if (state.routeStep > 0 && state.routeStep < ROUTE_FINISH) {
+      target.y = Math.min(target.y, height * .34);
+    }
+    state.targets.push(target);
+    return target;
+  }
+
+  function spawnRoute() {
+    // Give the player one short-lived target that competes with starting the route.
+    const nearby = state.targets.findLast(target => target.type === "target") ?? spawnTarget(true);
+    nearby.x = width * .5;
+    nearby.y = height * .39;
+    nearby.life = Math.min(nearby.life, 1.25);
+    const color = COLOR_KEYS[(COLOR_KEYS.indexOf(nearby.color) + 1) % COLOR_KEYS.length];
+    state.routeStep = 1;
+    routePrompt.hidden = false;
+    for (let order = 1; order < ROUTE_FINISH; order += 1) {
+      state.targets.push({
+        type: "target", color, routeOrder: order,
+        x: width * (.22 + (order - 1) * .28), y: height * .68,
+        size: 25, life: ROUTE_DURATION, maxLife: ROUTE_DURATION,
+        rotation: 0, spin: 0, pulse: 0
+      });
+    }
+  }
+
+  function failRoute() {
+    state.routeStep = ROUTE_FINISH;
+    routePrompt.hidden = true;
+    state.targets.forEach(target => { if (target.routeOrder) delete target.routeOrder; });
   }
 
   function spawnPowerup() {
@@ -503,16 +551,18 @@
     const x = (event.clientX - rect.left) * (width / rect.width);
     const y = (event.clientY - rect.top) * (height / rect.height);
     let selected = null;
+    let nearestDistance = Infinity;
     for (let index = state.targets.length - 1; index >= 0; index -= 1) {
       const target = state.targets[index];
-      if (Math.hypot(x - target.x, y - target.y) <= target.size * 1.3) {
+      const distance = Math.hypot(x - target.x, y - target.y);
+      if (distance <= target.size * 1.3 && distance < nearestDistance) {
         selected = { target, index };
-        break;
+        nearestDistance = distance;
       }
     }
     if (!selected) {
       state.attempts += 1;
-      applyPenalty(100, "MISS // −100");
+      applyPenalty(100, "MISS // −100", Boolean(state.explorerRunId));
       return;
     }
 
@@ -550,9 +600,21 @@
       const points = Math.round((100 + (target.life / target.maxLife) * 100) * multiplier * overdrive * frenzy);
       state.score += points;
       burst(target.x, target.y, COLORS[target.color], 14);
-      showToast(`PERFECT // +${points}`, "good");
-      tone(350 + multiplier * 70, .07, "sine", .035);
+      if (target.routeOrder === state.routeStep && state.routeStep > 0) {
+        state.routeStep += 1;
+        tone(440 + target.routeOrder * 150, .09, "sine", .045);
+        if (state.routeStep === ROUTE_FINISH) {
+          state.score += ROUTE_BONUS;
+          routePrompt.hidden = true;
+          showToast(`ROUTE COMPLETE // +${ROUTE_BONUS} BONUS`, "good");
+        }
+      } else {
+        if (target.routeOrder) failRoute();
+        showToast(`PERFECT // +${points}`, "good");
+        tone(350 + multiplier * 70, .07, "sine", .035);
+      }
     } else {
+      if (target.routeOrder) failRoute();
       applyPenalty(150, "COLOR MISMATCH // −150");
       burst(target.x, target.y, "#ff315c", 14);
     }
@@ -572,9 +634,9 @@
     updateHud();
   }
 
-  function applyPenalty(points, message) {
+  function applyPenalty(points, message, resetCombo = true) {
     state.score = Math.max(0, state.score - points);
-    state.combo = 0;
+    if (resetCombo) state.combo = 0;
     state.shake = 5;
     showToast(message, "bad");
     tone(95, .13, "sawtooth", .045);
@@ -646,7 +708,8 @@
   }
 
   function drawTarget(target) {
-    const alpha = Math.min(1, target.life * 2);
+    const minAlpha = target.type === "target" ? .55 : 0;
+    const alpha = Math.max(minAlpha, Math.min(1, target.life * 2));
     const color = target.type === "hazard" ? "#ff315c" : COLORS[target.color];
     const pulse = 1 + Math.sin(target.pulse) * .07;
     context.save();
@@ -689,6 +752,16 @@
       context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillText(String(COLOR_KEYS.indexOf(target.color) + 1), 0, 1);
+      if (target.routeOrder) {
+        context.globalAlpha = 1;
+        context.shadowBlur = 0;
+        context.fillStyle = "#fff";
+        for (let dot = 0; dot < target.routeOrder; dot += 1) {
+          context.beginPath();
+          context.arc((dot - (target.routeOrder - 1) / 2) * 8, -target.size - 9, target.routeOrder === state.routeStep ? 3.4 : 2.6, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
     }
     context.globalAlpha = alpha * .5;
     context.shadowBlur = 0;
@@ -776,9 +849,10 @@
   }
 
   document.getElementById("startButton").addEventListener("click", () => startGame());
+  document.getElementById("routeButton").addEventListener("click", () => startGame(null, true));
   restartButton.addEventListener("click", () => {
     if (state.explorerRunId) void playExplorer();
-    else startGame();
+    else startGame(null, state.routePractice);
   });
   explorerButton.addEventListener("click", playExplorer);
   leaderboardButton.addEventListener("click", checkLeaderboard);
@@ -791,6 +865,7 @@
     if (state.running || explorerBusy) return;
     state = createState();
     comboProgress.hidden = true;
+    ui.bestScore.parentElement.hidden = false;
     updateHud();
     timerWrap.classList.remove("frenzy");
     frenzyBanner.classList.remove("show");

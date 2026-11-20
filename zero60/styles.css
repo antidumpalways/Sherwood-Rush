@@ -154,6 +154,7 @@ button:disabled { cursor: default; opacity: .6; }
 
 .toast { position: absolute; z-index: 4; top: 18px; left: 50%; transform: translate(-50%, -12px); padding: 8px 14px; opacity: 0; color: white; background: rgba(4,8,15,.88); border: 1px solid currentColor; font: 700 .68rem var(--display); letter-spacing: .14em; pointer-events: none; transition: .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.route-prompt { position: absolute; z-index: 4; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 5px 10px; white-space: nowrap; color: #fff; background: #111927; border-radius: 4px; font: 600 .75rem var(--display); pointer-events: none; }
 .toast.bad { color: var(--danger); }
 .toast.good { color: var(--lime); }
 .frenzy-banner { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: center; gap: 18px; opacity: 0; pointer-events: none; background: rgba(255,43,214,.07); border: 2px solid var(--magenta); color: var(--magenta); font: 600 .72rem var(--display); letter-spacing: .15em; transition: opacity .3s; }

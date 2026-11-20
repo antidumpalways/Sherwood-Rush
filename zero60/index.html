@@ -57,7 +57,7 @@
           </div>
           <div class="hud-block combo-block">
             <span class="hud-label">COMBO</span>
-            <strong><span id="combo">0</span><small>x</small></strong>
+            <strong><span id="combo">0</span></strong>
             <span class="multiplier">MULTIPLIER <b id="multiplier">×1</b></span>
           </div>
         </div>
@@ -86,9 +86,11 @@
             <div class="start-actions">
               <button class="primary-button hidden" id="explorerButton" type="button">PLAY EXPLORER</button>
               <button class="secondary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
+              <button class="secondary-button" id="routeButton" type="button">ROUTE PRACTICE</button>
             </div>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
           </div>
+          <div class="route-prompt" id="routePrompt" hidden>Follow the dots · +300</div>
 
           <div class="panel-screen hidden" id="pauseScreen">
             <h2>Practice paused</h2>
@@ -149,14 +151,15 @@
     <p>Select a color with the buttons or keys 1–4, then tap targets with the matching number.</p>
     <dl class="help-rules">
       <div><dt>Build your combo</dt><dd>Consecutive matches raise your multiplier at 5, 12, 20, and 30 hits, up to ×5.</dd></div>
-      <div><dt>Avoid penalties</dt><dd>An empty tap costs 100 points. A wrong color costs 150. Red crosses cost 750. Each resets your combo. An expired target reduces your combo by one. Your score stays unchanged.</dd></div>
+      <div><dt>Avoid penalties</dt><dd>A wrong color costs 150 points and an unshielded red cross costs 750. Both reset your combo. An empty tap costs 100 points and only resets your combo in Explorer. You can let targets expire and keep your score and combo.</dd></div>
       <div><dt>Follow the colors</dt><dd>Each group of four ordinary targets includes every color once, in a shuffled order. Switch colors to match the targets as they appear.</dd></div>
+      <div><dt>Route Practice</dt><dd>When three targets with white dots appear, hit them in order within three seconds to earn 300 bonus points. You can hit other targets in between.</dd></div>
       <div><dt><span class="power-symbol overdrive">×2</span> Overdrive</dt><dd>Tap the gold hexagon for double points for seven seconds. Any active color works.</dd></div>
       <div><dt><span class="power-symbol shield">+</span> Shield</dt><dd>Tap the green hexagon to block one red-cross hit. Hold up to two shields. Any active color works.</dd></div>
       <div><dt>Finish with Frenzy</dt><dd>The final ten seconds double your points. Overdrive stacks with Frenzy.</dd></div>
       <div><dt>Practice and Explorer</dt><dd>Practice saves on this device and pauses when you leave the tab. Explorer submits your score to Funtico and its timer keeps running. Personal best uses the current scoring rules. Older runs remain in History, labeled Earlier rules.</dd></div>
     </dl>
   </dialog>
-  <script src="game.js"></script>
+  <script src="game.js?v=combo-input"></script>
 </body>
 </html>
