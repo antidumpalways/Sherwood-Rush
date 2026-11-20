@@ -849,7 +849,12 @@
   }
 
   document.getElementById("startButton").addEventListener("click", () => startGame());
-  document.getElementById("routeButton").addEventListener("click", () => startGame(null, true));
+  if (new URLSearchParams(location.search).get("practice") === "route") {
+    const routeButton = document.getElementById("routeButton");
+    routeButton.hidden = false;
+    document.getElementById("routeHelp").hidden = false;
+    routeButton.addEventListener("click", () => startGame(null, true));
+  }
   restartButton.addEventListener("click", () => {
     if (state.explorerRunId) void playExplorer();
     else startGame(null, state.routePractice);
