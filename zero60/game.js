@@ -183,14 +183,14 @@
     draw();
   }
 
-  function startGame(explorerRunId = null, routePractice = false) {
+  function startGame(explorerRunId = null) {
     if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     state = createState();
     state.explorerRunId = explorerRunId;
-    state.routePractice = routePractice;
+    state.routePractice = !explorerRunId;
     routePrompt.hidden = true;
-    ui.bestScore.parentElement.hidden = routePractice;
+    ui.bestScore.parentElement.hidden = state.routePractice;
     state.startedAt = performance.now();
     clearTimeout(toastTimer);
     toast.className = "toast";
@@ -235,10 +235,6 @@
     rankStat.hidden = !isExplorer;
     resultLabel.textContent = isExplorer ? "FUNTICO EXPLORER SCORE" : "PRACTICE SCORE";
     restartButton.textContent = isExplorer ? "PLAY EXPLORER AGAIN" : "PRACTICE AGAIN";
-    if (state.routePractice) {
-      resultLabel.textContent = "ROUTE PRACTICE SCORE";
-      restartButton.textContent = "ROUTE PRACTICE AGAIN";
-    }
     leaderboardButton.hidden = !isExplorer;
     leaderboardButton.disabled = isExplorer;
     ui.newBest.classList.toggle("hidden", !isBest);
@@ -849,15 +845,9 @@
   }
 
   document.getElementById("startButton").addEventListener("click", () => startGame());
-  if (new URLSearchParams(location.search).get("practice") === "route") {
-    const routeButton = document.getElementById("routeButton");
-    routeButton.hidden = false;
-    document.getElementById("routeHelp").hidden = false;
-    routeButton.addEventListener("click", () => startGame(null, true));
-  }
   restartButton.addEventListener("click", () => {
     if (state.explorerRunId) void playExplorer();
-    else startGame(null, state.routePractice);
+    else startGame();
   });
   explorerButton.addEventListener("click", playExplorer);
   leaderboardButton.addEventListener("click", checkLeaderboard);
