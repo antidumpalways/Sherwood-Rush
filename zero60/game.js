@@ -13,7 +13,8 @@
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const RUN_TIME = 60;
   const RULES_VERSION = 2;
-  const BEST_SCORE_KEY = "sherwood-rush-best-v2";
+  const EXPLORER_RULES_VERSION = 3;
+  const BEST_SCORE_KEY = "sherwood-rush-best-v3";
   const ROUTE_START = 8;
   const ROUTE_DURATION = 3;
   const ROUTE_BONUS = 300;
@@ -90,7 +91,6 @@
     return {
       running: false,
       paused: false,
-      routePractice: false,
       routeStep: 0,
       elapsed: 0,
       timeLeft: RUN_TIME,
@@ -131,8 +131,8 @@
       combo: state.bestCombo,
       accuracy,
       targets: state.hits,
-      mode: state.routePractice ? "Route Practice" : state.explorerRunId ? "Explorer" : "Practice",
-      rulesVersion: RULES_VERSION,
+      mode: state.explorerRunId ? "Explorer" : "Route Practice",
+      rulesVersion: state.explorerRunId ? EXPLORER_RULES_VERSION : RULES_VERSION,
       playedAt: new Date().toISOString()
     });
     runHistory.length = Math.min(runHistory.length, 8);
@@ -154,7 +154,8 @@
       const date = new Date(entry.playedAt);
       const label = Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date);
       const mode = ["Explorer", "Practice", "Route Practice"].includes(entry.mode) ? entry.mode : "Classic";
-      const rulesLabel = entry.rulesVersion === RULES_VERSION ? "" : "<small>Earlier rules</small>";
+      const currentRules = mode === "Explorer" ? EXPLORER_RULES_VERSION : RULES_VERSION;
+      const rulesLabel = entry.rulesVersion === currentRules ? "" : "<small>Earlier rules</small>";
       return `<div class="history-row"><span class="run-number">${mode}${rulesLabel}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
     }).join("");
   }
@@ -188,9 +189,8 @@
     ensureAudio();
     state = createState();
     state.explorerRunId = explorerRunId;
-    state.routePractice = !explorerRunId;
     routePrompt.hidden = true;
-    ui.bestScore.parentElement.hidden = state.routePractice;
+    ui.bestScore.parentElement.hidden = !explorerRunId;
     state.startedAt = performance.now();
     clearTimeout(toastTimer);
     toast.className = "toast";
@@ -222,7 +222,7 @@
     historyTab.disabled = false;
     state.targets = [];
     routePrompt.hidden = true;
-    const isBest = !state.routePractice && state.score > bestScore;
+    const isBest = Boolean(state.explorerRunId) && state.score > bestScore;
     if (isBest) bestScore = state.score;
     saveHistory();
     ui.bestScore.textContent = formatScore(bestScore);
@@ -401,6 +401,7 @@
   }
 
   function update(delta) {
+    const previousElapsed = state.elapsed;
     state.elapsed = state.explorerRunId ? (performance.now() - state.startedAt) / 1000 : state.elapsed + delta;
     state.timeLeft = Math.max(0, RUN_TIME - state.elapsed);
     if (state.timeLeft <= 0) {
@@ -434,7 +435,7 @@
     }
 
     state.targets.forEach(target => {
-      target.life -= delta;
+      target.life -= target.routeOrder ? state.elapsed - previousElapsed : delta;
       target.rotation += delta * target.spin;
       target.pulse += delta * 5;
     });
@@ -443,7 +444,7 @@
       failRoute();
     }
     state.targets = state.targets.filter(target => target.life > 0);
-    if (state.routePractice && state.routeStep === 0 && state.elapsed >= ROUTE_START) spawnRoute();
+    if (state.routeStep === 0 && state.elapsed >= ROUTE_START) spawnRoute();
 
     state.particles.forEach(particle => {
       particle.x += particle.vx * delta;
