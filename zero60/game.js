@@ -13,11 +13,14 @@
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const RUN_TIME = 60;
   const RULES_VERSION = 2;
+  const PRACTICE_RULES_VERSION = 3;
   const EXPLORER_RULES_VERSION = 3;
   const BEST_SCORE_KEY = "sherwood-rush-best-v3";
   const ROUTE_START = 8;
   const ROUTE_DURATION = 3;
   const ROUTE_BONUS = 300;
+  const TRAP_ROUTE_START = 28;
+  const TRAP_ROUTE_DURATION = 4;
   const ROUTE_FINISH = 4;
   const PRACTICE_TARGET_GRACE = .12;
   const CIRCUMFERENCE = 2 * Math.PI * 33;
@@ -40,6 +43,9 @@
   const resultLabel = document.getElementById("resultLabel");
   const restartButton = document.getElementById("restartButton");
   const routePrompt = document.getElementById("routePrompt");
+  const routeTitle = document.getElementById("routeTitle");
+  const routeProgress = document.getElementById("routeProgress");
+  const routeTimer = document.getElementById("routeTimer");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
   const rankStat = document.getElementById("rankStat");
   const helpButton = document.getElementById("helpButton");
@@ -92,6 +98,8 @@
       running: false,
       paused: false,
       routeStep: 0,
+      trapRouteStarted: false,
+      trapRouteActive: false,
       elapsed: 0,
       timeLeft: RUN_TIME,
       score: 0,
@@ -132,7 +140,7 @@
       accuracy,
       targets: state.hits,
       mode: state.explorerRunId ? "Explorer" : "Route Practice",
-      rulesVersion: state.explorerRunId ? EXPLORER_RULES_VERSION : RULES_VERSION,
+      rulesVersion: state.explorerRunId ? EXPLORER_RULES_VERSION : PRACTICE_RULES_VERSION,
       playedAt: new Date().toISOString()
     });
     runHistory.length = Math.min(runHistory.length, 8);
@@ -154,7 +162,7 @@
       const date = new Date(entry.playedAt);
       const label = Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date);
       const mode = ["Explorer", "Practice", "Route Practice"].includes(entry.mode) ? entry.mode : "Classic";
-      const currentRules = mode === "Explorer" ? EXPLORER_RULES_VERSION : RULES_VERSION;
+      const currentRules = mode === "Explorer" ? EXPLORER_RULES_VERSION : mode === "Route Practice" ? PRACTICE_RULES_VERSION : RULES_VERSION;
       const rulesLabel = entry.rulesVersion === currentRules ? "" : "<small>Earlier rules</small>";
       return `<div class="history-row"><span class="run-number">${mode}${rulesLabel}</span><span class="history-date">${label}</span><strong class="history-score">${scoreFormat.format(entry.score)}</strong><span class="history-stat">${Number(entry.combo) || 0}×</span><span class="history-stat">${Number(entry.accuracy) || 0}%</span></div>`;
     }).join("");
@@ -223,6 +231,7 @@
     state.targets = [];
     routePrompt.hidden = true;
     const isBest = Boolean(state.explorerRunId) && state.score > bestScore;
+    frenzyBanner.classList.remove("show");
     if (isBest) bestScore = state.score;
     saveHistory();
     ui.bestScore.textContent = formatScore(bestScore);
@@ -412,12 +421,11 @@
 
     if (!state.frenzyStarted && state.timeLeft <= 10) {
       state.frenzyStarted = true;
-      frenzyBanner.classList.remove("show");
-      void frenzyBanner.offsetWidth;
       frenzyBanner.classList.add("show");
       timerWrap.classList.add("frenzy");
-      showToast("FRENZY // DOUBLE SCORE", "good");
-      tone(180, .35, "sawtooth", .07);
+      tone(294, .16, "triangle", .065);
+      tone(440, .16, "triangle", .065, .11);
+      tone(587, .28, "triangle", .065, .22);
     }
 
     state.spawnTimer -= delta;
@@ -441,10 +449,14 @@
     });
 
     if (state.routeStep > 0 && state.routeStep < ROUTE_FINISH && state.targets.some(target => target.routeOrder && target.life <= 0)) {
+      if (state.trapRouteActive) showToast("ROUTE CLOSED // COMBO SAFE");
       failRoute();
     }
     state.targets = state.targets.filter(target => target.life > 0);
     if (state.routeStep === 0 && state.elapsed >= ROUTE_START) spawnRoute();
+    if (!state.explorerRunId && !state.trapRouteStarted && state.routeStep === ROUTE_FINISH && state.elapsed >= TRAP_ROUTE_START) {
+      spawnTrapRoute();
+    }
 
     state.particles.forEach(particle => {
       particle.x += particle.vx * delta;
@@ -501,8 +513,7 @@
     nearby.y = height * .39;
     nearby.life = Math.min(nearby.life, 1.25);
     const color = COLOR_KEYS[(COLOR_KEYS.indexOf(nearby.color) + 1) % COLOR_KEYS.length];
-    state.routeStep = 1;
-    routePrompt.hidden = false;
+    openRoute("ROUTE OPEN", ROUTE_DURATION);
     for (let order = 1; order < ROUTE_FINISH; order += 1) {
       state.targets.push({
         type: "target", color, routeOrder: order,
@@ -513,9 +524,44 @@
     }
   }
 
+  function spawnTrapRoute() {
+    state.trapRouteStarted = true;
+    state.trapRouteActive = true;
+    openRoute("1 → 3 → 2", TRAP_ROUTE_DURATION);
+    const decoySlot = Math.random() < .5 ? 1 : 2;
+    [1, 3, 3, 2].forEach((routeGlyph, slot) => {
+      const decoy = slot === decoySlot;
+      state.targets.push({
+        type: "target", color: state.activeColor, routeGlyph, decoy,
+        routeOrder: decoy ? 0 : slot === 0 ? 1 : slot === 3 ? 3 : 2,
+        x: width * (.17 + slot * .22), y: height * .6,
+        size: 24, life: TRAP_ROUTE_DURATION, maxLife: TRAP_ROUTE_DURATION,
+        rotation: 0, spin: 0, pulse: 0
+      });
+    });
+  }
+
+  function openRoute(title, duration) {
+    state.routeStep = 1;
+    routeTitle.textContent = title;
+    routeProgress.textContent = "0/3";
+    routeTimer.max = duration;
+    routeTimer.value = duration;
+    routePrompt.hidden = false;
+    tone(392, .11, "triangle", .045);
+    tone(523, .15, "triangle", .045, .08);
+  }
+
+  function clearTrapRoute() {
+    if (!state.trapRouteActive) return;
+    state.targets = state.targets.filter(target => !target.routeGlyph);
+    state.trapRouteActive = false;
+  }
+
   function failRoute() {
     state.routeStep = ROUTE_FINISH;
     routePrompt.hidden = true;
+    clearTrapRoute();
     state.targets.forEach(target => { if (target.routeOrder) delete target.routeOrder; });
   }
 
@@ -566,6 +612,13 @@
     const { target, index } = selected;
     state.targets.splice(index, 1);
 
+    if (target.decoy) {
+      failRoute();
+      showToast("DECOY HIT // COMBO SAFE", "bad");
+      tone(196, .16, "triangle", .06);
+      return;
+    }
+
     if (target.type === "hazard") {
       state.attempts += 1;
       if (state.shield > 0) {
@@ -599,15 +652,20 @@
       burst(target.x, target.y, COLORS[target.color], 14);
       if (target.routeOrder === state.routeStep && state.routeStep > 0) {
         state.routeStep += 1;
+        routeProgress.textContent = `${state.routeStep - 1}/3`;
         tone(440 + target.routeOrder * 150, .09, "sine", .045);
         if (state.routeStep === ROUTE_FINISH) {
           state.score += ROUTE_BONUS;
           routePrompt.hidden = true;
+          clearTrapRoute();
           showToast(`ROUTE COMPLETE // +${ROUTE_BONUS} BONUS`, "good");
+          if (!reducedMotion.matches) burst(target.x, target.y, "#ffffff", 16);
+          tone(1047, .22, "triangle", .065, .09);
+          tone(1319, .28, "triangle", .045, .16);
         }
       } else {
         if (target.routeOrder) failRoute();
-        showToast(`PERFECT // +${points}`, "good");
+        showToast(target.routeGlyph ? "WRONG ORDER // ROUTE LOST" : `PERFECT // +${points}`, target.routeGlyph ? "bad" : "good");
         tone(350 + multiplier * 70, .07, "sine", .035);
       }
     } else {
@@ -658,6 +716,10 @@
   }
 
   function updateHud() {
+    if (!routePrompt.hidden) {
+      const activeRoute = state.targets.find(target => target.routeOrder === state.routeStep);
+      routeTimer.value = activeRoute ? Math.max(0, activeRoute.life) : 0;
+    }
     ui.score.textContent = formatScore(state.score);
     ui.timer.textContent = Math.ceil(state.timeLeft).toString().padStart(2, "0");
     ui.combo.textContent = state.combo;
@@ -685,8 +747,31 @@
     context.clearRect(0, 0, width, height);
     if (state.shake > 0 && !reducedMotion.matches) context.translate((Math.random() - .5) * state.shake, (Math.random() - .5) * state.shake);
     drawBackground();
+    drawRoute();
     state.targets.forEach(drawTarget);
     state.particles.forEach(drawParticle);
+    context.restore();
+  }
+
+  function drawRoute() {
+    if (routePrompt.hidden || state.trapRouteActive) return;
+    const targets = state.targets.filter(target => target.routeOrder);
+    context.save();
+    context.strokeStyle = "rgba(255,255,255,.38)";
+    context.setLineDash([3, 6]);
+    for (let index = 1; index < targets.length; index += 1) {
+      const previous = targets[index - 1];
+      const next = targets[index];
+      const distance = Math.hypot(next.x - previous.x, next.y - previous.y);
+      const inset = previous.size * 1.4;
+      if (distance <= inset * 2) continue;
+      const offsetX = (next.x - previous.x) / distance * inset;
+      const offsetY = (next.y - previous.y) / distance * inset;
+      context.beginPath();
+      context.moveTo(previous.x + offsetX, previous.y + offsetY);
+      context.lineTo(next.x - offsetX, next.y - offsetY);
+      context.stroke();
+    }
     context.restore();
   }
 
@@ -748,11 +833,32 @@
       context.font = `700 ${target.size * .92}px system-ui`;
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.fillText(String(COLOR_KEYS.indexOf(target.color) + 1), 0, 1);
-      if (target.routeOrder) {
+      context.fillText(String(target.routeGlyph || COLOR_KEYS.indexOf(target.color) + 1), 0, 1);
+      if (target.routeGlyph) {
+        context.shadowBlur = 0;
+        context.strokeStyle = "#fff";
+        context.lineWidth = 1.5;
+        context.beginPath();
+        if (target.decoy) {
+          context.moveTo(target.size * .45, -target.size * .8);
+          context.lineTo(target.size * .27, -target.size * .5);
+          context.lineTo(target.size * .62, -target.size * .4);
+          context.lineTo(target.size * .45, -target.size * .08);
+        } else {
+          context.arc(0, 0, target.size * 1.42, -Math.PI * .78, -Math.PI * .22);
+        }
+        context.stroke();
+      } else if (target.routeOrder) {
         context.globalAlpha = 1;
         context.shadowBlur = 0;
         context.fillStyle = "#fff";
+        if (target.routeOrder === state.routeStep) {
+          context.strokeStyle = "#fff";
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.arc(0, 0, target.size * 1.42, 0, Math.PI * 2);
+          context.stroke();
+        }
         for (let dot = 0; dot < target.routeOrder; dot += 1) {
           context.beginPath();
           context.arc((dot - (target.routeOrder - 1) / 2) * 8, -target.size - 9, target.routeOrder === state.routeStep ? 3.4 : 2.6, 0, Math.PI * 2);

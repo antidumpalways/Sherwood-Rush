@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=route-polish">
 </head>
 <body class="booting">
   <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
@@ -81,7 +81,7 @@
             <div class="how-to">
               <div><p><b>SWITCH COLOR</b><small>Follow the targets. Tap a color or press 1–4.</small></p></div>
               <div><p><b>HIT MATCHING TARGETS</b><small>Match the number. Avoid red crosses.</small></p></div>
-              <div><p><b>MAKE THE FINAL TEN COUNT</b><small>Hits score double during Frenzy.</small></p></div>
+              <div><p><b>CHASE THE ROUTE</b><small>Hit the dotted targets in order for +300.</small></p></div>
             </div>
             <div class="start-actions">
               <button class="primary-button hidden" id="explorerButton" type="button">PLAY EXPLORER</button>
@@ -89,7 +89,10 @@
             </div>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
           </div>
-          <div class="route-prompt" id="routePrompt" hidden>Follow the dots · +300</div>
+          <div class="route-prompt" id="routePrompt" hidden>
+            <div><strong id="routeTitle">ROUTE OPEN</strong> <span id="routeProgress">0/3</span> <b>+300</b></div>
+            <progress id="routeTimer" max="3" value="3" aria-label="Time left to complete the route"></progress>
+          </div>
 
           <div class="panel-screen hidden" id="pauseScreen">
             <h2>Practice paused</h2>
@@ -153,12 +156,13 @@
       <div><dt>Avoid penalties</dt><dd>A wrong color costs 150 points and an unshielded red cross costs 750. Both reset your combo. An empty tap costs 100 points and only resets your combo in Explorer. You can let targets expire and keep your score and combo.</dd></div>
       <div><dt>Follow the colors</dt><dd>Each group of four ordinary targets includes every color once, in a shuffled order. Switch colors to match the targets as they appear.</dd></div>
       <div><dt>Route bonus</dt><dd>In Practice and Explorer, hit the three targets marked with white dots in order within three seconds to earn 300 bonus points. You can hit other targets in between.</dd></div>
+      <div><dt>Practice decoy route</dt><dd>Follow the displayed sequence within four seconds. Use the matching color and skip the cracked target. Hitting the decoy costs the route bonus, not your combo.</dd></div>
       <div><dt><span class="power-symbol overdrive">×2</span> Overdrive</dt><dd>Tap the gold hexagon for double points for seven seconds. Any active color works.</dd></div>
       <div><dt><span class="power-symbol shield">+</span> Shield</dt><dd>Tap the green hexagon to block one red-cross hit. Hold up to two shields. Any active color works.</dd></div>
       <div><dt>Finish with Frenzy</dt><dd>The final ten seconds double your points. Overdrive stacks with Frenzy.</dd></div>
       <div><dt>Practice and Explorer</dt><dd>Practice saves on this device and pauses when you leave the tab. Explorer submits your score to Funtico and its timer keeps running. Personal best uses the current scoring rules. Older runs remain in History, labeled Earlier rules.</dd></div>
     </dl>
   </dialog>
-  <script src="game.js?v=explorer-route"></script>
+  <script src="game.js?v=trap-route"></script>
 </body>
 </html>

@@ -154,13 +154,16 @@ button:disabled { cursor: default; opacity: .6; }
 
 .toast { position: absolute; z-index: 4; top: 18px; left: 50%; transform: translate(-50%, -12px); padding: 8px 14px; opacity: 0; color: white; background: rgba(4,8,15,.88); border: 1px solid currentColor; font: 700 .68rem var(--display); letter-spacing: .14em; pointer-events: none; transition: .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-.route-prompt { position: absolute; z-index: 4; bottom: 12px; left: 50%; transform: translateX(-50%); padding: 5px 10px; white-space: nowrap; color: #fff; background: #111927; border-radius: 4px; font: 600 .75rem var(--display); pointer-events: none; }
+.route-prompt { position: absolute; z-index: 4; bottom: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 95%; padding: 6px 10px; color: #fff; background: #111927; border: 1px solid #5f6778; border-radius: 5px; font: 600 .75rem var(--display); pointer-events: none; }
+.route-prompt div { display: flex; align-items: center; gap: 10px; }
+.route-prompt span { font-variant-numeric: tabular-nums; }
+.route-prompt b { color: var(--lime); }
+.route-prompt progress { display: block; width: 100%; height: 4px; margin-top: 4px; accent-color: var(--lime); }
 .toast.bad { color: var(--danger); }
 .toast.good { color: var(--lime); }
-.frenzy-banner { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: center; gap: 18px; opacity: 0; pointer-events: none; background: rgba(255,43,214,.07); border: 2px solid var(--magenta); color: var(--magenta); font: 600 .72rem var(--display); letter-spacing: .15em; transition: opacity .3s; }
-.frenzy-banner strong { color: white; font-size: 3.8rem; font-style: italic; text-shadow: 0 0 25px var(--magenta); }
-.frenzy-banner.show { animation: frenzyFlash 1.4s ease both; }
-@keyframes frenzyFlash { 0%, 100% { opacity: 0; } 14%, 72% { opacity: 1; } }
+.frenzy-banner { position: absolute; z-index: 4; bottom: 10px; left: 50%; transform: translateX(-50%); width: max-content; display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; opacity: 0; pointer-events: none; background: #220e23; border: 1px solid var(--magenta); border-radius: 5px; color: #ffc6f2; font: 600 .62rem var(--display); letter-spacing: .07em; transition: opacity .2s; }
+.frenzy-banner strong { color: white; font-size: .9rem; font-style: italic; }
+.frenzy-banner.show { opacity: 1; }
 
 .result-screen h2 { z-index: 1; margin: 8px 0 0; font: 700 clamp(3rem, 7vw, 5.5rem)/1 var(--display); letter-spacing: .02em; }
 .result-pill { color: var(--lime); border-color: rgba(156,255,0,.3); }
@@ -260,8 +263,6 @@ button:disabled { cursor: default; opacity: .6; }
   .power-status { justify-self: center; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; }
   .color-controls { width: 100%; }
   .color-button { flex: 1; min-height: 56px; }
-  .frenzy-banner { flex-direction: column; gap: 3px; }
-  .frenzy-banner strong { font-size: 3rem; }
   .result-grid { max-width: 440px; }
   .result-grid div { padding: 11px 4px; }
   .result-grid span { font-size: .56rem; }
