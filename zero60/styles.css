@@ -149,8 +149,9 @@ button:disabled { cursor: default; opacity: .6; }
 .power-status { justify-self: end; padding-right: 18px; text-align: right; font-family: var(--display); }
 .power-status span, .power-status strong { display: block; }
 .power-status span { color: var(--muted); font-size: .54rem; letter-spacing: .12em; }
-.power-status strong { margin-top: 4px; color: #526074; font-size: .65rem; letter-spacing: .1em; }
+.power-status strong { margin-top: 4px; color: var(--muted); font-size: .65rem; letter-spacing: .1em; }
 .power-status.active strong { color: var(--lime); text-shadow: 0 0 10px rgba(156,255,0,.5); }
+.power-status.available strong { color: var(--cyan); }
 
 .toast { position: absolute; z-index: 4; top: 18px; left: 50%; transform: translate(-50%, -12px); padding: 8px 14px; opacity: 0; color: white; background: rgba(4,8,15,.88); border: 1px solid currentColor; font: 700 .68rem var(--display); letter-spacing: .14em; pointer-events: none; transition: .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }

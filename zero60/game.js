@@ -738,8 +738,17 @@
     const powerParts = [];
     if (state.elapsed < state.overdriveUntil) powerParts.push(`OVERDRIVE ${Math.ceil(state.overdriveUntil - state.elapsed)}s`);
     if (state.shield > 0) powerParts.push(`SHIELD ×${state.shield}`);
-    ui.powerStatus.classList.toggle("active", powerParts.length > 0);
-    ui.powerStatus.querySelector("strong").textContent = powerParts.join(" / ") || "INACTIVE";
+    const drop = state.running && state.targets.find(target => target.type === "overdrive" || target.type === "shield");
+    const active = state.running && powerParts.length > 0;
+    ui.powerStatus.classList.toggle("active", active);
+    ui.powerStatus.classList.toggle("available", Boolean(drop));
+    ui.powerStatus.querySelector("strong").textContent = drop
+      ? `TAP ${drop.type.toUpperCase()}`
+      : active
+        ? powerParts.join(" / ")
+        : state.running && state.powerSpawnTimer < state.timeLeft
+          ? `NEXT IN ${Math.ceil(state.powerSpawnTimer)}s`
+          : "—";
   }
 
   function draw() {
