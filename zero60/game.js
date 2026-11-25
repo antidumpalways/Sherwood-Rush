@@ -86,6 +86,11 @@
   let lastFrame = performance.now();
   let animationId = null;
   let audioContext = null;
+  let audioOutput = null;
+  let musicOutput = null;
+  let nextMusicBeat = 0;
+  let musicBeat = 0;
+  let impactNoise = null;
   let soundEnabled = true;
   let toastTimer = null;
   let explorerBusy = false;
@@ -100,6 +105,7 @@
       routeStep: 0,
       trapRouteStarted: false,
       trapRouteActive: false,
+      trapWarningPlayed: false,
       elapsed: 0,
       timeLeft: RUN_TIME,
       score: 0,
@@ -206,6 +212,7 @@
     explorerResult.hidden = true;
     explorerStatus.hidden = true;
     state.running = true;
+    musicBeat = 0;
     helpButton.disabled = true;
     historyTab.disabled = true;
     pauseScreen.classList.add("hidden");
@@ -223,6 +230,7 @@
 
   function finishGame() {
     state.running = false;
+    stopMusic();
     state.paused = false;
     pauseScreen.classList.add("hidden");
     comboProgress.hidden = true;
@@ -396,6 +404,7 @@
   function pausePractice() {
     if (!state.running || state.paused || state.explorerRunId) return;
     state.paused = true;
+    stopMusic();
     pauseScreen.classList.remove("hidden");
     resumeButton.focus({ preventScroll: true });
   }
@@ -423,10 +432,14 @@
       state.frenzyStarted = true;
       frenzyBanner.classList.add("show");
       timerWrap.classList.add("frenzy");
-      tone(294, .16, "triangle", .065);
-      tone(440, .16, "triangle", .065, .11);
-      tone(587, .28, "triangle", .065, .22);
+      stopMusic();
+      musicBeat = 0;
+      tone(147, .2, "triangle", .075, 0, 98);
+      tone(294, .12, "triangle", .055, .08, 294);
+      tone(440, .14, "triangle", .06, .18, 440);
+      tone(587, .32, "triangle", .065, .29, 587);
     }
+    updateMusic();
 
     state.spawnTimer -= delta;
     const frenzy = state.timeLeft <= 10;
@@ -451,6 +464,11 @@
     if (state.routeStep > 0 && state.routeStep < ROUTE_FINISH && state.targets.some(target => target.routeOrder && target.life <= 0)) {
       if (state.trapRouteActive) showToast("ROUTE CLOSED // COMBO SAFE");
       failRoute();
+    }
+    if (state.trapRouteActive && !state.trapWarningPlayed && state.targets.some(target => target.routeOrder && target.life <= 1)) {
+      state.trapWarningPlayed = true;
+      tone(392, .075, "triangle", .04, 0, 392);
+      tone(392, .075, "triangle", .04, .17, 392);
     }
     state.targets = state.targets.filter(target => target.life > 0);
     if (state.routeStep === 0 && state.elapsed >= ROUTE_START) spawnRoute();
@@ -641,6 +659,7 @@
 
     state.attempts += 1;
     if (target.color === state.activeColor) {
+      const previousMultiplier = getMultiplier();
       state.hits += 1;
       state.combo += 1;
       state.bestCombo = Math.max(state.bestCombo, state.combo);
@@ -649,6 +668,11 @@
       const frenzy = state.timeLeft <= 10 ? 2 : 1;
       const points = Math.round((100 + (target.life / target.maxLife) * 100) * multiplier * overdrive * frenzy);
       state.score += points;
+      playImpact();
+      if (multiplier > previousMultiplier) {
+        tone(523, .1, "triangle", .05, .035, 523);
+        tone(784, .17, "triangle", .05, .12, 784);
+      }
       burst(target.x, target.y, COLORS[target.color], 14);
       if (target.routeOrder === state.routeStep && state.routeStep > 0) {
         state.routeStep += 1;
@@ -666,7 +690,6 @@
       } else {
         if (target.routeOrder) failRoute();
         showToast(target.routeGlyph ? "WRONG ORDER // ROUTE LOST" : `PERFECT // +${points}`, target.routeGlyph ? "bad" : "good");
-        tone(350 + multiplier * 70, .07, "sine", .035);
       }
     } else {
       if (target.routeOrder) failRoute();
@@ -679,13 +702,15 @@
     if (target.type === "overdrive") {
       state.overdriveUntil = state.elapsed + 7;
       showToast("OVERDRIVE // 2× SCORE", "good");
+      tone(220, .21, "triangle", .065, 0, 660);
+      tone(880, .19, "sine", .04, .16, 880);
     } else {
       state.shield = Math.min(2, state.shield + 1);
       showToast("SHIELD // IMPACT BLOCKED", "good");
+      tone(659, .25, "sine", .06, 0, 659);
+      tone(330, .28, "triangle", .045, .08, 330);
     }
     burst(target.x, target.y, COLORS[target.color], 24);
-    tone(620, .1, "sine", .045);
-    tone(930, .16, "sine", .03, .08);
     updateHud();
   }
 
@@ -924,11 +949,78 @@
   function ensureAudio() {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!soundEnabled || !Audio) return;
-    if (!audioContext) audioContext = new Audio();
+    if (!audioContext) {
+      audioContext = new Audio();
+      audioOutput = audioContext.createGain();
+      audioOutput.connect(audioContext.destination);
+    }
     if (audioContext.state === "suspended") void audioContext.resume().catch(() => {});
   }
 
-  function tone(frequency, duration, type, volume, delay = 0) {
+  function stopMusic() {
+    if (!musicOutput) return;
+    const output = musicOutput;
+    const now = audioContext.currentTime;
+    output.gain.cancelScheduledValues(now);
+    output.gain.setTargetAtTime(0, now, .012);
+    setTimeout(() => output.disconnect(), 100);
+    musicOutput = null;
+  }
+
+  function updateMusic() {
+    if (!soundEnabled || document.hidden || audioContext?.state !== "running") return;
+    const now = audioContext.currentTime;
+    if (!musicOutput) {
+      musicOutput = audioContext.createGain();
+      musicOutput.gain.setValueAtTime(0, now);
+      musicOutput.gain.linearRampToValueAtTime(1, now + .09);
+      musicOutput.connect(audioOutput);
+      nextMusicBeat = now + (state.frenzyStarted && musicBeat === 0 ? .42 : .06);
+    }
+    if (nextMusicBeat < now) nextMusicBeat = now + .02;
+    if (nextMusicBeat > now + .075) return;
+
+    const step = musicBeat % 8;
+    const root = [55, 43.65, 65.41, 49][Math.floor(musicBeat / 8) % 4];
+    const frenzy = state.frenzyStarted;
+    const delay = nextMusicBeat - now;
+    if (step === 0 || step === 4 || (frenzy && (step === 2 || step === 6))) {
+      tone(root * (step === 4 ? 1.5 : 1), .23, "sine", .045, delay, root * (step === 4 ? 1.5 : 1), musicOutput);
+    }
+    if (step === 1 || step === 5 || (frenzy && step % 2 === 1)) {
+      const pitch = root * (step < 4 ? 4 : 6);
+      tone(pitch, .18, "triangle", .012, delay, pitch, musicOutput);
+    }
+    musicBeat += 1;
+    nextMusicBeat += frenzy ? .18 : .30;
+  }
+
+  function playImpact() {
+    ensureAudio();
+    if (!soundEnabled || !audioContext) return;
+    if (!impactNoise) {
+      const sampleRate = audioContext.sampleRate;
+      impactNoise = audioContext.createBuffer(1, Math.ceil(sampleRate * .048), sampleRate);
+      const samples = impactNoise.getChannelData(0);
+      let seed = 173;
+      for (let index = 0; index < samples.length; index += 1) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        samples[index] = (seed / 2147483648 - 1) * (1 - index / samples.length) ** 3;
+      }
+    }
+    const source = audioContext.createBufferSource();
+    const filter = audioContext.createBiquadFilter();
+    const gain = audioContext.createGain();
+    source.buffer = impactNoise;
+    filter.type = "bandpass";
+    filter.frequency.value = 1550;
+    gain.gain.value = .13;
+    source.connect(filter).connect(gain).connect(audioOutput);
+    source.start();
+    tone(185, .085, "triangle", .085, 0, 93);
+  }
+
+  function tone(frequency, duration, type, volume, delay = 0, endFrequency = Math.max(40, frequency * .82), output = null) {
     if (!soundEnabled) return;
     ensureAudio();
     if (!audioContext) return;
@@ -937,10 +1029,10 @@
     const start = audioContext.currentTime + delay;
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(40, frequency * .82), start + duration);
+    oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
     gain.gain.setValueAtTime(volume, start);
     gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-    oscillator.connect(gain).connect(audioContext.destination);
+    oscillator.connect(gain).connect(output || audioOutput);
     oscillator.start(start);
     oscillator.stop(start + duration);
   }
@@ -1007,10 +1099,15 @@
   });
   resumeButton.addEventListener("click", resumePractice);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pausePractice();
+    if (document.hidden) {
+      stopMusic();
+      pausePractice();
+    }
   });
   soundButton.addEventListener("click", event => {
     soundEnabled = !soundEnabled;
+    if (!soundEnabled) stopMusic();
+    if (audioOutput) audioOutput.gain.setValueAtTime(soundEnabled ? 1 : 0, audioContext.currentTime);
     event.currentTarget.classList.toggle("muted", !soundEnabled);
     event.currentTarget.setAttribute("aria-pressed", String(soundEnabled));
     try {
