@@ -44,6 +44,11 @@ export async function readRank(sdk, session) {
   }
 }
 
+async function listExplorerRooms(sdk) {
+  const rooms = await sdk.GetRooms();
+  return rooms.filter(room => room.Name === 'Explorer' && room.IsFree === true && room.HasPassword !== true && typeof room.Guid === 'string' && room.Guid);
+}
+
 export function createExplorerServer(sdk, playerId, { publicOrigin = origin, authenticate } = {}) {
   const publicHost = new URL(publicOrigin).host;
   const localPlayer = { sdk, playerId };
@@ -73,10 +78,11 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     }
 
     const isJoin = path === '/api/explorer/join';
+    const isRooms = path === '/api/explorer/rooms';
     const isFinish = path === '/api/explorer/finish';
     const isRank = path === '/api/explorer/rank';
     const isLaunch = path === '/api/explorer/launch' && Boolean(authenticate);
-    if (request.method !== 'POST' || (!isJoin && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'This game feature is unavailable.' });
+    if (request.method !== 'POST' || (!isJoin && !isRooms && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'This game feature is unavailable.' });
     if (request.headers.origin !== publicOrigin || request.headers['content-type'] !== 'application/json') {
       return sendJson(response, 403, { error: 'Open the game page to use Explorer.' });
     }
@@ -121,12 +127,25 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     }
     const { sdk, playerId } = player;
 
+    if (isRooms) {
+      try {
+        const rooms = await listExplorerRooms(sdk);
+        return sendJson(response, 200, { rooms: rooms.map(room => ({ id: room.Guid, name: room.Name })) });
+      } catch {
+        return sendJson(response, 502, { error: 'The room list could not be loaded.' });
+      }
+    }
+
     if (isJoin) {
+      const entry = await readJson(request).catch(() => null);
+      if (typeof entry?.roomId !== 'string' || !entry.roomId) {
+        return sendJson(response, 400, { error: 'Choose an Explorer room first.' });
+      }
       if (player.joining || player.activeRun) return sendJson(response, 409, { error: 'An Explorer run is already active or awaiting confirmation.' });
       player.joining = true;
       try {
-        const rooms = await sdk.GetRooms();
-        const room = rooms.find(room => room.Name === 'Explorer' && room.IsFree === true && room.Guid);
+        const rooms = await listExplorerRooms(sdk);
+        const room = rooms.find(room => room.Guid === entry.roomId);
         if (!room) return sendJson(response, 404, { error: 'The free Explorer room is currently unavailable.' });
         const activeRun = { id: randomUUID(), status: 'joining' };
         player.activeRun = activeRun;

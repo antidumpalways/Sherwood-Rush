@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=power-hud">
+  <link rel="stylesheet" href="styles.css?v=lobby">
 </head>
 <body class="booting">
   <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
@@ -29,7 +29,8 @@
         <span>SHERWOOD <span>RUSH</span></span>
       </button>
       <nav class="top-actions" aria-label="Game navigation">
-        <button class="nav-button active" id="arenaTab" type="button" aria-current="page">Arena</button>
+        <button class="nav-button active" id="arenaTab" type="button" aria-current="page">Lobby</button>
+        <button class="nav-button" id="exitRunButton" type="button" hidden>Exit run</button>
         <button class="nav-button" id="historyTab" type="button">History</button>
         <button class="nav-button" id="helpButton" type="button" aria-haspopup="dialog">How to play</button>
         <button class="fullscreen-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden><span aria-hidden="true">⛶</span></button>
@@ -42,7 +43,7 @@
 
     <main>
       <section class="game-view" id="gameView" aria-label="Sherwood Rush arena">
-        <div class="hud">
+        <div class="hud" id="runHud" hidden>
           <div class="hud-block score-block">
             <span class="hud-label">SCORE</span>
             <strong id="score">000000</strong>
@@ -68,6 +69,7 @@
         </div>
         <div class="game-frame" id="gameFrame">
           <canvas id="gameCanvas" aria-label="Game arena. Select a color and hit targets with the matching number."></canvas>
+          <p class="run-tip" id="runTip" hidden>Pick a color, then hit targets with the same number.</p>
           <div class="scanlines" aria-hidden="true"></div>
           <div class="frenzy-banner" id="frenzyBanner" aria-hidden="true">
             <span>FINAL 10</span><strong>FRENZY</strong><span>2× SCORE</span>
@@ -78,16 +80,21 @@
             <p class="studio-credit">RINOVA GAMES</p>
             <h1>SHERWOOD <span>RUSH</span></h1>
             <p class="lead">Match targets and build combos in a 60-second score attack.</p>
-            <div class="how-to">
-              <div><p><b>SWITCH COLOR</b><small>Follow the targets. Tap a color or press 1–4.</small></p></div>
-              <div><p><b>HIT MATCHING TARGETS</b><small>Match the number. Avoid red crosses.</small></p></div>
-              <div><p><b>CHASE THE ROUTE</b><small>Hit the dotted targets in order for +300.</small></p></div>
-            </div>
             <div class="start-actions">
-              <button class="primary-button hidden" id="explorerButton" type="button">PLAY EXPLORER</button>
-              <button class="secondary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
+              <button class="primary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
+              <button class="secondary-button hidden" id="explorerButton" type="button">ROOMS</button>
+              <button class="secondary-button" id="tutorialButton" type="button">TRY THE CONTROLS</button>
             </div>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
+            <a class="nav-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top">Back to Funtico</a>
+          </div>
+          <div class="panel-screen" id="roomsScreen" hidden>
+            <p class="studio-credit">COMPETE IN ROOMS</p>
+            <h2 id="roomsTitle" tabindex="-1">Choose a tier</h2>
+            <button class="primary-button" id="explorerTier" type="button">EXPLORER · FREE</button>
+            <div id="roomChoices" class="room-choices" hidden></div>
+            <p class="explorer-status" id="roomStatus" role="status"></p>
+            <button class="secondary-button" id="roomsBack" type="button">BACK TO LOBBY</button>
           </div>
           <div class="route-prompt" id="routePrompt" hidden>
             <div><strong id="routeTitle">ROUTE OPEN</strong> <span id="routeProgress">0/3</span> <b>+300</b></div>
@@ -98,6 +105,7 @@
             <h2>Practice paused</h2>
             <p class="lead">Pick up where you left off.</p>
             <button class="primary-button" id="resumeButton" type="button">RESUME PRACTICE</button>
+            <button class="secondary-button" id="pauseExitButton" type="button">EXIT RUN</button>
           </div>
 
           <div class="result-screen panel-screen hidden" id="resultScreen">
@@ -116,12 +124,13 @@
               <button class="primary-button" id="restartButton" type="button">PRACTICE AGAIN</button>
               <button class="secondary-button" id="viewLeaderboardButton" type="button" hidden>CHECK RANK</button>
               <button class="secondary-button" id="viewHistoryButton" type="button">RUN HISTORY</button>
+              <button class="secondary-button" id="resultLobbyButton" type="button">BACK TO LOBBY</button>
             </div>
           </div>
         </div>
 
-        <div class="controls-bar">
-          <div class="active-color-label"><span>ACTIVE COLOR</span><small>KEYS 1–4</small></div>
+        <div class="controls-bar" id="runControls" hidden>
+          <div class="active-color-label"><span>MATCH THE TARGET NUMBER</span><small>SELECT 1–4</small></div>
           <div class="color-controls" id="colorControls" role="group" aria-label="Active color">
             <button class="color-button cyan active" data-color="cyan" type="button" aria-label="Cyan, 1" aria-pressed="true"><kbd>1</kbd><span></span></button>
             <button class="color-button magenta" data-color="magenta" type="button" aria-label="Magenta, 2" aria-pressed="false"><kbd>2</kbd><span></span></button>
@@ -138,7 +147,7 @@
             <h2 id="historyTitle">Run History</h2>
             <p>Your last eight runs on this device.</p>
           </div>
-          <button class="back-button" id="historyBackButton" type="button">BACK TO ARENA</button>
+          <button class="back-button" id="historyBackButton" type="button">BACK TO LOBBY</button>
         </div>
         <div class="history-card">
           <div class="history-head"><span>MODE</span><span>DATE</span><span>SCORE</span><span>COMBO</span><span>ACCURACY</span></div>
@@ -150,19 +159,36 @@
   <dialog id="helpDialog" aria-labelledby="helpTitle">
     <form method="dialog"><button class="back-button">CLOSE</button></form>
     <h2 id="helpTitle">How to play</h2>
-    <p>Select a color with the buttons or keys 1–4, then tap targets with the matching number.</p>
-    <dl class="help-rules">
-      <div><dt>Build your combo</dt><dd>Consecutive matches raise your multiplier at 5, 12, 20, and 30 hits, up to ×5.</dd></div>
-      <div><dt>Avoid penalties</dt><dd>A wrong color costs 150 points and an unshielded red cross costs 750. Both reset your combo. An empty tap costs 100 points and only resets your combo in Explorer. You can let targets expire and keep your score and combo.</dd></div>
-      <div><dt>Follow the colors</dt><dd>Each group of four ordinary targets includes every color once, in a shuffled order. Switch colors to match the targets as they appear.</dd></div>
-      <div><dt>Route bonus</dt><dd>In Practice and Explorer, hit the three targets marked with white dots in order within three seconds to earn 300 bonus points. You can hit other targets in between.</dd></div>
-      <div><dt>Practice decoy route</dt><dd>Follow the displayed sequence within four seconds. Use the matching color and skip the cracked target. Hitting the decoy costs the route bonus, not your combo.</dd></div>
-      <div><dt><span class="power-symbol overdrive">×2</span> Overdrive</dt><dd>Tap the gold hexagon for double points for seven seconds. Any active color works.</dd></div>
-      <div><dt><span class="power-symbol shield">+</span> Shield</dt><dd>Tap the green hexagon to block one red-cross hit. Hold up to two shields. Any active color works.</dd></div>
-      <div><dt>Finish with Frenzy</dt><dd>The final ten seconds double your points. Overdrive stacks with Frenzy.</dd></div>
-      <div><dt>Practice and Explorer</dt><dd>Practice saves on this device and pauses when you leave the tab. Explorer submits your score to Funtico and its timer keeps running. Personal best uses the current scoring rules. Older runs remain in History, labeled Earlier rules.</dd></div>
-    </dl>
+    <p id="tutorialStep" role="status">1. Pick color 2.</p>
+    <div class="tutorial-board">
+      <div class="tutorial-picker" id="tutorialPicker" role="group" aria-label="Demo color">
+        <button class="color-button cyan" type="button" data-demo="1" aria-pressed="false"><kbd>1</kbd><span></span></button>
+        <button class="color-button magenta" type="button" data-demo="2" aria-pressed="false"><kbd>2</kbd><span></span></button>
+        <button class="color-button lime" type="button" data-demo="3" aria-pressed="false"><kbd>3</kbd><span></span></button>
+        <button class="color-button amber" type="button" data-demo="4" aria-pressed="false"><kbd>4</kbd><span></span></button>
+      </div>
+      <button id="tutorialTarget" class="tutorial-target" type="button" aria-label="Hit magenta target 2">
+        <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="32"/><path d="M40 15 65 40 40 65 15 40Z"/><text x="40" y="47">2</text></svg>
+      </button>
+      <strong id="tutorialScore">0 pts · 0 combo</strong>
+    </div>
+    <div class="tutorial-cards">
+      <div><b class="tutorial-hazard">✕</b><span>Avoid hazards</span></div>
+      <div><b>• → •• → •••</b><span>Hit dotted targets in order</span></div>
+      <div><b class="power-symbol shield">+</b><span>Shield blocks a hazard</span></div>
+      <div><b class="power-symbol overdrive">×2</b><span>Overdrive doubles points</span></div>
+      <div><b>FINAL 10s</b><span>Frenzy doubles points</span></div>
+    </div>
   </dialog>
-  <script src="game.js?v=arena-music"></script>
+  <dialog class="exit-dialog" id="exitDialog" aria-labelledby="exitTitle">
+    <h2 id="exitTitle">Exit this run?</h2>
+    <p id="exitMessage"></p>
+    <form method="dialog" class="result-actions">
+      <button class="secondary-button" value="stay" autofocus>KEEP PLAYING</button>
+      <button class="primary-button" value="leave" id="confirmPracticeExit">EXIT TO LOBBY</button>
+      <a class="primary-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top" id="confirmExplorerExit" hidden>LEAVE FOR FUNTICO</a>
+    </form>
+  </dialog>
+  <script src="game.js?v=lobby"></script>
 </body>
 </html>
