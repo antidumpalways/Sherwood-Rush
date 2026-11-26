@@ -44,12 +44,24 @@ export async function readRank(sdk, session) {
   }
 }
 
-async function listExplorerRooms(sdk) {
-  const rooms = await sdk.GetRooms();
-  return rooms.filter(room => room.Name === 'Explorer' && room.IsFree === true && room.HasPassword !== true && typeof room.Guid === 'string' && room.Guid);
+async function listRooms(sdk) {
+  const rooms = await sdk.GetRooms(0, 100);
+  return rooms.filter(room => typeof room.Guid === 'string' && room.Guid && typeof room.Name === 'string')
+    .map(room => ({
+      id: room.Guid,
+      name: room.Name,
+      tier: room.IsFree === true && room.Name === 'Explorer' ? 3 : room.Tier,
+      capacity: Number.isSafeInteger(room.RoomSize) && room.RoomSize > 0 ? room.RoomSize : null,
+      fee: room.IsFree === true ? 0 : Number.isFinite(room.EntryFee) && room.EntryFee > 0 ? room.EntryFee : null,
+      method: room.HasPassword === true ? null : room.IsFree === true ? 'free' : room.IsPrePaid === true
+        ? 'prepaid' : room.UserCanJoinWithVoucher === true ? 'voucher' : 'token'
+    }))
+    .filter(room => [0, 1, 2, 3].includes(room.tier));
 }
 
-export function createExplorerServer(sdk, playerId, { publicOrigin = origin, authenticate } = {}) {
+export function createExplorerServer(sdk, playerId, {
+  publicOrigin = origin, authenticate, allowPlayrEntry = process.env.FUNTICO_ALLOW_PLAYR_ENTRY === 'true'
+} = {}) {
   const publicHost = new URL(publicOrigin).host;
   const localPlayer = { sdk, playerId };
   const sessions = new Map();
@@ -79,10 +91,12 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
 
     const isJoin = path === '/api/explorer/join';
     const isRooms = path === '/api/explorer/rooms';
+    const isTournaments = path === '/api/explorer/tournaments';
+    const isHall = path === '/api/explorer/hall';
     const isFinish = path === '/api/explorer/finish';
     const isRank = path === '/api/explorer/rank';
     const isLaunch = path === '/api/explorer/launch' && Boolean(authenticate);
-    if (request.method !== 'POST' || (!isJoin && !isRooms && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'This game feature is unavailable.' });
+    if (request.method !== 'POST' || (!isJoin && !isRooms && !isTournaments && !isHall && !isFinish && !isRank && !isLaunch)) return sendJson(response, 404, { error: 'This game feature is unavailable.' });
     if (request.headers.origin !== publicOrigin || request.headers['content-type'] !== 'application/json') {
       return sendJson(response, 403, { error: 'Open the game page to use Explorer.' });
     }
@@ -127,10 +141,25 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
     }
     const { sdk, playerId } = player;
 
+    if (isTournaments || isHall) {
+      try {
+        const entries = isTournaments
+          ? (await sdk.GetTournaments(1, 20)).map(item => ({ name: item.Name, start: item.StartDate, prize: item.PrizePoolLabel }))
+          : (await sdk.GetHallOfFame(0, 1, 10)).leaderboard.map(item => ({ name: item.displayName, rank: item.rank, score: item.totalPoints }));
+        return sendJson(response, 200, { entries });
+      } catch {
+        return sendJson(response, 502, { error: isTournaments ? 'Funtico tournaments could not be loaded.' : 'Funtico rankings could not be loaded.' });
+      }
+    }
+
     if (isRooms) {
       try {
-        const rooms = await listExplorerRooms(sdk);
-        return sendJson(response, 200, { rooms: rooms.map(room => ({ id: room.Guid, name: room.Name })) });
+        const rooms = await listRooms(sdk);
+        const balance = typeof sdk.GetBalance === 'function' ? await sdk.GetBalance(false).catch(() => null) : null;
+        return sendJson(response, 200, {
+          rooms, allowPlayrEntry,
+          playr: Number.isFinite(balance?.Diamonds) ? balance.Diamonds : null
+        });
       } catch {
         return sendJson(response, 502, { error: 'The room list could not be loaded.' });
       }
@@ -144,12 +173,27 @@ export function createExplorerServer(sdk, playerId, { publicOrigin = origin, aut
       if (player.joining || player.activeRun) return sendJson(response, 409, { error: 'An Explorer run is already active or awaiting confirmation.' });
       player.joining = true;
       try {
-        const rooms = await listExplorerRooms(sdk);
-        const room = rooms.find(room => room.Guid === entry.roomId);
-        if (!room) return sendJson(response, 404, { error: 'The free Explorer room is currently unavailable.' });
+        const rooms = await listRooms(sdk);
+        const room = rooms.find(room => room.id === entry.roomId);
+        if (!room || !room.method || room.fee === null) {
+          return sendJson(response, 404, { error: 'This room is not available for entry.' });
+        }
+        if (room.method !== entry.method || room.fee !== entry.fee) {
+          return sendJson(response, 409, { error: 'The entry conditions changed. Go back to the lobby and review the room again.' });
+        }
+        if (room.method === 'prepaid') {
+          return sendJson(response, 403, { error: 'Prepaid entry is not enabled.' });
+        }
+        if (room.method === 'token') {
+          if (!allowPlayrEntry) return sendJson(response, 403, { error: 'PLAYR entry is not enabled.' });
+          const balance = await sdk.GetBalance(false);
+          if (!Number.isFinite(balance?.Diamonds) || balance.Diamonds < room.fee) {
+            return sendJson(response, 409, { error: 'You do not have enough PLAYR to enter this room.' });
+          }
+        }
         const activeRun = { id: randomUUID(), status: 'joining' };
         player.activeRun = activeRun;
-        const session = await sdk.JoinRoom(room.Guid, false);
+        const session = await sdk.JoinRoom(room.id, room.method === 'voucher');
         if (!session?.EventId || !session?.SessionOrMatchId) throw new Error('Incomplete session');
         Object.assign(activeRun, { session, status: 'playing' });
         sendJson(response, 200, { runId: activeRun.id });

@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=lobby">
+  <link rel="stylesheet" href="styles.css?v=lobby-menu">
 </head>
 <body class="booting">
   <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
@@ -29,10 +29,7 @@
         <span>SHERWOOD <span>RUSH</span></span>
       </button>
       <nav class="top-actions" aria-label="Game navigation">
-        <button class="nav-button active" id="arenaTab" type="button" aria-current="page">Lobby</button>
         <button class="nav-button" id="exitRunButton" type="button" hidden>Exit run</button>
-        <button class="nav-button" id="historyTab" type="button">History</button>
-        <button class="nav-button" id="helpButton" type="button" aria-haspopup="dialog">How to play</button>
         <button class="fullscreen-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden><span aria-hidden="true">⛶</span></button>
         <button class="sound-button" id="soundButton" type="button" aria-label="Sound" aria-pressed="true">
           <svg class="sound-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5 3a4.5 4.5 0 0 0-2-4.03v8.05A4.5 4.5 0 0 0 16.5 12Z"/><path d="M14.5 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54Z"/></svg>
@@ -81,20 +78,29 @@
             <h1>SHERWOOD <span>RUSH</span></h1>
             <p class="lead">Match targets and build combos in a 60-second score attack.</p>
             <div class="start-actions">
-              <button class="primary-button" id="startButton" type="button">PRACTICE <kbd>SPACE</kbd></button>
-              <button class="secondary-button hidden" id="explorerButton" type="button">ROOMS</button>
-              <button class="secondary-button" id="tutorialButton" type="button">TRY THE CONTROLS</button>
+              <button class="primary-button" id="startButton" type="button">PRACTICE (FREE)</button>
+              <button class="secondary-button" id="explorerButton" type="button">ROOMS</button>
+              <button class="secondary-button" id="tournamentsButton" type="button">TOURNAMENTS</button>
+              <button class="secondary-button" id="hallButton" type="button">HALL OF FAME</button>
+              <button class="secondary-button" id="historyTab" type="button">HISTORY</button>
             </div>
+            <button class="nav-button" id="tutorialButton" type="button" aria-haspopup="dialog">How to Play</button>
             <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
             <a class="nav-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top">Back to Funtico</a>
           </div>
           <div class="panel-screen" id="roomsScreen" hidden>
             <p class="studio-credit">COMPETE IN ROOMS</p>
             <h2 id="roomsTitle" tabindex="-1">Choose a tier</h2>
-            <button class="primary-button" id="explorerTier" type="button">EXPLORER · FREE</button>
+            <p class="explorer-status" id="roomWallet" hidden></p>
             <div id="roomChoices" class="room-choices" hidden></div>
             <p class="explorer-status" id="roomStatus" role="status"></p>
             <button class="secondary-button" id="roomsBack" type="button">BACK TO LOBBY</button>
+          </div>
+          <div class="panel-screen" id="competitionScreen" hidden>
+            <h2 id="competitionTitle" tabindex="-1"></h2>
+            <p class="explorer-status" id="competitionStatus" role="status"></p>
+            <ul class="competition-list" id="competitionList"></ul>
+            <button class="secondary-button" id="competitionBack" type="button">BACK TO LOBBY</button>
           </div>
           <div class="route-prompt" id="routePrompt" hidden>
             <div><strong id="routeTitle">ROUTE OPEN</strong> <span id="routeProgress">0/3</span> <b>+300</b></div>
@@ -189,6 +195,6 @@
       <a class="primary-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top" id="confirmExplorerExit" hidden>LEAVE FOR FUNTICO</a>
     </form>
   </dialog>
-  <script src="game.js?v=lobby"></script>
+  <script src="game.js?v=lobby-menu"></script>
 </body>
 </html>

@@ -31,7 +31,6 @@
   const resultScreen = document.getElementById("resultScreen");
   const gameView = document.getElementById("gameView");
   const historyView = document.getElementById("historyView");
-  const arenaTab = document.getElementById("arenaTab");
   const historyTab = document.getElementById("historyTab");
   const timerProgress = document.getElementById("timerProgress");
   const timerWrap = document.getElementById("timerWrap");
@@ -48,7 +47,10 @@
   const routeTimer = document.getElementById("routeTimer");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
   const rankStat = document.getElementById("rankStat");
-  const helpButton = document.getElementById("helpButton");
+  const competitionScreen = document.getElementById("competitionScreen");
+  const competitionTitle = document.getElementById("competitionTitle");
+  const competitionStatus = document.getElementById("competitionStatus");
+  const competitionList = document.getElementById("competitionList");
   const helpDialog = document.getElementById("helpDialog");
   const tutorialStep = document.getElementById("tutorialStep");
   const tutorialScore = document.getElementById("tutorialScore");
@@ -56,7 +58,8 @@
   const tutorialColors = [...document.querySelectorAll("[data-demo]")];
   const roomsScreen = document.getElementById("roomsScreen");
   const roomsTitle = document.getElementById("roomsTitle");
-  const explorerTier = document.getElementById("explorerTier");
+  const roomWallet = document.getElementById("roomWallet");
+  const roomTiers = [{ id: 3, name: "Explorer" }, { id: 0, name: "Contender" }, { id: 1, name: "Challenger" }, { id: 2, name: "Champion" }];
   const roomChoices = document.getElementById("roomChoices");
   const roomStatus = document.getElementById("roomStatus");
   const roomsBack = document.getElementById("roomsBack");
@@ -110,6 +113,8 @@
   let toastTimer = null;
   let explorerBusy = false;
   let explorerSessionKey;
+  let platformReady = false;
+  let competitionRequest = 0;
   let roomsRequest = 0;
   let tutorialColor;
   let exitPausedPractice = false;
@@ -216,11 +221,12 @@
     draw();
   }
 
-  function startGame(explorerRunId = null) {
+  function startGame(explorerRunId = null, roomName = "") {
     if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     state = createState();
     state.explorerRunId = explorerRunId;
+    state.roomName = roomName;
     routePrompt.hidden = true;
     ui.bestScore.parentElement.hidden = !explorerRunId;
     state.startedAt = performance.now();
@@ -232,8 +238,6 @@
     state.running = true;
     setRunInterface(true);
     musicBeat = 0;
-    helpButton.disabled = true;
-    historyTab.disabled = true;
     pauseScreen.classList.add("hidden");
     comboProgress.hidden = false;
     startScreen.classList.add("hidden");
@@ -256,8 +260,6 @@
     state.paused = false;
     pauseScreen.classList.add("hidden");
     comboProgress.hidden = true;
-    helpButton.disabled = false;
-    historyTab.disabled = false;
     state.targets = [];
     routePrompt.hidden = true;
     const isBest = Boolean(state.explorerRunId) && state.score > bestScore;
@@ -272,7 +274,7 @@
     const isExplorer = Boolean(state.explorerRunId);
     ui.finalRank.textContent = "—";
     rankStat.hidden = !isExplorer;
-    resultLabel.textContent = isExplorer ? "FUNTICO EXPLORER SCORE" : "PRACTICE SCORE";
+    resultLabel.textContent = isExplorer ? `FUNTICO ROOM · ${state.roomName}` : "PRACTICE SCORE";
     restartButton.textContent = isExplorer ? "BACK TO ROOMS" : "PRACTICE AGAIN";
     leaderboardButton.hidden = !isExplorer;
     leaderboardButton.disabled = isExplorer;
@@ -299,16 +301,16 @@
     return result;
   }
 
-  async function playExplorer(roomId, entryButton) {
-    if (!gameReady || state.running || explorerBusy || !roomId) return;
+  async function playExplorer(room, entryButton) {
+    if (!gameReady || state.running || explorerBusy) return;
     ensureAudio();
     explorerBusy = true;
     entryButton.disabled = true;
     roomsBack.disabled = true;
-    roomStatus.textContent = "Joining Explorer…";
+    roomStatus.textContent = "Joining room…";
     let run;
     try {
-      run = await explorerRequest("join", { roomId });
+      run = await explorerRequest("join", { roomId: room.id, method: room.method, fee: room.fee });
       if (!run.runId) throw new Error("Funtico did not confirm entry.");
     } catch (error) {
       roomStatus.textContent = error.message;
@@ -317,7 +319,7 @@
       roomsBack.disabled = false;
       explorerBusy = false;
     }
-    if (run?.runId) startGame(run.runId);
+    if (run?.runId) startGame(run.runId, room.name);
   }
 
   function openRooms() {
@@ -325,49 +327,150 @@
     showView("arena");
     startScreen.classList.add("hidden");
     resultScreen.classList.add("hidden");
+    competitionScreen.hidden = true;
     roomsScreen.hidden = false;
     roomsTitle.textContent = "Choose a tier";
-    explorerTier.hidden = false;
-    explorerTier.disabled = false;
-    roomChoices.hidden = true;
+    roomWallet.hidden = true;
+    roomChoices.hidden = false;
     roomChoices.replaceChildren();
     roomStatus.textContent = "";
     roomsTitle.focus();
+    void loadRoomCatalog();
   }
 
-  async function showExplorerRooms() {
+  function roomButton(label, action, primary = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = primary ? "primary-button" : "secondary-button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function showRoomTiers(catalog) {
+    roomsTitle.textContent = "Choose a tier";
+    roomStatus.textContent = "";
+    roomChoices.replaceChildren();
+    for (const tier of roomTiers) {
+      const rooms = catalog.rooms.filter(room => room.tier === tier.id);
+      const fees = rooms.map(room => room.fee).filter(Number.isFinite);
+      const card = document.createElement("article");
+      card.className = "room-tier";
+      card.dataset.tier = tier.name.toLowerCase();
+      const title = document.createElement("strong");
+      title.textContent = tier.name;
+      const details = document.createElement("small");
+      const fee = fees.length ? Math.min(...fees) : null;
+      details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
+      const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
+      check.disabled = !rooms.length;
+      card.append(title, details, check);
+      roomChoices.append(card);
+    }
+    roomsTitle.focus();
+  }
+
+  function showTierRooms(catalog, tier, rooms) {
+    roomsTitle.textContent = `${tier.name} rooms`;
+    roomStatus.textContent = "Select a room to review entry.";
+    roomChoices.replaceChildren(...rooms.map(room => {
+      const label = room.capacity ? `${room.name} · ${room.capacity} players` : room.name;
+      return roomButton(room.method ? label : `${label} · Unavailable`, () => showRoomEntry(catalog, tier, rooms, room));
+    }), roomButton("BACK TO TIERS", () => showRoomTiers(catalog)));
+    roomsTitle.focus();
+  }
+
+  function showRoomEntry(catalog, tier, rooms, room) {
+    roomsTitle.textContent = room.name;
+    let label = {
+      free: "ENTER FREE ROOM", voucher: "ENTER WITH VOUCHER", prepaid: "USE PREPAID ENTRY",
+      token: `ENTER FOR ${scoreFormat.format(room.fee)} PLAYR`
+    }[room.method];
+    let message = "Your score goes to Funtico.";
+    if (!room.method || room.fee === null) {
+      label = null;
+      message = "This room is not available for entry.";
+    } else if (room.method === "prepaid") {
+      label = null;
+      message = "Prepaid entry is not enabled.";
+    } else if (room.method === "token" && !catalog.allowPlayrEntry) {
+      label = null;
+      message = "PLAYR entry is not enabled.";
+    } else if (room.method === "token" && (catalog.playr === null || catalog.playr < room.fee)) {
+      label = null;
+      message = catalog.playr === null ? "PLAYR balance is unavailable." : "Not enough PLAYR to enter.";
+    }
+    roomStatus.textContent = message;
+    const back = roomButton("BACK TO ROOMS", () => {
+      if (!explorerBusy) showTierRooms(catalog, tier, rooms);
+    });
+    roomChoices.replaceChildren(back);
+    if (label) {
+      const entry = roomButton(label, () => void playExplorer(room, entry), true);
+      roomChoices.prepend(entry);
+    }
+    roomsTitle.focus();
+  }
+
+  async function loadRoomCatalog() {
     const request = ++roomsRequest;
-    explorerTier.disabled = true;
     roomStatus.textContent = "Loading rooms…";
+    if (!platformReady) {
+      roomStatus.textContent = "Open Sherwood Rush from Funtico to see available rooms.";
+      return;
+    }
     try {
-      const { rooms } = await explorerRequest("rooms", {});
+      const catalog = await explorerRequest("rooms", {});
       if (request !== roomsRequest) return;
-      roomsTitle.textContent = "Choose an Explorer room";
-      explorerTier.hidden = true;
-      roomChoices.hidden = false;
-      roomStatus.textContent = rooms.length ? "Free entry. Your score goes to Funtico." : "No Explorer rooms are available right now.";
-      for (const room of rooms) {
-        const choice = document.createElement("button");
-        choice.type = "button";
-        choice.className = "secondary-button";
-        choice.textContent = room.name;
-        choice.addEventListener("click", () => {
-          roomsTitle.textContent = room.name;
-          const entry = document.createElement("button");
-          entry.type = "button";
-          entry.className = "primary-button";
-          entry.textContent = "ENTER FREE ROOM";
-          entry.addEventListener("click", () => void playExplorer(room.id, entry));
-          roomChoices.replaceChildren(entry);
-          entry.focus();
-        });
-        roomChoices.append(choice);
-      }
-      roomsTitle.focus();
+      roomWallet.hidden = catalog.playr === null;
+      roomWallet.textContent = `${scoreFormat.format(catalog.playr)} PLAYR`;
+      showRoomTiers(catalog);
     } catch (error) {
-      if (request === roomsRequest) roomStatus.textContent = error.message;
-    } finally {
-      if (request === roomsRequest) explorerTier.disabled = false;
+      if (request !== roomsRequest) return;
+      roomStatus.textContent = error.message;
+      roomChoices.replaceChildren(roomButton("RETRY", loadRoomCatalog));
+    }
+  }
+
+  async function openCompetition(kind) {
+    if (!gameReady || state.running || explorerBusy) return;
+    const request = ++competitionRequest;
+    showView("arena");
+    startScreen.classList.add("hidden");
+    roomsScreen.hidden = true;
+    resultScreen.classList.add("hidden");
+    competitionScreen.hidden = false;
+    competitionTitle.textContent = kind === "tournaments" ? "Tournaments" : "Hall of Fame";
+    competitionTitle.focus();
+    competitionList.replaceChildren();
+    competitionStatus.textContent = "Loading from Funtico…";
+    if (!platformReady) {
+      competitionStatus.textContent = "Open Sherwood Rush from Funtico to view this list.";
+      return;
+    }
+    try {
+      const { entries } = await explorerRequest(kind, {});
+      if (request !== competitionRequest) return;
+      competitionStatus.textContent = kind === "tournaments"
+        ? entries.length ? "Tournament listing only. Entry is not available in this build." : "No tournaments are listed for this game."
+        : entries.length ? "Top 10 · All-time best scores" : "No ranked scores are available yet.";
+      for (const entry of entries) {
+        const item = document.createElement("li");
+        const title = document.createElement("strong");
+        const detail = document.createElement("span");
+        if (kind === "tournaments") {
+          title.textContent = entry.name;
+          const start = new Date(entry.start || NaN);
+          detail.textContent = Number.isNaN(start.getTime()) ? entry.prize || "" : [dateFormat.format(start), entry.prize].filter(Boolean).join(" · ");
+        } else {
+          title.textContent = `#${entry.rank} ${entry.name}`;
+          detail.textContent = formatScore(entry.score);
+        }
+        item.append(title, detail);
+        competitionList.append(item);
+      }
+    } catch (error) {
+      if (request === competitionRequest) competitionStatus.textContent = error.message;
     }
   }
 
@@ -397,7 +500,7 @@
         if (!sessionKey) throw new Error("Could not start a Funtico session.");
         explorerSessionKey = sessionKey;
       }
-      explorerButton.classList.remove("hidden");
+      platformReady = true;
     } catch {
       if (token || location.origin === "http://127.0.0.1:4174") {
         explorerStatus.hidden = false;
@@ -1116,13 +1219,10 @@
     if (!isArena && (explorerBusy || state.running)) return;
     gameView.classList.toggle("hidden", !isArena);
     historyView.classList.toggle("hidden", isArena);
-    arenaTab.classList.toggle("active", isArena);
-    historyTab.classList.toggle("active", !isArena);
-    const currentTab = isArena ? arenaTab : historyTab;
-    const otherTab = isArena ? historyTab : arenaTab;
-    currentTab.setAttribute("aria-current", "page");
-    otherTab.removeAttribute("aria-current");
-    if (view === "history") renderHistory();
+    if (view === "history") {
+      renderHistory();
+      document.getElementById("historyBackButton").focus();
+    }
     if (isArena) requestAnimationFrame(resizeCanvas);
   }
 
@@ -1131,13 +1231,13 @@
     runControls.hidden = !running;
     runControls.inert = !running;
     exitRunButton.hidden = !running;
-    arenaTab.disabled = running;
     if (!running) runTip.hidden = true;
   }
 
   function goToLobby() {
     if (state.running || explorerBusy) return;
     roomsRequest += 1;
+    competitionRequest += 1;
     state = createState();
     stopMusic();
     setRunInterface(false);
@@ -1145,11 +1245,10 @@
     timerWrap.classList.remove("frenzy");
     frenzyBanner.classList.remove("show");
     comboProgress.hidden = true;
-    historyTab.disabled = false;
-    helpButton.disabled = false;
     pauseScreen.classList.add("hidden");
     resultScreen.classList.add("hidden");
     roomsScreen.hidden = true;
+    competitionScreen.hidden = true;
     startScreen.classList.remove("hidden");
     showView("arena");
     updateHud();
@@ -1165,7 +1264,7 @@
     document.getElementById("confirmPracticeExit").hidden = isExplorer;
     document.getElementById("confirmExplorerExit").hidden = !isExplorer;
     document.getElementById("exitMessage").textContent = isExplorer
-      ? "The Explorer timer keeps running. Leaving ends play in this tab without submitting a score; the room entry may stay open on Funtico."
+      ? "The room timer keeps running. Leaving ends play in this tab without submitting a score; the room entry may stay open on Funtico."
       : "This practice run will not be saved.";
     exitDialog.returnValue = "stay";
     exitDialog.showModal();
@@ -1200,7 +1299,9 @@
     else startGame();
   });
   explorerButton.addEventListener("click", openRooms);
-  explorerTier.addEventListener("click", showExplorerRooms);
+  document.getElementById("tournamentsButton").addEventListener("click", () => void openCompetition("tournaments"));
+  document.getElementById("hallButton").addEventListener("click", () => void openCompetition("hall"));
+  document.getElementById("competitionBack").addEventListener("click", goToLobby);
   roomsBack.addEventListener("click", goToLobby);
   exitRunButton.addEventListener("click", openExit);
   document.getElementById("pauseExitButton").addEventListener("click", openExit);
@@ -1216,11 +1317,9 @@
   });
   leaderboardButton.addEventListener("click", checkLeaderboard);
   document.getElementById("viewHistoryButton").addEventListener("click", () => showView("history"));
-  arenaTab.addEventListener("click", goToLobby);
   historyTab.addEventListener("click", () => showView("history"));
   document.getElementById("historyBackButton").addEventListener("click", goToLobby);
   document.getElementById("brandButton").addEventListener("click", goToLobby);
-  helpButton.addEventListener("click", openTutorial);
   document.getElementById("tutorialButton").addEventListener("click", openTutorial);
   tutorialColors.forEach(button => button.addEventListener("click", () => selectTutorialColor(button)));
   tutorialTarget.addEventListener("click", () => {

@@ -56,6 +56,11 @@ button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .tutorial-cards div { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 8px 5px; border: 1px solid var(--line); text-align: center; font-size: .75rem; }
 .tutorial-hazard { color: var(--danger); }
 .room-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.room-tier { --tier-color: var(--lime); display: grid; justify-items: center; gap: 10px; padding: 12px; min-width: 132px; border: 1px solid var(--tier-color); border-radius: 6px; background: #0d1626; }
+.room-tier strong { color: var(--tier-color); }
+.room-tier[data-tier="contender"] { --tier-color: #00c8ff; }
+.room-tier[data-tier="challenger"] { --tier-color: #8840e6; }
+.room-tier[data-tier="champion"] { --tier-color: #ffb800; }
 .run-tip { position: absolute; z-index: 4; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: 85%; margin: 0; padding: 5px 8px; background: #101928; border-radius: 4px; color: var(--text); text-align: center; font-size: .75rem; pointer-events: none; }
 .start-screen a, .exit-dialog a { text-decoration: none; }
 #pauseExitButton, #roomsBack { margin-top: 8px; }
@@ -135,7 +140,10 @@ button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .secondary-button { background: transparent; border: 1px solid var(--line); }
 .run-meta { z-index: 1; display: flex; align-items: center; gap: 10px; margin-top: 13px; color: #4d5a6d; font: 600 .52rem var(--display); letter-spacing: .12em; }
 .run-meta i { width: 3px; height: 3px; background: var(--magenta); }
-.start-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.start-actions { display: grid; width: min(290px, 100%); gap: 6px; margin: 12px 0 6px; }
+.start-actions button { min-height: 36px; justify-content: center; }
+.competition-list { display: grid; gap: 6px; width: min(510px, 100%); list-style: none; padding: 0; }
+.competition-list li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 9px 12px; text-align: left; border: 1px solid var(--line); background: #0d1626; }
 .start-actions .primary-button { margin-top: 0; }
 .start-actions kbd { margin-left: 8px; color: #a8b5c8; font-size: .65rem; }
 .explorer-status { z-index: 1; max-width: 34rem; margin: 10px 0; color: #b9d9e2; font-size: .82rem; line-height: 1.4; }
