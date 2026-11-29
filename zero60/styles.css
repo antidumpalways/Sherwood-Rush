@@ -407,6 +407,64 @@ body { background: #0a130f; }
 #helpDialog, .exit-dialog, .tutorial-board { background: #14231a; border-color: #596b59; }
 .loading-screen { background: linear-gradient(#0a130fae,#0a130f), url("sherwood.svg") center / cover; }
 
+#runHud { grid-template-columns: minmax(0,1fr) 64px minmax(0,1fr); gap: 8px; padding: 0; background: none; }
+#runHud .hud-block { min-width: 0; margin: 0; padding: 6px 12px; min-height: 66px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; background: #15231b; border: 1px solid #45584a; border-radius: 8px; }
+.hud-emblem { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; border: 1px solid #716042; color: var(--brass); background: #1f2820; }
+.hud-emblem .crest { width: 21px; height: 21px; }
+.hud-readout { display: grid; min-width: 0; gap: 2px; text-align: left; font-variant-numeric: tabular-nums; }
+.hud-readout .hud-label { font-size: .63rem; line-height: 1; }
+.hud-readout > strong, .combo-values > strong { font: 700 clamp(1.18rem,3vw,1.7rem)/1 var(--display); letter-spacing: .025em; }
+.hud-readout .best-score { font-size: .58rem; line-height: 1; }
+.combo-values { display: flex; align-items: center; gap: 6px; }
+.combo-values .multiplier { display: inline-flex; padding: 1px 5px; border-radius: 4px; background: #3b3020; color: var(--brass); font-size: .72rem; }
+.combo-values .multiplier b { color: inherit; }
+#comboProgress { display: grid; grid-template-columns: minmax(20px,60px) auto; gap: 5px; margin: 0; }
+#comboProgress span { color: var(--muted); white-space: nowrap; font-size: .61rem; }
+#comboProgress progress { height: 3px; accent-color: var(--brass); }
+#comboProgress progress::-webkit-progress-value { background: var(--brass); }
+#comboProgress progress::-moz-progress-bar { background: var(--brass); }
+#runHud .timer-wrap { width: 62px; height: 62px; transform: none; background: #111d16; border-radius: 50%; }
+.timer-progress { stroke: var(--brass); filter: none; }
+.timer-wrap.frenzy .timer-progress { stroke: #ff9b71; filter: none; }
+.timer-wrap.frenzy .timer-value strong { color: #ffb799; }
+#runControls { grid-template-columns: minmax(115px,1fr) auto minmax(115px,1fr); padding: 4px 10px; gap: 8px; min-height: 0; }
+#runControls .color-controls { gap: 5px; }
+#runControls .color-button { width: clamp(56px,10vw,82px); min-height: 46px; border: 1px solid #465849; border-radius: 6px; }
+#runControls .color-button .crest { width: 22px; height: 22px; }
+#runControls .color-button.active { border-color: currentColor; background: color-mix(in srgb,currentColor 12%,#101b15); }
+#runControls .color-button.active .crest { fill: color-mix(in srgb,currentColor 30%,transparent); }
+#runControls .active-color-label { padding: 0; }
+#runControls .power-status { display: flex; align-items: center; gap: 6px; padding: 0; text-align: left; color: var(--brass); }
+#runControls .power-status .crest, .route-prompt .crest, .frenzy-banner .crest { width: 19px; height: 19px; }
+#runControls .power-status[data-power="shield"] { color: #a6df8b; }
+#runControls .power-status[data-power="overdrive"] { color: #ffc676; }
+#runControls .power-status strong { margin-top: 1px; color: inherit; text-shadow: none; }
+.route-prompt, .frenzy-banner { background: #17251c; border-color: #8b7752; color: var(--brass); }
+.frenzy-banner { align-items: center; background: #332017; border-color: #bd7255; color: #ffc3a2; }
+#runHud .combo-upgraded { border-color: #e4bf7b; background: #33291a; }
+#runHud .combo-upgraded .hud-emblem { color: #fff0bd; border-color: #e4bf7b; }
+.game-frame:has(.frenzy-banner.show) { border-color: #d18a63; }
+.game-frame:has(.frenzy-banner.show)::after { display: block; position: absolute; inset: 0; width: auto; height: auto; border: 0; box-shadow: inset 0 0 28px #cb67296b, inset 0 0 0 1px #edb67f55; }
+
+@media (max-width: 600px) {
+  #runHud { grid-template-columns: minmax(0,1fr) 47px minmax(0,1fr); gap: 4px; margin-bottom: 4px; }
+  #runHud .hud-block { min-height: 54px; gap: 4px; padding: 4px 5px; }
+  #runHud .timer-wrap { width: 47px; height: 47px; }
+  #runHud .timer-value strong { font-size: 1.18rem; }
+  .hud-emblem { width: 23px; height: 23px; }
+  .hud-emblem .crest { width: 14px; height: 14px; }
+  #comboProgress { grid-template-columns: 1fr; gap: 0; }
+  #comboProgress span { display: none; }
+  #runControls { grid-template-columns: minmax(0,1fr) minmax(72px,auto); gap: 5px; padding: 4px; margin-top: 4px; }
+  #runControls .active-color-label { display: none; }
+  #runControls .color-controls { gap: 3px; }
+  #runControls .color-button { flex: 1; width: auto; min-width: 0; gap: 2px; padding-inline: 2px; }
+  #runControls .color-button .crest { width: 16px; height: 16px; }
+  #runControls .power-status { max-width: 94px; gap: 3px; }
+  #runControls .power-status .crest { width: 14px; height: 14px; }
+  #runControls .power-status strong { font-size: .56rem; letter-spacing: 0; }
+}
+
 @media (max-width: 600px) {
   .start-screen { justify-content: safe end; padding: 18px; background: linear-gradient(0deg,#0b1611 4%,rgba(11,22,17,.98) 42%,rgba(11,22,17,.48) 77%,rgba(11,22,17,.18)), url("sherwood.svg") 72% top / auto 85% no-repeat #0b1611; }
   .start-screen h1 { font-size: clamp(2.3rem, 10vw, 3.4rem); }

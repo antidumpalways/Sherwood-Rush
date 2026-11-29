@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=woodland">
+  <link rel="stylesheet" href="styles.css?v=arena-impact">
 </head>
 <body class="booting">
   <svg class="crest-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -24,6 +24,12 @@
     <symbol id="crest-contender" viewBox="0 0 24 24"><path d="m3 19 7-13 5 8 2-4 4 9H3Zm5-9 2 2 2-2"/></symbol>
     <symbol id="crest-challenger" viewBox="0 0 24 24"><path d="M4 21V8h4V4h8v4h4v13M9 21v-6a3 3 0 0 1 6 0v6M2 21h20"/></symbol>
     <symbol id="crest-champion" viewBox="0 0 24 24"><path d="M12 2l8 5v6c0 4-4 7-8 9-4-2-8-5-8-9V7l8-5Zm0 4 2 4 4 1-3 3v4l-3-2-3 2v-4l-3-3 4-1 2-4Z"/></symbol>
+    <symbol id="crest-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="crest-combo" viewBox="0 0 24 24"><path d="M4 17 17 4m-6 0h6v6M7 21 20 8m-6 0h6v6"/></symbol>
+    <symbol id="crest-gem" viewBox="0 0 24 24"><path d="m12 2 9 10-9 10-9-10 9-10ZM3 12h18M12 2 8 12l4 10 4-10-4-10Z"/></symbol>
+    <symbol id="crest-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Zm-4 9 3 3 5-6"/></symbol>
+    <symbol id="crest-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></symbol>
+    <symbol id="crest-route" viewBox="0 0 24 24"><path d="m6 16 5-8m3 0 4 8"/><circle cx="4" cy="19" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="20" cy="19" r="2"/></symbol>
   </svg>
   <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
     <p class="studio-credit">RINOVA GAMES</p>
@@ -53,9 +59,12 @@
       <section class="game-view" id="gameView" aria-label="Sherwood Rush arena">
         <div class="hud" id="runHud" hidden>
           <div class="hud-block score-block">
-            <span class="hud-label">SCORE</span>
-            <strong id="score">000000</strong>
-            <span class="best-score">BEST <b id="bestScore">000000</b></span>
+            <span class="hud-emblem"><svg class="crest" aria-hidden="true"><use href="#crest-target"/></svg></span>
+            <div class="hud-readout">
+              <span class="hud-label">SCORE</span>
+              <strong id="score">000000</strong>
+              <span class="best-score">BEST <b id="bestScore">000000</b></span>
+            </div>
           </div>
           <div class="timer-wrap" id="timerWrap">
             <svg viewBox="0 0 76 76" aria-hidden="true">
@@ -65,22 +74,24 @@
             <div class="timer-value"><strong id="timer">60</strong><span>SEC</span></div>
           </div>
           <div class="hud-block combo-block">
-            <span class="hud-label">COMBO</span>
-            <strong><span id="combo">0</span></strong>
-            <span class="multiplier">MULTIPLIER <b id="multiplier">×1</b></span>
+            <span class="hud-emblem"><svg class="crest" aria-hidden="true"><use href="#crest-combo"/></svg></span>
+            <div class="hud-readout">
+              <span class="hud-label">COMBO</span>
+              <div class="combo-values"><strong id="combo">0</strong><span class="multiplier"><b id="multiplier">×1</b></span></div>
+              <div class="combo-progress" id="comboProgress" hidden>
+                <progress id="comboMeter" max="5" value="0" aria-label="Combo progress toward the next multiplier"></progress>
+                <span id="comboHint">5 hits to ×2</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="combo-progress" id="comboProgress" hidden>
-          <span id="comboHint">5 hits to ×2</span>
-          <progress id="comboMeter" max="5" value="0" aria-label="Combo progress toward the next multiplier"></progress>
-        </div>
         <div class="game-frame" id="gameFrame">
           <canvas id="gameCanvas" aria-label="Game arena. Select a color and hit targets with the matching number."></canvas>
           <p class="run-tip" id="runTip" hidden>Pick a color, then hit targets with the same number.</p>
           <div class="scanlines" aria-hidden="true"></div>
           <div class="frenzy-banner" id="frenzyBanner" aria-hidden="true">
-            <span>FINAL 10</span><strong>FRENZY</strong><span>2× SCORE</span>
+            <svg class="crest" aria-hidden="true"><use href="#crest-bolt"/></svg><strong>FRENZY</strong><span>2× SCORE</span>
           </div>
           <div class="toast" id="toast" aria-hidden="true"></div>
 
@@ -118,7 +129,8 @@
             <button class="secondary-button" id="competitionBack" type="button">BACK TO LOBBY</button>
           </div>
           <div class="route-prompt" id="routePrompt" hidden>
-            <div><strong id="routeTitle">ROUTE OPEN</strong> <span id="routeProgress">0/3</span> <b>+300</b></div>
+            <div><svg class="crest" aria-hidden="true"><use href="#crest-route"/></svg><strong id="routeTitle">ROUTE OPEN</strong> <span id="routeProgress">0/3</span> <b>+300</b></div>
+            <small id="trapRouteHint" hidden>Ignore color. Skip the cracked 3.</small>
             <progress id="routeTimer" max="3" value="3" aria-label="Time left to complete the route"></progress>
           </div>
 
@@ -151,14 +163,17 @@
         </div>
 
         <div class="controls-bar" id="runControls" hidden>
-          <div class="active-color-label"><span>MATCH THE TARGET NUMBER</span><small>SELECT 1–4</small></div>
+          <div class="active-color-label"><span>ARROW SELECT</span><small>Match the target number</small></div>
           <div class="color-controls" id="colorControls" role="group" aria-label="Active color">
-            <button class="color-button cyan active" data-color="cyan" type="button" aria-label="Cyan, 1" aria-pressed="true"><kbd>1</kbd><span></span></button>
-            <button class="color-button magenta" data-color="magenta" type="button" aria-label="Magenta, 2" aria-pressed="false"><kbd>2</kbd><span></span></button>
-            <button class="color-button lime" data-color="lime" type="button" aria-label="Lime, 3" aria-pressed="false"><kbd>3</kbd><span></span></button>
-            <button class="color-button amber" data-color="amber" type="button" aria-label="Amber, 4" aria-pressed="false"><kbd>4</kbd><span></span></button>
+            <button class="color-button cyan active" data-color="cyan" type="button" aria-label="Cyan, 1" aria-pressed="true"><svg class="crest" aria-hidden="true"><use href="#crest-gem"/></svg><kbd>1</kbd></button>
+            <button class="color-button magenta" data-color="magenta" type="button" aria-label="Magenta, 2" aria-pressed="false"><svg class="crest" aria-hidden="true"><use href="#crest-gem"/></svg><kbd>2</kbd></button>
+            <button class="color-button lime" data-color="lime" type="button" aria-label="Lime, 3" aria-pressed="false"><svg class="crest" aria-hidden="true"><use href="#crest-gem"/></svg><kbd>3</kbd></button>
+            <button class="color-button amber" data-color="amber" type="button" aria-label="Amber, 4" aria-pressed="false"><svg class="crest" aria-hidden="true"><use href="#crest-gem"/></svg><kbd>4</kbd></button>
           </div>
-          <div class="power-status" id="powerStatus"><span>POWER-UP</span><strong>—</strong></div>
+          <div class="power-status" id="powerStatus">
+            <svg class="crest" aria-hidden="true"><use id="powerIcon" href="#crest-gem"/></svg>
+            <div><span>POWER-UP</span><strong>—</strong></div>
+          </div>
         </div>
       </section>
 
@@ -210,6 +225,6 @@
       <a class="primary-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top" id="confirmExplorerExit" hidden>LEAVE FOR FUNTICO</a>
     </form>
   </dialog>
-  <script src="game.js?v=woodland"></script>
+  <script src="game.js?v=number-route"></script>
 </body>
 </html>

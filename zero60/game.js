@@ -33,6 +33,7 @@
   const historyView = document.getElementById("historyView");
   const historyTab = document.getElementById("historyTab");
   const timerProgress = document.getElementById("timerProgress");
+  const powerIcon = document.getElementById("powerIcon");
   const timerWrap = document.getElementById("timerWrap");
   const frenzyBanner = document.getElementById("frenzyBanner");
   const toast = document.getElementById("toast");
@@ -43,6 +44,7 @@
   const restartButton = document.getElementById("restartButton");
   const routePrompt = document.getElementById("routePrompt");
   const routeTitle = document.getElementById("routeTitle");
+  const trapRouteHint = document.getElementById("trapRouteHint");
   const routeProgress = document.getElementById("routeProgress");
   const routeTimer = document.getElementById("routeTimer");
   const leaderboardButton = document.getElementById("viewLeaderboardButton");
@@ -139,6 +141,10 @@
       targets: [],
       colorBag: [],
       particles: [],
+      impacts: [],
+      routeMarks: [],
+      routeFlash: 0,
+      comboFlash: 0,
       activeColor: "cyan",
       spawnTimer: 0,
       powerSpawnTimer: 8,
@@ -665,6 +671,7 @@
       particle.life -= delta;
     });
     state.particles = state.particles.filter(particle => particle.life > 0);
+    state.impacts = state.impacts.filter(impact => state.elapsed - impact.at < .65);
     state.shake = Math.max(0, state.shake - delta * 20);
 
     updateHud();
@@ -743,7 +750,10 @@
 
   function openRoute(title, duration) {
     state.routeStep = 1;
+    state.routeMarks = [];
+    state.routeFlash = 0;
     routeTitle.textContent = title;
+    trapRouteHint.hidden = !state.trapRouteActive;
     routeProgress.textContent = "0/3";
     routeTimer.max = duration;
     routeTimer.value = duration;
@@ -760,6 +770,7 @@
 
   function failRoute() {
     state.routeStep = ROUTE_FINISH;
+    state.routeMarks = [];
     routePrompt.hidden = true;
     clearTrapRoute();
     state.targets.forEach(target => { if (target.routeOrder) delete target.routeOrder; });
@@ -840,7 +851,7 @@
     }
 
     state.attempts += 1;
-    if (target.color === state.activeColor) {
+    if (target.routeGlyph || target.color === state.activeColor) {
       const previousMultiplier = getMultiplier();
       state.hits += 1;
       state.combo += 1;
@@ -850,18 +861,24 @@
       const frenzy = state.timeLeft <= 10 ? 2 : 1;
       const points = Math.round((100 + (target.life / target.maxLife) * 100) * multiplier * overdrive * frenzy);
       state.score += points;
+      const upgraded = multiplier > previousMultiplier;
+      const hitColor = target.routeGlyph ? "#e4bf7b" : COLORS[target.color];
+      state.impacts.push({ x: target.x / width, y: target.y / height, at: state.elapsed, color: hitColor, points, upgraded });
       playImpact();
-      if (multiplier > previousMultiplier) {
+      if (upgraded) {
+        state.comboFlash = state.elapsed + .62;
         tone(523, .1, "triangle", .05, .035, 523);
         tone(784, .17, "triangle", .05, .12, 784);
       }
-      burst(target.x, target.y, COLORS[target.color], 14);
+      burst(target.x, target.y, hitColor, 14);
       if (target.routeOrder === state.routeStep && state.routeStep > 0) {
+        if (!state.trapRouteActive) state.routeMarks.push({ x: target.x / width, y: target.y / height });
         state.routeStep += 1;
         routeProgress.textContent = `${state.routeStep - 1}/3`;
         tone(440 + target.routeOrder * 150, .09, "sine", .045);
         if (state.routeStep === ROUTE_FINISH) {
           state.score += ROUTE_BONUS;
+          if (state.routeMarks.length) state.routeFlash = state.elapsed + .55;
           routePrompt.hidden = true;
           clearTrapRoute();
           showToast(`ROUTE COMPLETE // +${ROUTE_BONUS} BONUS`, "good");
@@ -870,8 +887,14 @@
           tone(1319, .28, "triangle", .045, .16);
         }
       } else {
-        if (target.routeOrder) failRoute();
-        showToast(target.routeGlyph ? "WRONG ORDER // ROUTE LOST" : `PERFECT // +${points}`, target.routeGlyph ? "bad" : "good");
+        if (target.routeGlyph) {
+          const expected = ["1", "3", "2"][state.routeStep - 1];
+          showToast(`ROUTE LOST // NEEDED ${expected} NEXT`, "bad");
+          failRoute();
+        } else {
+          if (target.routeOrder) failRoute();
+          if (upgraded) showToast(`COMBO UPGRADE // ×${multiplier}`, "good");
+        }
       }
     } else {
       if (target.routeOrder) failRoute();
@@ -923,6 +946,7 @@
   }
 
   function updateHud() {
+    ui.combo.closest(".combo-block").classList.toggle("combo-upgraded", state.running && state.elapsed < state.comboFlash);
     runTip.hidden = !state.running || state.paused || state.hits > 0 || state.elapsed >= 8;
     if (!routePrompt.hidden) {
       const activeRoute = state.targets.find(target => target.routeOrder === state.routeStep);
@@ -950,6 +974,11 @@
     const active = state.running && powerParts.length > 0;
     ui.powerStatus.classList.toggle("active", active);
     ui.powerStatus.classList.toggle("available", Boolean(drop));
+    const powerType = drop ? drop.type : state.running && state.elapsed < state.overdriveUntil ? "overdrive" : active ? "shield" : "idle";
+    if (ui.powerStatus.dataset.power !== powerType) {
+      ui.powerStatus.dataset.power = powerType;
+      powerIcon.setAttribute("href", `#crest-${powerType === "overdrive" ? "bolt" : powerType === "shield" ? "shield" : "gem"}`);
+    }
     ui.powerStatus.querySelector("strong").textContent = drop
       ? `TAP ${drop.type.toUpperCase()}`
       : active
@@ -967,28 +996,68 @@
     drawRoute();
     state.targets.forEach(drawTarget);
     state.particles.forEach(drawParticle);
+    if (state.running) state.impacts.forEach(drawImpact);
     context.restore();
   }
 
   function drawRoute() {
-    if (routePrompt.hidden || state.trapRouteActive) return;
-    const targets = state.targets.filter(target => target.routeOrder);
+    const closing = state.elapsed < state.routeFlash;
+    if (!state.running || state.trapRouteActive || (routePrompt.hidden && !closing)) return;
+    const marks = state.routeMarks.map(mark => ({ x: mark.x * width, y: mark.y * height, done: true }));
+    const nodes = closing ? marks : [...marks, ...state.targets.filter(target => target.routeOrder)];
     context.save();
-    context.strokeStyle = "rgba(255,255,255,.38)";
-    context.setLineDash([3, 6]);
-    for (let index = 1; index < targets.length; index += 1) {
-      const previous = targets[index - 1];
-      const next = targets[index];
+    if (closing) context.globalAlpha = Math.min(1, (state.routeFlash - state.elapsed) / .35);
+    for (let index = 1; index < nodes.length; index += 1) {
+      const previous = nodes[index - 1];
+      const next = nodes[index];
       const distance = Math.hypot(next.x - previous.x, next.y - previous.y);
-      const inset = previous.size * 1.4;
-      if (distance <= inset * 2) continue;
-      const offsetX = (next.x - previous.x) / distance * inset;
-      const offsetY = (next.y - previous.y) / distance * inset;
+      const start = previous.done ? 8 : previous.size * 1.4;
+      const end = next.done ? 8 : next.size * 1.4;
+      if (distance <= start + end) continue;
+      const directionX = (next.x - previous.x) / distance;
+      const directionY = (next.y - previous.y) / distance;
+      context.setLineDash(previous.done ? [] : [3, 6]);
+      context.strokeStyle = previous.done ? "#e4bf7b" : "rgba(255,255,255,.38)";
+      context.lineWidth = previous.done ? 2 : 1;
       context.beginPath();
-      context.moveTo(previous.x + offsetX, previous.y + offsetY);
-      context.lineTo(next.x - offsetX, next.y - offsetY);
+      context.moveTo(previous.x + directionX * start, previous.y + directionY * start);
+      context.lineTo(next.x - directionX * end, next.y - directionY * end);
       context.stroke();
     }
+    context.fillStyle = "#e4bf7b";
+    for (const mark of marks) {
+      context.beginPath();
+      context.arc(mark.x, mark.y, 3, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawImpact(impact) {
+    const age = state.elapsed - impact.at;
+    const motion = !reducedMotion.matches;
+    const x = impact.x * width;
+    const y = impact.y * height;
+    context.save();
+    if (motion && age < .24) {
+      context.globalAlpha = (1 - age / .24) * .75;
+      context.lineWidth = impact.upgraded ? 2.5 : 1.5;
+      context.strokeStyle = impact.upgraded ? "#e4bf7b" : impact.color;
+      context.beginPath();
+      context.arc(x, y, 20 + age * (impact.upgraded ? 152 : 102), 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.globalAlpha = Math.min(1, (.65 - age) / .2);
+    context.font = `700 ${impact.upgraded ? 17 : 14}px system-ui`;
+    context.textAlign = "center";
+    context.lineWidth = 3;
+    context.strokeStyle = "#0d1710";
+    context.fillStyle = impact.upgraded ? "#ffdc96" : "#fff7e6";
+    const label = `+${impact.points}`;
+    const labelY = Math.max(18, y - 28 - (motion ? age * 27 : 0));
+    const labelX = Math.max(30, Math.min(width - 30, x));
+    context.strokeText(label, labelX, labelY);
+    context.fillText(label, labelX, labelY);
     context.restore();
   }
 
@@ -1003,7 +1072,7 @@
   function drawTarget(target) {
     const minAlpha = target.type === "target" ? .55 : 0;
     const alpha = Math.max(minAlpha, Math.min(1, target.life * 2));
-    const color = target.type === "hazard" ? "#ff315c" : COLORS[target.color];
+    const color = target.type === "hazard" ? "#ff315c" : target.routeGlyph ? "#e4bf7b" : COLORS[target.color];
     const pulse = 1 + Math.sin(target.pulse) * .07;
     context.save();
     context.translate(target.x, target.y);
