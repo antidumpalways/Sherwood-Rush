@@ -8,6 +8,7 @@ const origin = `http://${host}:${port}`;
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/game.js': ['game.js', 'text/javascript; charset=utf-8'],
+  '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
 

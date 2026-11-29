@@ -357,6 +357,12 @@
       const card = document.createElement("article");
       card.className = "room-tier";
       card.dataset.tier = tier.name.toLowerCase();
+      const emblem = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const symbol = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      emblem.setAttribute("class", "crest tier-crest");
+      emblem.setAttribute("aria-hidden", "true");
+      symbol.setAttribute("href", `#crest-${card.dataset.tier}`);
+      emblem.append(symbol);
       const title = document.createElement("strong");
       title.textContent = tier.name;
       const details = document.createElement("small");
@@ -364,7 +370,7 @@
       details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
-      card.append(title, details, check);
+      card.append(emblem, title, details, check);
       roomChoices.append(card);
     }
     roomsTitle.focus();
@@ -987,17 +993,11 @@
   }
 
   function drawBackground() {
-    const gradient = context.createRadialGradient(width / 2, height / 2, 20, width / 2, height / 2, width * .65);
-    gradient.addColorStop(0, state.timeLeft <= 10 ? "rgba(255,43,214,.075)" : "rgba(0,246,255,.055)");
-    gradient.addColorStop(1, "rgba(5,8,19,0)");
-    context.fillStyle = "#050813";
-    context.fillRect(0, 0, width, height);
+    const gradient = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, Math.max(width, height) * .65);
+    gradient.addColorStop(0, "rgba(5,14,11,.89)");
+    gradient.addColorStop(1, state.timeLeft <= 10 ? "rgba(121,49,24,.52)" : "rgba(5,14,11,.25)");
     context.fillStyle = gradient;
     context.fillRect(0, 0, width, height);
-    context.strokeStyle = "rgba(0,246,255,.055)";
-    context.beginPath();
-    context.arc(width / 2, height / 2, Math.min(width, height) * .35, 0, Math.PI * 2);
-    context.stroke();
   }
 
   function drawTarget(target) {
@@ -1037,10 +1037,17 @@
       context.textBaseline = "middle";
       context.fillText(target.type === "overdrive" ? "×2" : "+", 0, 1);
     } else {
-      polygon(4, target.size, Math.PI / 4);
+      context.fillStyle = "#14241c";
+      polygon(6, target.size, Math.PI / 6);
       context.fill(); context.stroke();
+      context.shadowBlur = 0;
+      context.fillStyle = `${color}41`;
+      polygon(4, target.size * .73, 0);
+      context.fill();
+      context.strokeStyle = `${color}8a`;
+      context.stroke();
       context.rotate(-target.rotation);
-      context.fillStyle = color;
+      context.fillStyle = "#f5f5df";
       context.font = `700 ${target.size * .92}px system-ui`;
       context.textAlign = "center";
       context.textBaseline = "middle";
@@ -1111,7 +1118,12 @@
     context.fillStyle = particle.color;
     context.shadowColor = particle.color;
     context.shadowBlur = 7;
-    context.fillRect(particle.x, particle.y, particle.size, particle.size);
+    context.beginPath();
+    context.moveTo(particle.x, particle.y);
+    context.lineTo(particle.x - particle.vx * .022 + particle.size, particle.y - particle.vy * .022);
+    context.lineTo(particle.x - particle.size, particle.y + particle.size);
+    context.closePath();
+    context.fill();
     context.globalAlpha = 1;
     context.shadowBlur = 0;
   }

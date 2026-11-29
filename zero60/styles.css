@@ -346,3 +346,78 @@ button:disabled { cursor: default; opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+:root {
+  --bg: #0a130f;
+  --panel: #121e18;
+  --panel-2: #1d2b22;
+  --line: #425347;
+  --text: #f4ecd9;
+  --muted: #bcc7b6;
+  --brass: #e4bf7b;
+}
+
+body { background: #0a130f; }
+.crest-library { position: absolute; width: 0; height: 0; overflow: hidden; }
+.crest { width: 26px; height: 26px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.topbar { border-color: var(--line); }
+.brand-mark { color: var(--brass); background: #263328; box-shadow: none; }
+.brand-mark .crest { width: 19px; height: 19px; }
+.brand > span:last-child span, .studio-credit { color: var(--brass); }
+.sound-button, .fullscreen-button, .nav-button, .back-button { color: var(--text); }
+.game-frame { border: 1px solid #546454; border-radius: 14px; box-shadow: none; background: #122019 url("sherwood.svg") center / cover no-repeat; }
+.game-frame::before, .game-frame::after, .scanlines { display: none; }
+.panel-screen { background: linear-gradient(120deg, rgba(9,17,13,.99), rgba(15,27,20,.91)); }
+.start-screen { align-items: flex-start; justify-content: safe center; text-align: left; padding: clamp(22px, 5.3vw, 94px); background: linear-gradient(90deg,#0b1611 0%,rgba(11,22,17,.97) 28%,rgba(11,22,17,.72) 49%,transparent 79%), url("sherwood.svg") center right / cover; }
+.lobby-copy { width: min(525px, 100%); }
+.start-screen h1, .loading-screen h1 { font-family: Georgia, serif; letter-spacing: -.055em; text-shadow: 0 3px 16px #0a130f; }
+.start-screen h1 { font-size: clamp(2.5rem, 6.6vw, 6rem); line-height: .92; margin: 6px 0 0; }
+.start-screen h1 span, .loading-screen h1 span { color: var(--brass); -webkit-text-stroke: 0; text-shadow: inherit; }
+.start-screen h1 span { display: block; }
+.start-screen .lead { color: #d5ddcd; margin: 12px 0 0; max-width: 33ch; }
+.start-actions { width: min(423px, 100%); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 5px; }
+.primary-button, .secondary-button, .back-button { clip-path: none; border-radius: 6px; }
+.primary-button { color: #121b13; background: var(--brass); border-color: #f3d498; }
+.secondary-button, .back-button { color: var(--text); background: #17261d; border-color: #526759; }
+.primary-button:hover { color: #121b13; background: #f4d899; }
+.secondary-button:hover, .back-button:hover { color: var(--text); background: #304536; border-color: #9aa992; }
+.start-actions button { display: flex; justify-content: flex-start; gap: 10px; margin: 0; padding: 8px 12px; min-height: 51px; text-align: left; letter-spacing: 0; }
+.start-actions b, .start-actions small { display: block; white-space: normal; }
+.start-actions b { font: 700 .98rem var(--display); }
+.start-actions small { font: 500 .7rem var(--body); color: var(--muted); margin-top: 2px; }
+.start-actions .secondary-button .crest { color: var(--brass); }
+.start-actions .trailhead { grid-column: 1 / -1; }
+.trailhead small { color: #374230; }
+.trailhead em { margin-left: auto; background: #283426; color: #ffe5ad; font: 700 .64rem var(--display); padding: 4px 8px; border-radius: 4px; }
+.lobby-links { display: flex; gap: 10px; align-items: center; }
+.lobby-links .nav-button { display: inline-flex; align-items: center; color: #e8d3a8; font-size: .72rem; }
+.room-tier { width: clamp(132px, 17vw, 180px); min-width: 0; gap: 8px; padding: 12px 8px; background: linear-gradient(154deg,#27372c,#0c1812 65%); }
+.room-tier[data-tier="explorer"] { --tier-color: #8ada79; }
+.room-tier[data-tier="challenger"] { --tier-color: #bd9bec; }
+.room-tier .tier-crest { box-sizing: content-box; width: 31px; height: 31px; padding: 12px; color: var(--tier-color); border: 1px solid currentColor; border-radius: 50%; background: #0b1510; }
+.room-tier strong { font: 700 1.15rem Georgia, serif; }
+.room-tier small { color: var(--muted); }
+.competition-list li, .history-card { background: #17251c; }
+.history-view { max-width: 1100px; }
+.history-heading h2, .panel-screen h2, #helpDialog h2 { font-family: Georgia, serif; }
+.result-grid { border-color: var(--line); background: #14231a; border-radius: 8px; }
+.controls-bar, .hud { background: #15231b; border-color: var(--line); border-radius: 8px; }
+.color-button { background: #101b15; }
+.color-button span { border-radius: 2px; }
+#helpDialog, .exit-dialog, .tutorial-board { background: #14231a; border-color: #596b59; }
+.loading-screen { background: linear-gradient(#0a130fae,#0a130f), url("sherwood.svg") center / cover; }
+
+@media (max-width: 600px) {
+  .start-screen { justify-content: safe end; padding: 18px; background: linear-gradient(0deg,#0b1611 4%,rgba(11,22,17,.98) 42%,rgba(11,22,17,.48) 77%,rgba(11,22,17,.18)), url("sherwood.svg") 72% top / auto 85% no-repeat #0b1611; }
+  .start-screen h1 { font-size: clamp(2.3rem, 10vw, 3.4rem); }
+  .start-screen h1 span { display: inline; }
+  .room-tier { flex: 1 0 42%; }
+}
+
+@media (max-height: 530px) {
+  .start-screen { justify-content: safe center; padding-block: 12px; }
+  .start-screen h1 { font-size: clamp(2rem, 5vw, 3.5rem); }
+  .start-screen h1 span { display: inline; }
+  .start-actions { margin-top: 8px; }
+  .start-actions button { min-height: 40px; padding-block: 5px; }
+}
