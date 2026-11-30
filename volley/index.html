@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1712">
+  <title>Sherwood Volley</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="hud">
+      <div><span>SCORE</span><strong id="score">0</strong></div>
+      <div><span>WAVE</span><strong id="wave">1</strong></div>
+      <div><span>ARROWS</span><strong id="arrows">5</strong></div>
+      <div><span>BEST</span><strong id="best">0</strong></div>
+    </header>
+
+    <div class="stage">
+      <div class="board">
+        <canvas id="field" tabindex="0" aria-label="Game field. Drag to aim and release to shoot. Keyboard: left and right arrows aim, space shoots."></canvas>
+
+        <p class="tip" id="tip" role="status" hidden></p>
+
+        <section class="overlay" id="menu">
+          <h1>SHERWOOD <b>VOLLEY</b></h1>
+          <p>Raiders are marching on your gate.<br>Aim once and let your arrows bounce through them.</p>
+          <ul>
+            <li>The number is a raider's health</li>
+            <li><strong>One arrow bounces and hits many times</strong></li>
+            <li>Catch <em>+1</em> for another arrow</li>
+          </ul>
+          <div class="legend">
+            <span class="easy">Easy</span>
+            <span class="tough">Tough</span>
+            <span class="deadly">Very tough</span>
+          </div>
+          <button class="primary" id="practice" type="button">PLAY</button>
+          <button id="daily" type="button">DAILY CHALLENGE</button>
+        </section>
+
+        <section class="overlay" id="upgrade" hidden>
+          <h2>Pick an upgrade</h2>
+          <p>Free, and it lasts for this run only.</p>
+          <button data-upgrade="quiver" type="button"><b>Quiver</b><small>+3 arrows for this run</small></button>
+          <button data-upgrade="broadhead" type="button"><b>Broadheads</b><small>Double damage for 3 volleys</small></button>
+          <button data-upgrade="rockfall" type="button"><b>Rockfall</b><small>Crush the closest row, score it, +1 arrow</small></button>
+        </section>
+
+        <section class="overlay" id="over" hidden>
+          <h2>The gate has fallen</h2>
+          <strong class="final" id="finalScore">0</strong>
+          <p id="finalDetail"></p>
+          <button class="primary" id="again" type="button">PLAY AGAIN</button>
+          <button id="toMenu" type="button">MENU</button>
+        </section>
+      </div>
+    </div>
+
+    <footer class="bar">
+      <button id="sound" type="button" aria-pressed="true">SOUND ON</button>
+      <p id="status" role="status"></p>
+      <button id="speed" type="button" aria-pressed="false">SPEED ×1</button>
+    </footer>
+  </main>
+  <script src="sim.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
