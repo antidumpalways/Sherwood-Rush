@@ -103,6 +103,7 @@
     element("runControls").hidden = !running;
     element("exitRunButton").hidden = !running;
     gameFrame.classList.toggle("playing", running);
+    element("appShell").classList.toggle("running", running);
     if (!running) element("tip").hidden = true;
     requestAnimationFrame(() => arena.refresh());
   }
