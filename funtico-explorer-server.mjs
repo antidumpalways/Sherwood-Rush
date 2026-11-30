@@ -11,6 +11,23 @@ const assets = {
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
+// A round lasts 60 seconds. The rest of the window covers slow connections.
+const runLockMs = 2 * 60 * 1000;
+// Applies after Funtico fails to confirm a free entry or a score.
+const retryLockMs = 60 * 1000;
+
+function isBusy(player) {
+  return Boolean(player.joining) || Date.now() < (player.activeRun?.lockedUntil ?? 0);
+}
+
+function activeRunMessage(player) {
+  const waitMs = (player.activeRun?.lockedUntil ?? 0) - Date.now();
+  const minutes = Math.max(1, Math.ceil(waitMs / 60_000));
+  const nextStep = waitMs === Infinity
+    ? 'check your room history on Funtico'
+    : `reopen Sherwood Rush from Funtico in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  return `You already have an active run. Finish it in the original tab, or ${nextStep}.`;
+}
 
 function sendJson(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -120,8 +137,8 @@ export function createExplorerServer(sdk, playerId, {
         const player = await authenticate(body.token);
         for (const [key, previous] of sessions) {
           if (previous.playerId !== player.playerId) continue;
-          if (previous.joining || previous.activeRun) {
-            return sendJson(response, 409, { error: 'You already have an active run. Finish it in the original tab.' });
+          if (isBusy(previous)) {
+            return sendJson(response, 409, { error: activeRunMessage(previous) });
           }
           sessions.delete(key);
         }
@@ -171,8 +188,9 @@ export function createExplorerServer(sdk, playerId, {
       if (typeof entry?.roomId !== 'string' || !entry.roomId) {
         return sendJson(response, 400, { error: 'Choose an Explorer room first.' });
       }
-      if (player.joining || player.activeRun) return sendJson(response, 409, { error: 'An Explorer run is already active or awaiting confirmation.' });
+      if (isBusy(player)) return sendJson(response, 409, { error: 'An Explorer run is already active or awaiting confirmation.' });
       player.joining = true;
+      let entryRequested = false;
       try {
         const rooms = await listRooms(sdk);
         const room = rooms.find(room => room.id === entry.roomId);
@@ -192,14 +210,22 @@ export function createExplorerServer(sdk, playerId, {
             return sendJson(response, 409, { error: 'You do not have enough PLAYR to enter this room.' });
           }
         }
-        const activeRun = { id: randomUUID(), status: 'joining' };
+        const activeRun = { id: randomUUID(), status: 'joining', lockedUntil: Infinity };
         player.activeRun = activeRun;
-        const session = await sdk.JoinRoom(room.id, room.method === 'voucher');
-        if (!session?.EventId || !session?.SessionOrMatchId) throw new Error('Incomplete session');
-        Object.assign(activeRun, { session, status: 'playing' });
+        entryRequested = true;
+        let session;
+        try {
+          session = await sdk.JoinRoom(room.id, room.method === 'voucher');
+          if (!session?.EventId || !session?.SessionOrMatchId) throw new Error('Incomplete session');
+        } catch (error) {
+          // An unconfirmed paid entry stays locked so it cannot be charged twice.
+          if (room.method === 'free') activeRun.lockedUntil = Date.now() + retryLockMs;
+          throw error;
+        }
+        Object.assign(activeRun, { session, status: 'playing', lockedUntil: Date.now() + runLockMs });
         sendJson(response, 200, { runId: activeRun.id });
       } catch {
-        sendJson(response, 502, { error: player.activeRun ? 'Funtico did not confirm the room entry. Check your room session before trying again.' : 'The room list could not be loaded.' });
+        sendJson(response, 502, { error: entryRequested ? 'Funtico did not confirm the room entry. Check your room session before trying again.' : 'The room list could not be loaded.' });
       } finally {
         player.joining = false;
       }
@@ -237,16 +263,18 @@ export function createExplorerServer(sdk, playerId, {
       return sendJson(response, 409, { error: 'The run is unavailable or its score is already being processed.' });
     }
 
-    activeRun.status = 'submitting';
+    Object.assign(activeRun, { status: 'submitting', lockedUntil: Infinity });
     const { EventId, SessionOrMatchId } = activeRun.session;
     try {
       await sdk.EndRoomSP(EventId, SessionOrMatchId, body.score, playerId);
     } catch {
+      activeRun.lockedUntil = Date.now() + retryLockMs;
       return sendJson(response, 502, { error: 'Funtico did not confirm the score. Check your room history before trying again.' });
     }
     const result = { submitted: true, ...await readRank(sdk, activeRun.session) };
     player.latestResult = { id: activeRun.id, session: activeRun.session, result };
-    player.activeRun = undefined;
+    // A newer run may have replaced this one while its score was being sent.
+    if (player.activeRun === activeRun) player.activeRun = undefined;
     sendJson(response, 200, result);
   });
 }

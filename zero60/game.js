@@ -116,6 +116,7 @@
   let explorerBusy = false;
   let explorerSessionKey;
   let platformReady = false;
+  let launchError = "";
   let competitionRequest = 0;
   let roomsRequest = 0;
   let tutorialColor;
@@ -303,7 +304,11 @@
       body: JSON.stringify(data)
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok || !result) throw new Error(result?.error || "Explorer is temporarily unavailable.");
+    if (!response.ok || !result) {
+      const error = new Error(result?.error || "Explorer is temporarily unavailable.");
+      error.fromServer = Boolean(result?.error);
+      throw error;
+    }
     return result;
   }
 
@@ -428,7 +433,7 @@
     const request = ++roomsRequest;
     roomStatus.textContent = "Loading rooms…";
     if (!platformReady) {
-      roomStatus.textContent = "Open Sherwood Rush from Funtico to see available rooms.";
+      roomStatus.textContent = launchError || "Open Sherwood Rush from Funtico to see available rooms.";
       return;
     }
     try {
@@ -457,7 +462,7 @@
     competitionList.replaceChildren();
     competitionStatus.textContent = "Loading from Funtico…";
     if (!platformReady) {
-      competitionStatus.textContent = "Open Sherwood Rush from Funtico to view this list.";
+      competitionStatus.textContent = launchError || "Open Sherwood Rush from Funtico to view this list.";
       return;
     }
     try {
@@ -513,10 +518,13 @@
         explorerSessionKey = sessionKey;
       }
       platformReady = true;
-    } catch {
+    } catch (error) {
       if (token || location.origin === "http://127.0.0.1:4174") {
+        if (error.fromServer) launchError = error.message;
         explorerStatus.hidden = false;
-        explorerStatus.textContent = "Explorer could not connect. Reopen the game from Funtico, or play Practice.";
+        explorerStatus.textContent = launchError
+          ? `${launchError} Practice is still available.`
+          : "Explorer could not connect. Reopen the game from Funtico, or play Practice.";
       }
     }
   }
