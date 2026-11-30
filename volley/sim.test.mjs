@@ -39,7 +39,7 @@ test('a replay reproduces the score', () => {
   for (const seed of ['a', 'b', 'c']) {
     const state = play(seed, sweep);
     assert.deepEqual(sim.replay(seed, state.actions),
-      { score: state.score, wave: state.wave, over: state.phase === 'over' });
+      { score: state.score, wave: state.wave, over: state.phase === 'over', won: false });
   }
 });
 
@@ -87,4 +87,43 @@ test('a replay includes upgrade rewards', () => {
   const state = play('crush', sweep, 'rockfall');
   assert.ok(state.actions.some(([type, value]) => type === 'upgrade' && value === 'rockfall'));
   assert.equal(sim.replay('crush', state.actions).score, state.score);
+});
+
+test('a match is won by surviving the volley against the last wave', () => {
+  const state = sim.createGame('match', { waveLimit: 2 });
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'aim');
+  const before = state.score;
+  const copy = structuredClone(state);
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.won, true);
+  assert.equal(state.wave, 2);
+  assert.ok(state.score >= before + sim.VICTORY_BONUS);
+  assert.equal(sim.apply(state, ['fire', 900]), false);
+  // The same position without a limit simply goes on.
+  copy.waveLimit = 0;
+  sim.apply(copy, ['fire', 900]);
+  assert.equal(copy.wave, 3);
+});
+
+test('a raider crossing the gate loses even on the last wave', () => {
+  const state = sim.createGame('breach', { waveLimit: 1 });
+  state.blocks.push({ col: 0, span: 1, row: sim.ROWS - 2, hp: 9999, maxHp: 9999, kind: 'raider' });
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.won, false);
+});
+
+test('a saved state continues exactly like the original', () => {
+  const state = sim.createGame('saved', { waveLimit: sim.MATCH_WAVES });
+  for (let turn = 0; turn < 6; turn++) {
+    sim.apply(state, state.phase === 'upgrade' ? ['upgrade', 'quiver'] : ['fire', sweep(turn)]);
+  }
+  const copy = JSON.parse(JSON.stringify(state));
+  for (let turn = 6; turn < 14 && state.phase !== 'over'; turn++) {
+    const action = state.phase === 'upgrade' ? ['upgrade', 'rockfall'] : ['fire', sweep(turn)];
+    assert.ok(sim.apply(state, action) && sim.apply(copy, action));
+  }
+  assert.deepEqual(copy, JSON.parse(JSON.stringify(state)));
 });

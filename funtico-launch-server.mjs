@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createExplorerServer } from './funtico-explorer-server.mjs';
 
 const sdkUrl = 'https://raw.githubusercontent.com/pillarex/FunticoJSSDK/e39fcc6025f9c89c20f4512cb8d02153ed726673/dist/funtico-sdk.mjs';
@@ -18,6 +19,11 @@ try {
     throw new Error('PUBLIC_ORIGIN harus berupa origin HTTPS. HTTP hanya untuk uji lokal di 127.0.0.1.');
   }
 
+  const maxSessions = Number(process.env.MAX_SESSIONS || 5000);
+  if (!Number.isInteger(maxSessions) || maxSessions < 1) throw new Error('MAX_SESSIONS harus bilangan bulat positif.');
+  // Unfinished room runs are saved here. It must persist across restarts and deploys.
+  const dataDir = process.env.DATA_DIR || fileURLToPath(new URL('./data', import.meta.url));
+
   phase = 'memuat Raw JS SDK';
   const bundle = await fetch(sdkUrl, { signal: AbortSignal.timeout(20_000) });
   if (!bundle.ok) throw new Error('SDK download failed');
@@ -34,6 +40,10 @@ try {
   phase = 'membuka server';
   const server = createExplorerServer(null, null, {
     publicOrigin: publicUrl.origin,
+    // Keeps room seeds the same across restarts without exposing the key.
+    seedSecret: privateGameKey,
+    dataDir,
+    maxSessions,
     async authenticate(token) {
       const sdk = new FunticoSDK();
       await sdk.Initialize({ ...config, userToken: token });
@@ -47,7 +57,7 @@ try {
     server.once('error', reject);
     server.listen(listenPort, listenHost, resolve);
   });
-  console.log(`Sherwood Rush staging siap di ${publicUrl.origin}/`);
+  console.log(`Sherwood Volley staging siap di ${publicUrl.origin}/`);
 } catch (error) {
   const detail = phase === 'validasi konfigurasi'
     ? error instanceof TypeError ? 'PUBLIC_ORIGIN tidak valid.' : error.message

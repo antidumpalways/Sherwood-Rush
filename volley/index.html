@@ -3,68 +3,197 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1712">
-  <title>Sherwood Volley</title>
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#0a130f">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Sherwood Volley is a turn-based archery game: aim once, let your arrows bounce, and hold the gate.">
+  <title>Sherwood Volley — Bounce Archery</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230a130f'/%3E%3Cpath d='M13 5q10 7 0 14M13 5l-3 7 3 7M4 12h15m-3-3 3 3-3 3' fill='none' stroke='%23e4bf7b' stroke-width='1.6'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-  <main class="app">
-    <header class="hud">
-      <div><span>SCORE</span><strong id="score">0</strong></div>
-      <div><span>WAVE</span><strong id="wave">1</strong></div>
-      <div><span>ARROWS</span><strong id="arrows">5</strong></div>
-      <div><span>BEST</span><strong id="best">0</strong></div>
+<body class="booting">
+  <svg class="crest-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="crest-bow" viewBox="0 0 24 24"><path d="M14 4q13 8 0 16M14 4l-4 8 4 8M3 12h19m-4-3 4 3-4 3"/></symbol>
+    <symbol id="crest-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/></symbol>
+    <symbol id="crest-rooms" viewBox="0 0 24 24"><path d="M4 21V11a8 8 0 0 1 16 0v10M8 21V11a4 4 0 0 1 8 0v10M2 21h20"/></symbol>
+    <symbol id="crest-cup" viewBox="0 0 24 24"><path d="M8 4h8v7a4 4 0 0 1-8 0V4Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 3v5m-5 0h10"/></symbol>
+    <symbol id="crest-crown" viewBox="0 0 24 24"><path d="m3 7 4 4 5-7 5 7 4-4-2 12H5L3 7ZM5 16h14"/></symbol>
+    <symbol id="crest-history" viewBox="0 0 24 24"><path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3V4zm0 13a3 3 0 0 1 3-3h11M8 8h6m-6 3h5"/></symbol>
+    <symbol id="crest-explorer" viewBox="0 0 24 24"><path d="M12 2l3 5-3 3-3-3 3-5ZM5 15l3-1 4 6 4-6 3 1M3 21h18"/></symbol>
+    <symbol id="crest-contender" viewBox="0 0 24 24"><path d="m3 19 7-13 5 8 2-4 4 9H3Zm5-9 2 2 2-2"/></symbol>
+    <symbol id="crest-challenger" viewBox="0 0 24 24"><path d="M4 21V8h4V4h8v4h4v13M9 21v-6a3 3 0 0 1 6 0v6M2 21h20"/></symbol>
+    <symbol id="crest-champion" viewBox="0 0 24 24"><path d="M12 2l8 5v6c0 4-4 7-8 9-4-2-8-5-8-9V7l8-5Zm0 4 2 4 4 1-3 3v4l-3-2-3 2v-4l-3-3 4-1 2-4Z"/></symbol>
+  </svg>
+
+  <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
+    <p class="studio-credit">RINOVA GAMES</p>
+    <h1 id="loadingTitle">SHERWOOD <span>VOLLEY</span></h1>
+    <progress id="loadingProgress" max="100" value="5" aria-label="Game loading progress"></progress>
+    <p id="loadingStatus" role="status">Preparing the forest…</p>
+    <button class="secondary-button" id="reloadButton" type="button" hidden>TRY AGAIN</button>
+    <noscript>Enable JavaScript in your browser to play Sherwood Volley.</noscript>
+  </section>
+
+  <div class="app-shell" id="appShell" inert>
+    <header class="topbar">
+      <button class="brand" id="brandButton" type="button" aria-label="Sherwood Volley home">
+        <svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg>
+        <span>SHERWOOD <span>VOLLEY</span></span>
+      </button>
+      <nav class="top-actions" aria-label="Game navigation">
+        <button class="nav-button" id="exitRunButton" type="button" hidden>Exit run</button>
+        <button class="icon-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden><span aria-hidden="true">⛶</span></button>
+        <button class="icon-button" id="soundButton" type="button" aria-label="Sound" aria-pressed="true"><span aria-hidden="true" id="soundIcon">🔊</span></button>
+      </nav>
     </header>
 
-    <div class="stage">
-      <div class="board">
-        <canvas id="field" tabindex="0" aria-label="Game field. Drag to aim and release to shoot. Keyboard: left and right arrows aim, space shoots."></canvas>
+    <main>
+      <section class="game-view" id="gameView" aria-label="Sherwood Volley arena">
+        <div class="hud" id="runHud" hidden>
+          <div><span>SCORE</span><strong id="score">0</strong><small>BEST <b id="bestScore">0</b></small></div>
+          <div><span>WAVE</span><strong id="wave">1</strong><small id="bossHint">Boss at 10</small></div>
+          <div><span>ARROWS</span><strong id="arrows">5</strong><small id="boostStatus">—</small></div>
+        </div>
 
-        <p class="tip" id="tip" role="status" hidden></p>
+        <div class="game-frame" id="gameFrame">
+          <div class="arena-wrap"><div id="arena"></div></div>
+          <p class="tip" id="tip" role="status" hidden></p>
 
-        <section class="overlay" id="menu">
-          <h1>SHERWOOD <b>VOLLEY</b></h1>
-          <p>Raiders are marching on your gate.<br>Aim once and let your arrows bounce through them.</p>
-          <ul>
-            <li>The number is a raider's health</li>
-            <li><strong>One arrow bounces and hits many times</strong></li>
-            <li>Catch <em>+1</em> for another arrow</li>
-          </ul>
-          <div class="legend">
-            <span class="easy">Easy</span>
-            <span class="tough">Tough</span>
-            <span class="deadly">Very tough</span>
+          <div class="start-screen panel-screen" id="startScreen">
+            <div class="lobby-copy">
+              <p class="studio-credit">RINOVA GAMES</p>
+              <h1>SHERWOOD <span>VOLLEY</span></h1>
+              <p class="lead">Aim once. Let your arrows bounce. Hold the gate.</p>
+              <div class="resume-card" id="resumeRoom" hidden>
+                <p id="resumeRoomText" role="status"></p>
+                <div>
+                  <button class="primary-button" id="resumeRoomButton" type="button">RESUME</button>
+                  <button class="secondary-button" id="endRoomButton" type="button">END &amp; SUBMIT SCORE</button>
+                  <button class="secondary-button" id="discardRoomButton" type="button">DISCARD SCORE</button>
+                </div>
+              </div>
+              <div class="resume-card" id="resumeSolo" hidden>
+                <p id="resumeSoloText"></p>
+                <div><button class="secondary-button" id="resumeSoloButton" type="button">CONTINUE</button></div>
+              </div>
+              <div class="start-actions">
+                <button class="primary-button trailhead" id="startButton" type="button" aria-label="Practice (Free)"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Practice</b><small>Endless solo run</small></span><em>FREE</em></button>
+                <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small>30 waves for all</small></span></button>
+                <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>30-wave match</small></span></button>
+                <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
+                <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
+                <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
+              </div>
+              <div class="lobby-links">
+                <button class="nav-button" id="tutorialButton" type="button" aria-haspopup="dialog">How to Play</button>
+                <a class="nav-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top">Back to Funtico</a>
+              </div>
+              <p class="explorer-status" id="explorerStatus" role="status" hidden></p>
+            </div>
           </div>
-          <button class="primary" id="practice" type="button">PLAY</button>
-          <button id="daily" type="button">DAILY CHALLENGE</button>
-        </section>
 
-        <section class="overlay" id="upgrade" hidden>
-          <h2>Pick an upgrade</h2>
-          <p>Free, and it lasts for this run only.</p>
-          <button data-upgrade="quiver" type="button"><b>Quiver</b><small>+3 arrows for this run</small></button>
-          <button data-upgrade="broadhead" type="button"><b>Broadheads</b><small>Double damage for 3 volleys</small></button>
-          <button data-upgrade="rockfall" type="button"><b>Rockfall</b><small>Crush the closest row, score it, +1 arrow</small></button>
-        </section>
+          <div class="panel-screen" id="roomsScreen" hidden>
+            <p class="studio-credit">COMPETE IN ROOMS</p>
+            <h2 id="roomsTitle" tabindex="-1">Choose a tier</h2>
+            <p class="explorer-status" id="roomWallet" hidden></p>
+            <div id="roomChoices" class="room-choices"></div>
+            <p class="explorer-status" id="roomStatus" role="status"></p>
+            <button class="secondary-button" id="roomsBack" type="button">BACK TO LOBBY</button>
+          </div>
 
-        <section class="overlay" id="over" hidden>
-          <h2>The gate has fallen</h2>
-          <strong class="final" id="finalScore">0</strong>
-          <p id="finalDetail"></p>
-          <button class="primary" id="again" type="button">PLAY AGAIN</button>
-          <button id="toMenu" type="button">MENU</button>
-        </section>
-      </div>
-    </div>
+          <div class="panel-screen" id="competitionScreen" hidden>
+            <h2 id="competitionTitle" tabindex="-1"></h2>
+            <p class="explorer-status" id="competitionStatus" role="status"></p>
+            <ul class="competition-list" id="competitionList"></ul>
+            <button class="secondary-button" id="competitionBack" type="button">BACK TO LOBBY</button>
+          </div>
 
-    <footer class="bar">
-      <button id="sound" type="button" aria-pressed="true">SOUND ON</button>
-      <p id="status" role="status"></p>
-      <button id="speed" type="button" aria-pressed="false">SPEED ×1</button>
-    </footer>
-  </main>
+          <div class="panel-screen" id="upgradeScreen" hidden>
+            <h2 id="upgradeTitle" tabindex="-1">Pick an upgrade</h2>
+            <p class="explorer-status" id="upgradeStatus" role="status">Free, and it lasts for this run only.</p>
+            <div class="upgrade-choices">
+              <button class="secondary-button" data-upgrade="quiver" type="button"><b>Quiver</b><small>+3 arrows for this run</small></button>
+              <button class="secondary-button" data-upgrade="broadhead" type="button"><b>Broadheads</b><small>Double damage for 3 volleys</small></button>
+              <button class="secondary-button" data-upgrade="rockfall" type="button"><b>Rockfall</b><small>Crush the closest row, score it, +1 arrow</small></button>
+            </div>
+          </div>
+
+          <div class="panel-screen" id="resultScreen" hidden>
+            <p class="studio-credit" id="resultTitle">THE GATE HAS FALLEN</p>
+            <p class="new-best" id="newBest" hidden>NEW PERSONAL BEST</p>
+            <h2 class="final-score" id="finalScore" tabindex="-1">0</h2>
+            <p class="rank-label" id="resultLabel">PRACTICE SCORE</p>
+            <p class="result-reason" id="resultReason"></p>
+            <p class="explorer-status" id="explorerResult" role="status" hidden></p>
+            <div class="result-grid">
+              <div><span>WAVE</span><strong id="finalWave">1</strong></div>
+              <div><span>BEST VOLLEY</span><strong id="finalVolley">0 hits</strong></div>
+              <div><span>ARROWS</span><strong id="finalArrows">5</strong></div>
+              <div id="rankStat" hidden><span>ROOM RANK</span><strong id="finalRank">—</strong></div>
+            </div>
+            <div class="result-actions">
+              <button class="primary-button" id="restartButton" type="button">PLAY AGAIN</button>
+              <button class="secondary-button" id="retrySubmitButton" type="button" hidden>SEND SCORE AGAIN</button>
+              <button class="secondary-button" id="rankButton" type="button" hidden>CHECK RANK</button>
+              <button class="secondary-button" id="viewHistoryButton" type="button">RUN HISTORY</button>
+              <button class="secondary-button" id="resultLobbyButton" type="button">BACK TO LOBBY</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-bar" id="runControls" hidden>
+          <p id="runLabel">Practice</p>
+          <button class="secondary-button" id="speedButton" type="button" aria-pressed="false">SPEED ×1</button>
+        </div>
+      </section>
+
+      <section class="history-view" id="historyView" aria-labelledby="historyTitle" hidden>
+        <div class="history-heading">
+          <div>
+            <h2 id="historyTitle">Run History</h2>
+            <p>Your last eight runs on this device.</p>
+          </div>
+          <button class="secondary-button" id="historyBackButton" type="button">BACK TO LOBBY</button>
+        </div>
+        <div class="history-card">
+          <div class="history-row history-head"><span>MODE</span><span>DATE</span><span>SCORE</span><span>WAVE</span><span>BEST VOLLEY</span></div>
+          <div id="historyList"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="helpDialog" aria-labelledby="helpTitle">
+    <form method="dialog"><button class="secondary-button">CLOSE</button></form>
+    <h2 id="helpTitle">How to play</h2>
+    <ol>
+      <li><b>Drag to aim, release to shoot.</b> Release below your archer to cancel.</li>
+      <li><b>Arrows bounce.</b> Every touch takes 1 off a raider's number, so one arrow can hit many times.</li>
+      <li><b>Raiders step closer</b> after every volley. You lose when one crosses the gate line. There is no timer.</li>
+      <li><b>Rooms and Daily last 30 waves.</b> Keep the gate to the end to win a bonus. Practice is endless.</li>
+      <li><b>Your run is saved after every shot,</b> so you can close the game and continue later.</li>
+      <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
+      <li><b>Every 5 waves</b> pick one free upgrade. <b>Every 10 waves</b> a boss arrives.</li>
+      <li><b>10 hits in one volley</b> raise the score multiplier, up to ×5.</li>
+    </ol>
+    <p class="legend"><span class="easy">Easy</span><span class="tough">Tough</span><span class="deadly">Very tough</span></p>
+    <p>Colours compare a raider's health with the arrows you carry. Keyboard: left and right arrows aim, space shoots.</p>
+  </dialog>
+
+  <dialog class="exit-dialog" id="exitDialog" aria-labelledby="exitTitle">
+    <h2 id="exitTitle">Exit this run?</h2>
+    <p id="exitMessage"></p>
+    <form method="dialog" class="result-actions">
+      <button class="secondary-button" value="stay" autofocus>KEEP PLAYING</button>
+      <button class="primary-button" value="leave">SAVE &amp; EXIT</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/phaser.min.js"></script>
   <script src="sim.js"></script>
-  <script src="game.js"></script>
+  <script src="arena.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

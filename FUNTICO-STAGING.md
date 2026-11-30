@@ -1,4 +1,4 @@
-# Sherwood Rush — build uji Funtico
+# Sherwood Volley — build uji Funtico
 
 Build ini memakai Funtico staging. Dari Funtico, game menerima `?token=...` sesuai contoh Raw JS SDK. Server menukar token itu dengan sesi pemain dan browser langsung membersihkan token dari bilah alamat. Practice tetap tersedia saat game dibuka tanpa token. Untuk kembali ke Explorer setelah reload, buka lagi game dari Funtico.
 
@@ -8,6 +8,26 @@ Build ini memakai Funtico staging. Dari Funtico, game menerima `?token=...` sesu
 2. Atur `FUNTICO_PUBLIC_GAME_KEY` dan `FUNTICO_PRIVATE_GAME_KEY` sebagai variabel lingkungan privat di proses server. Jangan taruh key di file bawaan game.
 3. Dari folder yang berisi file ini, jalankan `node funtico-launch-server.mjs`. Default lokalnya `http://127.0.0.1:4174/`. Pastikan port itu tidak sedang dipakai server Explorer versi terminal.
 
-Untuk hosting, sertakan `funtico-launch-server.mjs`, `funtico-explorer-server.mjs`, dan folder `zero60`. Setel `PUBLIC_ORIGIN` ke alamat HTTPS game tanpa path, serta `HOST` dan `PORT` sesuai hosting. Jika menggunakan reverse proxy, teruskan header `Host` asli dan nonaktifkan pencatatan query string untuk halaman game agar token peluncuran tidak terekam.
+Untuk hosting, sertakan `funtico-launch-server.mjs`, `funtico-explorer-server.mjs`, `funtico-run-store.mjs`, dan folder `volley` (termasuk `volley/vendor`). Folder `zero60` adalah game lama dan tidak lagi disajikan. Setel `PUBLIC_ORIGIN` ke alamat HTTPS game tanpa path, serta `HOST` dan `PORT` sesuai hosting. Jika menggunakan reverse proxy, teruskan header `Host` asli dan nonaktifkan pencatatan query string untuk halaman game agar token peluncuran tidak terekam.
 
-Setelah URL HTTPS tersedia, gunakan URL tersebut pada **Game Links → Default** di Funtico staging dan buka game dari portal untuk memverifikasi peluncuran dengan akun tester. Uji Practice, lalu masuk Explorer, selesaikan satu ronde, dan cek hasil. Server uji ini memakai sesi sementara di satu proses dan mengirim skor dari browser. Gunakan untuk pengujian staging.
+Setelah URL HTTPS tersedia, gunakan URL tersebut pada **Game Links → Default** di Funtico staging dan buka game dari portal untuk memverifikasi peluncuran dengan akun tester. Uji Practice, lalu masuk Rooms, selesaikan satu run, dan cek hasil. Pastikan juga dua akun di room yang sama mendapat susunan musuh yang sama: server membuat seed dari `EventId`, dan anggapan bahwa `EventId` dipakai bersama oleh pemain satu room belum diverifikasi.
+
+## Penyimpanan dan batas
+
+- Run room yang belum selesai disimpan di folder `data` (satu file per pemain). Ubah dengan `DATA_DIR`. Folder ini harus tetap ada setelah restart dan deploy; di hosting dengan disk sementara, pasang volume permanen.
+- Jalankan **satu** proses server. Beberapa proses tidak berbagi sesi maupun run dengan aman.
+- Sesi login ada di memori (`MAX_SESSIONS`, default 5000; saat penuh, yang paling lama tidak dipakai dilepas). Setelah restart, pemain membuka lagi dari Funtico dan run-nya tetap ada.
+- Server memainkan tiap tembakan sendiri, jadi skor dari browser tidak dipakai.
+- Kegagalan SDK dicatat ke konsol server.
+- Saat mengubah aturan game, naikkan `RULES` di `volley/sim.js` dan deploy server serta file game bersamaan.
+
+## Wajib diuji di staging (belum diverifikasi)
+
+- Dua akun di room yang sama mendapat `EventId` yang sama.
+- `EndRoomSP` diterima dari sesi login baru, misalnya setelah reload atau restart.
+- Mengirim ulang skor setelah gagal.
+- Berapa lama Funtico membiarkan room terbuka. Game tidak membatasi waktu per giliran.
+
+## Belum ditangani
+
+- Bot pembidik: aturan game terbuka di browser, jadi program bisa mencoba semua sudut. Server hanya menjamin langkah dan skornya sah.

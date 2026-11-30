@@ -32,6 +32,11 @@
   const UPGRADES = ["quiver", "broadhead", "rockfall"];
   const ROCKFALL_POINTS = 10;
   const ROCKFALL_ARROWS = 1;
+  // Rooms and the daily run end here. Practice has no limit.
+  const MATCH_WAVES = 30;
+  const VICTORY_BONUS = 10000;
+  // Raise this whenever a rule changes, so an outdated page cannot keep playing.
+  const RULES = 3;
 
   function hashSeed(text) {
     let hash = 2166136261;
@@ -83,9 +88,9 @@
     state.pickups.push(pickup);
   }
 
-  function createGame(seed) {
+  function createGame(seed, { waveLimit = 0 } = {}) {
     const state = {
-      seed: String(seed), phase: "aim", wave: 0, score: 0,
+      seed: String(seed), phase: "aim", wave: 0, waveLimit, won: false, score: 0, bestVolley: 0,
       arrows: START_ARROWS, boost: 0, launchX: WIDTH / 2, nextLaunchX: null,
       blocks: [], pickups: [], flying: [], queued: 0, tick: 0, volleyHits: 0,
       aimX: 0, aimY: 0, actions: []
@@ -163,13 +168,22 @@
       state.score += CLEAR_BONUS;
       events?.push({ type: "clear" });
     }
+    state.bestVolley = Math.max(state.bestVolley, state.volleyHits);
     if (state.boost > 0) state.boost -= 1;
     state.launchX = state.nextLaunchX ?? state.launchX;
     for (const item of [...state.blocks, ...state.pickups]) item.row += 1;
     state.pickups = state.pickups.filter(pickup => pickup.row < ROWS - 1);
     if (state.blocks.some(block => block.row >= ROWS - 1)) {
       state.phase = "over";
-      events?.push({ type: "over" });
+      events?.push({ type: "over", won: false });
+      return;
+    }
+    // Surviving the volley against the last wave wins the match.
+    if (state.waveLimit && state.wave >= state.waveLimit) {
+      state.phase = "over";
+      state.won = true;
+      state.score += VICTORY_BONUS;
+      events?.push({ type: "over", won: true });
       return;
     }
     const finished = state.wave;
@@ -225,22 +239,27 @@
     return true;
   }
 
-  // Recomputes a run from its inputs, so a server never has to trust a reported score.
-  function replay(seed, actions) {
+  // Plays one input to its end. The server uses this to follow a run shot by shot.
+  function apply(state, action) {
+    const [type, value] = Array.isArray(action) ? action : [];
+    const accepted = type === "fire" ? fire(state, value) : type === "upgrade" && choose(state, value);
+    while (accepted && state.phase === "flying") step(state);
+    return accepted;
+  }
+
+  // Recomputes a whole run from its inputs.
+  function replay(seed, actions, options) {
     if (!Array.isArray(actions) || actions.length > MAX_ACTIONS) throw new Error("Invalid replay");
-    const state = createGame(seed);
+    const state = createGame(seed, options);
     for (const action of actions) {
-      const [type, value] = Array.isArray(action) ? action : [];
-      const accepted = type === "fire" ? fire(state, value) : type === "upgrade" && choose(state, value);
-      if (!accepted) throw new Error("Invalid replay");
-      while (state.phase === "flying") step(state);
+      if (!apply(state, action)) throw new Error("Invalid replay");
     }
-    return { score: state.score, wave: state.wave, over: state.phase === "over" };
+    return { score: state.score, wave: state.wave, over: state.phase === "over", won: state.won };
   }
 
   globalThis.VolleySim = Object.freeze({
     CELL, COLS, ROWS, WIDTH, HEIGHT, RADIUS, PAD, PICKUP_RADIUS, LAUNCH_Y,
-    MIN_ANGLE, MAX_ANGLE, UPGRADES,
-    createGame, createWave, velocity, blockAt, multiplierFor, fire, step, choose, replay
+    MIN_ANGLE, MAX_ANGLE, UPGRADES, MATCH_WAVES, VICTORY_BONUS, RULES,
+    createGame, createWave, velocity, blockAt, multiplierFor, fire, step, choose, apply, replay
   });
 })();

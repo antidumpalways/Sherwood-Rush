@@ -1,0 +1,846 @@
+// Loading, lobby, rooms, competition lists, history and the Funtico connection.
+(() => {
+  "use strict";
+
+  const sim = globalThis.VolleySim;
+  // Bump the version whenever the rules change, so old scores are not compared.
+  const BEST_KEY = "sherwood-volley-best-v3";
+  const SOLO_KEY = "sherwood-volley-solo";
+  // Lets a reloaded tab continue its Funtico session.
+  const SESSION_KEY = "sherwood-volley-session";
+  const HISTORY_KEY = "sherwood-volley-history";
+  const SOUND_KEY = "sherwood-volley-sound";
+  const REQUEST_LIMIT = 40 * 1000;
+  const MINIMUM_LOADING = 1200;
+  const element = id => document.getElementById(id);
+  const scoreFormat = new Intl.NumberFormat("en-US");
+  const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+  const roomTiers = [{ id: 3, name: "Explorer" }, { id: 0, name: "Contender" }, { id: 1, name: "Challenger" }, { id: 2, name: "Champion" }];
+  const panels = ["startScreen", "roomsScreen", "competitionScreen", "upgradeScreen", "resultScreen"];
+  const gameFrame = element("gameFrame");
+  const roomChoices = element("roomChoices");
+  const roomStatus = element("roomStatus");
+  const roomsTitle = element("roomsTitle");
+  const roomsBack = element("roomsBack");
+  const explorerStatus = element("explorerStatus");
+  const explorerResult = element("explorerResult");
+  const restartButton = element("restartButton");
+  const rankButton = element("rankButton");
+  const retryButton = element("retrySubmitButton");
+  const exitDialog = element("exitDialog");
+  const helpDialog = element("helpDialog");
+
+  let arena;
+  let run;
+  let busy = false;
+  let platformReady = false;
+  let launchError = "";
+  let sessionKey;
+  let roomsRequest = 0;
+  let competitionRequest = 0;
+  let pendingRequest = 0;
+  // An unfinished room run held by the server, and a solo run saved on this device.
+  let pendingRoom = null;
+  let savedSolo = null;
+  let notice = "";
+  let soundOn = true;
+  let bestScore = 0;
+  let runHistory = [];
+
+  function load() {
+    try {
+      soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+      bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
+      const solo = JSON.parse(localStorage.getItem(SOLO_KEY) || "null");
+      if (solo?.rules === sim.RULES && Array.isArray(solo.state?.blocks)) savedSolo = solo;
+    } catch {
+      // The game still works when browser storage is blocked.
+    }
+  }
+
+  function dailySeed() {
+    return `daily-${new Date().toISOString().slice(0, 10)}`;
+  }
+
+  function session(value) {
+    try {
+      if (value === undefined) return sessionStorage.getItem(SESSION_KEY);
+      if (value) sessionStorage.setItem(SESSION_KEY, value);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // A reload then needs a new launch from Funtico.
+    }
+    return null;
+  }
+
+  function saveSolo(state) {
+    savedSolo = state ? { mode: run.mode, rules: sim.RULES, state: structuredClone({ ...state, flying: [] }) } : null;
+    save(SOLO_KEY, JSON.stringify(savedSolo));
+  }
+
+  function save(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Progress is simply not kept.
+    }
+  }
+
+  function showPanel(name) {
+    for (const id of panels) element(id).hidden = id !== name;
+  }
+
+  function showView(view) {
+    element("gameView").hidden = view !== "arena";
+    element("historyView").hidden = view !== "history";
+    if (view === "arena") requestAnimationFrame(() => arena.refresh());
+  }
+
+  function setRunInterface(running) {
+    element("runHud").hidden = !running;
+    element("runControls").hidden = !running;
+    element("exitRunButton").hidden = !running;
+    gameFrame.classList.toggle("playing", running);
+    if (!running) element("tip").hidden = true;
+    requestAnimationFrame(() => arena.refresh());
+  }
+
+  function tip(state) {
+    if (!arena.playing || state.phase === "upgrade") return "";
+    if (state.phase === "flying") return state.wave === 1 ? "Every bounce takes 1 off a raider's number" : "";
+    if (state.waveLimit && state.wave >= state.waveLimit) return "Last wave! Keep the gate through this shot to win";
+    if (state.blocks.some(block => block.row >= sim.ROWS - 3)) return "Danger! Break the lowest raiders first";
+    if (state.blocks.some(block => block.kind === "boss")) return "Boss! Trap your arrows above it";
+    return [
+      "Drag to aim, release to shoot",
+      "Raiders step closer after every shot",
+      "Hit the +1 ring to carry one more arrow",
+      "Slip arrows behind raiders to bounce more"
+    ][state.wave - 1] ?? "";
+  }
+
+  function updateHud() {
+    const { state } = arena;
+    element("score").textContent = scoreFormat.format(state.score);
+    element("bestScore").textContent = scoreFormat.format(Math.max(bestScore, state.score));
+    element("wave").textContent = state.waveLimit ? `${state.wave}/${state.waveLimit}` : state.wave;
+    element("bossHint").textContent = state.waveLimit && state.wave >= state.waveLimit ? "Final wave"
+      : state.wave % 10 === 0 ? "Boss wave" : `Boss at ${Math.ceil(state.wave / 10) * 10}`;
+    element("arrows").textContent = state.arrows;
+    element("boostStatus").textContent = state.boost > 0 ? `Broadheads ×${state.boost}` : "—";
+    const text = arena.playing && notice ? notice : tip(state);
+    if (element("tip").textContent !== text) element("tip").textContent = text;
+    element("tip").classList.toggle("warning", Boolean(notice));
+    element("tip").hidden = !text;
+  }
+
+  function setNotice(text) {
+    notice = text;
+    element("upgradeStatus").textContent = text || "Free, and it lasts for this run only.";
+    updateHud();
+  }
+
+  // next is { mode, id, name }. Options start a new run or continue a saved state.
+  function beginRun(next, seed, options) {
+    run = next;
+    showView("arena");
+    showPanel();
+    explorerStatus.hidden = true;
+    element("runLabel").textContent = run.mode === "room" ? `Room · ${run.name}` : run.mode === "daily" ? "Daily challenge" : "Practice";
+    setNotice("");
+    arena.start(seed, options);
+    setRunInterface(true);
+    updateHud();
+    if (arena.state.phase !== "upgrade") arena.focus();
+  }
+
+  // mode is "practice" or "daily". Rooms are started by the server.
+  function startSolo(mode) {
+    if (busy || arena.playing) return;
+    const seed = mode === "daily" ? dailySeed() : `practice-${crypto.getRandomValues(new Uint32Array(1))[0]}`;
+    beginRun({ mode }, seed, { waveLimit: mode === "daily" ? sim.MATCH_WAVES : 0 });
+  }
+
+  function continueSolo() {
+    if (busy || arena.playing || !savedSolo) return;
+    beginRun({ mode: savedSolo.mode }, savedSolo.state.seed, { state: savedSolo.state });
+  }
+
+  function startRoom(view) {
+    pendingRoom = null;
+    beginRun({ mode: "room", id: view.runId, name: view.roomName }, view.state.seed, { state: view.state });
+  }
+
+  // Called after every settled move, so a closed tab loses at most the shot in the air.
+  function settled() {
+    if (run.mode !== "room" && arena.state.phase !== "over") saveSolo(arena.state);
+  }
+
+  // In rooms the server must accept a move before it is played.
+  async function commitTurn(action) {
+    if (run.mode !== "room") return true;
+    const { id } = run;
+    setNotice("");
+    try {
+      await explorerRequest("turn", { runId: id, index: arena.state.actions.length, action, rules: sim.RULES });
+      return true;
+    } catch (error) {
+      if (!arena.playing || run.id !== id) return false;
+      if (error.data?.resync) await resync(id, error.message);
+      else if (error.status === 401 || error.data?.outdated) setNotice(error.message);
+      else setNotice(`${error.fromServer ? error.message : "No connection."} Your shot was not played. Try again.`);
+      return false;
+    }
+  }
+
+  // Loads the position the server has saved.
+  async function resync(id, message) {
+    try {
+      const { run: view } = await explorerRequest("run", {});
+      if (!arena.playing || run.id !== id) return;
+      if (view?.runId !== id) {
+        arena.stop();
+        goToLobby();
+        return;
+      }
+      if (view.over) {
+        arena.stop();
+        finishRun(view.state);
+        return;
+      }
+      showPanel();
+      arena.start(view.state.seed, { state: view.state });
+      setNotice(message);
+    } catch {
+      setNotice("No connection. Try again.");
+    }
+  }
+
+  function modeName(entry) {
+    return entry.mode === "room" ? "Room" : entry.mode === "daily" ? "Daily" : "Practice";
+  }
+
+  function finishRun(state = arena.state) {
+    if (exitDialog.open) exitDialog.close();
+    const isRoom = run.mode === "room";
+    const record = state.score > bestScore;
+    if (record) bestScore = state.score;
+    if (!isRoom) saveSolo(null);
+    runHistory.unshift({ mode: run.mode, score: state.score, wave: state.wave, volley: state.bestVolley, playedAt: new Date().toISOString() });
+    runHistory.length = Math.min(runHistory.length, 8);
+    save(BEST_KEY, String(bestScore));
+    save(HISTORY_KEY, JSON.stringify(runHistory));
+
+    element("resultTitle").textContent = state.won ? "THE GATE HELD" : "THE GATE HAS FALLEN";
+    element("resultReason").textContent = state.won
+      ? `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(sim.VICTORY_BONUS)}.`
+      : `A raider crossed the gate line on wave ${state.wave}.`;
+    element("finalScore").textContent = scoreFormat.format(state.score);
+    element("finalWave").textContent = state.wave;
+    element("finalVolley").textContent = `${state.bestVolley} hits`;
+    element("finalArrows").textContent = state.arrows;
+    element("finalRank").textContent = "—";
+    element("rankStat").hidden = !isRoom;
+    element("newBest").hidden = !record;
+    element("resultLabel").textContent = isRoom ? `FUNTICO ROOM · ${run.name}` : `${modeName(run).toUpperCase()} SCORE`;
+    restartButton.textContent = isRoom ? "BACK TO ROOMS" : "PLAY AGAIN";
+    rankButton.hidden = !isRoom;
+    rankButton.disabled = true;
+    retryButton.hidden = true;
+    explorerResult.hidden = true;
+    // The arena stays visible behind the result so the last volley can be seen.
+    element("runHud").hidden = true;
+    element("runControls").hidden = true;
+    element("exitRunButton").hidden = true;
+    element("tip").hidden = true;
+    showPanel("resultScreen");
+    element("finalScore").focus({ preventScroll: true });
+    if (isRoom) void submitRun(run.id);
+  }
+
+  async function explorerRequest(action, data) {
+    const response = await fetch(`/api/explorer/${action}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(sessionKey ? { Authorization: `Bearer ${sessionKey}` } : {})
+      },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(REQUEST_LIMIT)
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) {
+      const error = new Error(result?.error || "Explorer is temporarily unavailable.");
+      Object.assign(error, { fromServer: Boolean(result?.error), status: response.status, data: result });
+      if (response.status === 401 && action !== "launch") session("");
+      throw error;
+    }
+    return result;
+  }
+
+  function showLobbyStatus(text) {
+    explorerStatus.hidden = !text;
+    explorerStatus.textContent = text;
+  }
+
+  async function prepareExplorer() {
+    const launchUrl = new URL(location.href);
+    const token = launchUrl.searchParams.get("token");
+    if (launchUrl.searchParams.has("token")) {
+      launchUrl.searchParams.delete("token");
+      history.replaceState(null, "", launchUrl);
+    }
+    if (launchUrl.protocol === "file:") return;
+    try {
+      const response = await fetch("/api/explorer/status", { cache: "no-store" });
+      if (!response.ok) {
+        if (token || location.origin === "http://127.0.0.1:4174") throw new Error("Explorer is temporarily unavailable.");
+        return;
+      }
+      const status = await response.json();
+      if (status.provisionalRank !== true) throw new Error("Explorer is temporarily unavailable.");
+      if (status.needsLaunch) {
+        if (token) {
+          session("");
+          ({ sessionKey } = await explorerRequest("launch", { token }));
+          if (!sessionKey) throw new Error("Could not start a Funtico session.");
+          session(sessionKey);
+        } else {
+          sessionKey = session();
+        }
+        if (!sessionKey) {
+          showLobbyStatus("Open Sherwood Volley from Funtico to play Rooms.");
+          return;
+        }
+      }
+      const { run: view } = await explorerRequest("run", {});
+      platformReady = true;
+      pendingRoom = view;
+      renderResume();
+    } catch (error) {
+      if (token || sessionKey || location.origin === "http://127.0.0.1:4174") {
+        if (error.fromServer) launchError = error.message;
+        showLobbyStatus(launchError
+          ? `${launchError} Practice is still available.`
+          : "Funtico could not connect. Reopen the game from Funtico, or play Practice.");
+      }
+    }
+  }
+
+  // The two cards in the lobby that continue unfinished runs.
+  function renderResume() {
+    const room = element("resumeRoom");
+    room.hidden = !pendingRoom;
+    if (pendingRoom) {
+      const { state, over, failed, roomName } = pendingRoom;
+      element("resumeRoomText").textContent = over
+        ? `${roomName}: score ${scoreFormat.format(state.score)} is waiting to be sent.`
+        : `Unfinished room: ${roomName} · wave ${state.wave}/${state.waveLimit} · ${scoreFormat.format(state.score)} points.`;
+      element("resumeRoomButton").textContent = over ? "SEND SCORE" : "RESUME";
+      element("endRoomButton").hidden = over;
+      element("discardRoomButton").hidden = !failed;
+    }
+    const solo = element("resumeSolo");
+    solo.hidden = !savedSolo || (savedSolo.mode === "daily" && savedSolo.state.seed !== dailySeed());
+    if (!solo.hidden) {
+      element("resumeSoloText").textContent = `Saved ${modeName(savedSolo)} run · wave ${savedSolo.state.wave} · ${scoreFormat.format(savedSolo.state.score)} points`;
+    }
+  }
+
+  async function refreshPending() {
+    if (!platformReady) return;
+    const request = ++pendingRequest;
+    try {
+      const { run: view } = await explorerRequest("run", {});
+      if (request !== pendingRequest) return;
+      pendingRoom = view;
+      renderResume();
+    } catch (error) {
+      if (request === pendingRequest) showLobbyStatus(error.message);
+    }
+  }
+
+  // action is "resume", "end" or "discard".
+  async function handlePending(action) {
+    if (busy || arena.playing || !pendingRoom) return;
+    busy = true;
+    pendingRequest += 1;
+    showLobbyStatus(action === "resume" ? "Loading your run…" : "Contacting Funtico…");
+    let resumed;
+    try {
+      const { run: view } = await explorerRequest("run", {});
+      pendingRoom = view;
+      if (!view) {
+        showLobbyStatus("This run is already closed.");
+      } else if (view.rules !== sim.RULES) {
+        showLobbyStatus("The game was updated. Reopen Sherwood Volley from Funtico; your run is saved.");
+      } else if (action === "resume" && !view.over) {
+        resumed = view;
+      } else {
+        const result = await explorerRequest(action === "discard" ? "discard" : view.over ? "finish" : "end", { runId: view.runId });
+        pendingRoom = null;
+        showLobbyStatus(result.discarded ? "The unsent score was discarded."
+          : `Score ${scoreFormat.format(result.score)} submitted.${result.rank ? ` Room rank #${result.rank}${result.ranking === "pending" ? " (provisional)" : ""}.` : ""}`);
+      }
+    } catch (error) {
+      showLobbyStatus(error.fromServer ? error.message : "No connection. Your run is saved.");
+    } finally {
+      busy = false;
+    }
+    renderResume();
+    if (resumed) startRoom(resumed);
+    else void refreshPending();
+  }
+
+  // Buttons that cannot be undone need a second tap.
+  function confirmTwice(button, action) {
+    const label = button.textContent;
+    let timer;
+    button.addEventListener("click", () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = undefined;
+        button.textContent = label;
+        action();
+        return;
+      }
+      button.textContent = "TAP AGAIN TO CONFIRM";
+      timer = setTimeout(() => {
+        timer = undefined;
+        button.textContent = label;
+      }, 4000);
+    });
+  }
+
+  function roomButton(label, action, primary = false) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = primary ? "primary-button" : "secondary-button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function showRoomTiers(catalog) {
+    roomsTitle.textContent = "Choose a tier";
+    roomStatus.textContent = "";
+    roomChoices.replaceChildren();
+    for (const tier of roomTiers) {
+      const rooms = catalog.rooms.filter(room => room.tier === tier.id);
+      const fees = rooms.map(room => room.fee).filter(Number.isFinite);
+      const card = document.createElement("article");
+      card.className = "room-tier";
+      card.dataset.tier = tier.name.toLowerCase();
+      const emblem = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const symbol = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      emblem.setAttribute("class", "crest tier-crest");
+      emblem.setAttribute("aria-hidden", "true");
+      symbol.setAttribute("href", `#crest-${card.dataset.tier}`);
+      emblem.append(symbol);
+      const title = document.createElement("strong");
+      title.textContent = tier.name;
+      const details = document.createElement("small");
+      const fee = fees.length ? Math.min(...fees) : null;
+      details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
+      const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
+      check.disabled = !rooms.length;
+      card.append(emblem, title, details, check);
+      roomChoices.append(card);
+    }
+    roomsTitle.focus();
+  }
+
+  function showTierRooms(catalog, tier, rooms) {
+    roomsTitle.textContent = `${tier.name} rooms`;
+    roomStatus.textContent = "Select a room to review entry.";
+    roomChoices.replaceChildren(...rooms.map(room => {
+      const label = room.capacity ? `${room.name} · ${room.capacity} players` : room.name;
+      return roomButton(room.method ? label : `${label} · Unavailable`, () => showRoomEntry(catalog, tier, rooms, room));
+    }), roomButton("BACK TO TIERS", () => showRoomTiers(catalog)));
+    roomsTitle.focus();
+  }
+
+  function showRoomEntry(catalog, tier, rooms, room) {
+    roomsTitle.textContent = room.name;
+    let label = {
+      free: "ENTER FREE ROOM", voucher: "ENTER WITH VOUCHER", prepaid: "USE PREPAID ENTRY",
+      token: `ENTER FOR ${scoreFormat.format(room.fee)} PLAYR`
+    }[room.method];
+    let message = "Everyone in this room faces the same waves. Your score goes to Funtico.";
+    if (!room.method || room.fee === null) {
+      label = null;
+      message = "This room is not available for entry.";
+    } else if (room.method === "prepaid") {
+      label = null;
+      message = "Prepaid entry is not enabled.";
+    } else if (room.method === "token" && !catalog.allowPlayrEntry) {
+      label = null;
+      message = "PLAYR entry is not enabled.";
+    } else if (room.method === "token" && (catalog.playr === null || catalog.playr < room.fee)) {
+      label = null;
+      message = catalog.playr === null ? "PLAYR balance is unavailable." : "Not enough PLAYR to enter.";
+    }
+    roomStatus.textContent = message;
+    const back = roomButton("BACK TO ROOMS", () => {
+      if (!busy) showTierRooms(catalog, tier, rooms);
+    });
+    roomChoices.replaceChildren(back);
+    if (label) {
+      const entry = roomButton(label, () => void joinRoom(room, entry), true);
+      roomChoices.prepend(entry);
+    }
+    roomsTitle.focus();
+  }
+
+  async function joinRoom(room, entryButton) {
+    if (busy || arena.playing) return;
+    busy = true;
+    entryButton.disabled = true;
+    roomsBack.disabled = true;
+    roomStatus.textContent = "Joining room…";
+    let joined;
+    let unfinished = false;
+    try {
+      joined = await explorerRequest("join", { roomId: room.id, method: room.method, fee: room.fee, rules: sim.RULES });
+      if (!joined.runId || !joined.state) throw new Error("Funtico did not confirm entry.");
+    } catch (error) {
+      joined = undefined;
+      unfinished = Boolean(error.data?.resume);
+      // If the answer was lost, the server may still hold the new run.
+      roomStatus.textContent = error.fromServer ? error.message : "No connection. If you were charged, your run is waiting in the lobby.";
+    } finally {
+      entryButton.disabled = false;
+      roomsBack.disabled = false;
+      busy = false;
+    }
+    if (joined) startRoom(joined);
+    else if (unfinished) goToLobby();
+  }
+
+  async function loadRoomCatalog() {
+    const request = ++roomsRequest;
+    roomStatus.textContent = "Loading rooms…";
+    if (!platformReady) {
+      roomStatus.textContent = launchError || "Open Sherwood Volley from Funtico to see available rooms.";
+      return;
+    }
+    try {
+      const catalog = await explorerRequest("rooms", {});
+      if (request !== roomsRequest) return;
+      element("roomWallet").hidden = catalog.playr === null;
+      element("roomWallet").textContent = `${scoreFormat.format(catalog.playr)} PLAYR`;
+      showRoomTiers(catalog);
+    } catch (error) {
+      if (request !== roomsRequest) return;
+      roomStatus.textContent = error.message;
+      roomChoices.replaceChildren(roomButton("RETRY", loadRoomCatalog));
+    }
+  }
+
+  function leaveResult() {
+    arena.stop();
+    setRunInterface(false);
+  }
+
+  function openRooms() {
+    if (busy || arena.playing) return;
+    leaveResult();
+    showView("arena");
+    showPanel("roomsScreen");
+    roomsTitle.textContent = "Choose a tier";
+    element("roomWallet").hidden = true;
+    roomChoices.replaceChildren();
+    roomsTitle.focus();
+    void loadRoomCatalog();
+  }
+
+  async function openCompetition(kind) {
+    if (busy || arena.playing) return;
+    const request = ++competitionRequest;
+    const title = element("competitionTitle");
+    const status = element("competitionStatus");
+    const list = element("competitionList");
+    showPanel("competitionScreen");
+    title.textContent = kind === "tournaments" ? "Tournaments" : "Hall of Fame";
+    title.focus();
+    list.replaceChildren();
+    status.textContent = "Loading from Funtico…";
+    if (!platformReady) {
+      status.textContent = launchError || "Open Sherwood Volley from Funtico to view this list.";
+      return;
+    }
+    try {
+      const { entries } = await explorerRequest(kind, {});
+      if (request !== competitionRequest) return;
+      status.textContent = kind === "tournaments"
+        ? entries.length ? "Tournament listing only. Entry is not available in this build." : "No tournaments are listed for this game."
+        : entries.length ? "Top 10 · All-time best scores" : "No ranked scores are available yet.";
+      for (const entry of entries) {
+        const item = document.createElement("li");
+        const name = document.createElement("strong");
+        const detail = document.createElement("span");
+        if (kind === "tournaments") {
+          name.textContent = entry.name;
+          const start = new Date(entry.start || NaN);
+          detail.textContent = Number.isNaN(start.getTime()) ? entry.prize || "" : [dateFormat.format(start), entry.prize].filter(Boolean).join(" · ");
+        } else {
+          name.textContent = `#${entry.rank} ${entry.name}`;
+          detail.textContent = scoreFormat.format(entry.score);
+        }
+        item.append(name, detail);
+        list.append(item);
+      }
+    } catch (error) {
+      if (request === competitionRequest) status.textContent = error.message;
+    }
+  }
+
+  async function submitRun(runId) {
+    busy = true;
+    restartButton.disabled = true;
+    retryButton.hidden = true;
+    explorerResult.hidden = false;
+    explorerResult.textContent = "Submitting your run to Funtico…";
+    try {
+      showRank(await explorerRequest("finish", { runId }));
+    } catch (error) {
+      explorerResult.textContent = error.fromServer ? error.message : "No connection. Your run is saved.";
+      retryButton.hidden = error.status === 401;
+    } finally {
+      busy = false;
+      restartButton.disabled = false;
+    }
+  }
+
+  function showRank(result) {
+    if (!result.ranking) {
+      rankButton.disabled = false;
+      explorerResult.textContent = "Score submitted. Room rankings are unavailable right now.";
+      return;
+    }
+    rankButton.disabled = result.ranking === "ready" || result.ranking === "closed";
+    if (result.ranking !== "unavailable") element("finalRank").textContent = result.rank ? `#${result.rank}` : "—";
+    if (result.ranking === "pending") {
+      explorerResult.textContent = result.rank
+        ? "Provisional rank. Funtico is still finalizing the room results."
+        : "Score submitted. Funtico is still finalizing the room results.";
+    } else if (result.ranking === "closed") {
+      explorerResult.textContent = "Funtico closed the room without a ranked result.";
+    } else if (result.rank) {
+      explorerResult.textContent = "Funtico has confirmed your final room rank.";
+    } else if (result.ranking === "unavailable") {
+      explorerResult.textContent = "Score submitted. Room rank could not be refreshed.";
+    } else {
+      explorerResult.textContent = "Score submitted. Funtico did not return a rank for this run.";
+    }
+  }
+
+  async function checkRank() {
+    if (run?.mode !== "room" || busy) return;
+    busy = true;
+    rankButton.disabled = true;
+    explorerResult.textContent = "Checking your room rank…";
+    try {
+      showRank(await explorerRequest("rank", { runId: run.id }));
+    } catch (error) {
+      explorerResult.textContent = error.message;
+      rankButton.disabled = false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function renderHistory() {
+    const list = element("historyList");
+    if (!runHistory.length) {
+      const empty = document.createElement("div");
+      empty.className = "history-empty";
+      empty.textContent = "No runs yet. Complete a run to see it here.";
+      list.replaceChildren(empty);
+      return;
+    }
+    list.replaceChildren(...runHistory.map(entry => {
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const date = new Date(entry.playedAt);
+      for (const text of [
+        modeName(entry),
+        Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date),
+        scoreFormat.format(entry.score),
+        String(Number(entry.wave) || 1),
+        `${Number(entry.volley) || 0} hits`
+      ]) {
+        const cell = document.createElement("span");
+        cell.textContent = text;
+        row.append(cell);
+      }
+      return row;
+    }));
+  }
+
+  function openHistory() {
+    if (busy || arena.playing) return;
+    renderHistory();
+    showView("history");
+    element("historyBackButton").focus();
+  }
+
+  function goToLobby() {
+    if (busy || arena.playing) return;
+    roomsRequest += 1;
+    competitionRequest += 1;
+    leaveResult();
+    showView("arena");
+    showPanel("startScreen");
+    renderResume();
+    element("startButton").focus();
+    void refreshPending();
+  }
+
+  function openExit() {
+    if (!arena.playing || exitDialog.open) return;
+    element("exitMessage").textContent = run.mode === "room"
+      ? "Your shots are saved. Continue from the lobby. Funtico may close the room if you wait too long."
+      : "Your run is saved after every shot. Continue it from the lobby.";
+    exitDialog.returnValue = "stay";
+    exitDialog.showModal();
+  }
+
+  function showSound() {
+    element("soundIcon").textContent = soundOn ? "🔊" : "🔇";
+    element("soundButton").setAttribute("aria-pressed", String(soundOn));
+  }
+
+  function bind() {
+    element("startButton").addEventListener("click", () => startSolo("practice"));
+    element("dailyButton").addEventListener("click", () => startSolo("daily"));
+    element("resumeSoloButton").addEventListener("click", continueSolo);
+    element("resumeRoomButton").addEventListener("click", () => void handlePending("resume"));
+    confirmTwice(element("endRoomButton"), () => void handlePending("end"));
+    confirmTwice(element("discardRoomButton"), () => void handlePending("discard"));
+    retryButton.addEventListener("click", () => {
+      if (!busy) void submitRun(run.id);
+    });
+    element("roomsButton").addEventListener("click", openRooms);
+    element("tournamentsButton").addEventListener("click", () => void openCompetition("tournaments"));
+    element("hallButton").addEventListener("click", () => void openCompetition("hall"));
+    element("historyTab").addEventListener("click", openHistory);
+    element("viewHistoryButton").addEventListener("click", openHistory);
+    for (const id of ["brandButton", "roomsBack", "competitionBack", "historyBackButton", "resultLobbyButton"]) {
+      element(id).addEventListener("click", goToLobby);
+    }
+    restartButton.addEventListener("click", () => {
+      if (run.mode === "room") openRooms();
+      else startSolo(run.mode);
+    });
+    rankButton.addEventListener("click", () => void checkRank());
+    const upgrades = [...document.querySelectorAll("[data-upgrade]")];
+    upgrades.forEach(button => button.addEventListener("click", async () => {
+      upgrades.forEach(other => { other.disabled = true; });
+      const chosen = await arena.choose(button.dataset.upgrade);
+      upgrades.forEach(other => { other.disabled = false; });
+      if (!chosen) return;
+      showPanel();
+      updateHud();
+      arena.focus();
+    }));
+    element("exitRunButton").addEventListener("click", openExit);
+    exitDialog.addEventListener("close", () => {
+      if (!arena.playing || exitDialog.returnValue !== "leave") return;
+      arena.stop();
+      goToLobby();
+    });
+    element("tutorialButton").addEventListener("click", () => helpDialog.showModal());
+    element("speedButton").addEventListener("click", event => {
+      const fast = event.currentTarget.getAttribute("aria-pressed") !== "true";
+      event.currentTarget.setAttribute("aria-pressed", String(fast));
+      event.currentTarget.textContent = `SPEED ×${fast ? 3 : 1}`;
+      arena.setFast(fast);
+    });
+    element("soundButton").addEventListener("click", () => {
+      soundOn = !soundOn;
+      save(SOUND_KEY, soundOn ? "on" : "off");
+      arena.setSound(soundOn);
+      showSound();
+    });
+    const fullscreen = element("fullscreenButton");
+    fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        fullscreen.hidden = true;
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const label = document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen";
+      fullscreen.setAttribute("aria-label", label);
+      fullscreen.title = label;
+    });
+    new ResizeObserver(() => arena.refresh()).observe(gameFrame);
+    window.addEventListener("keydown", event => {
+      if (event.ctrlKey || event.metaKey || event.altKey || !arena.playing || exitDialog.open) return;
+      if (event.key === "Escape" && !document.fullscreenElement) {
+        openExit();
+        return;
+      }
+      if (event.target !== document.body && event.target.tagName !== "CANVAS") return;
+      const turn = event.shiftKey ? 50 : 10;
+      if (event.key === "ArrowLeft") arena.aimBy(turn);
+      else if (event.key === "ArrowRight") arena.aimBy(-turn);
+      else if (event.key === " " || event.key === "Enter") arena.shoot();
+      else return;
+      event.preventDefault();
+    });
+  }
+
+  function failLoading() {
+    element("loadingStatus").textContent = "The game could not start. Please try again.";
+    element("reloadButton").hidden = false;
+  }
+
+  element("reloadButton").addEventListener("click", () => location.reload());
+
+  try {
+    if (!globalThis.Phaser || !sim || !globalThis.VolleyArena) throw new Error("Missing game files");
+    load();
+    const startedAt = performance.now();
+    const progress = element("loadingProgress");
+    const status = element("loadingStatus");
+    arena = globalThis.VolleyArena.boot("arena", {
+      onProgress(fraction) {
+        progress.value = 10 + fraction * 70;
+        status.textContent = "Drawing the raiders…";
+      },
+      onReady() {
+        progress.value = 90;
+        status.textContent = "Almost ready…";
+        setTimeout(() => {
+          progress.value = 100;
+          arena.setSound(soundOn);
+          showSound();
+          bind();
+          element("appShell").inert = false;
+          document.body.classList.remove("booting");
+          element("loadingScreen").hidden = true;
+          renderResume();
+          arena.refresh();
+          void prepareExplorer();
+        }, Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
+      },
+      onChange: () => updateHud(),
+      onCommit: commitTurn,
+      onSettled: settled,
+      onUpgrade() {
+        showPanel("upgradeScreen");
+        element("upgradeTitle").focus({ preventScroll: true });
+      },
+      onOver: () => finishRun()
+    });
+  } catch {
+    failLoading();
+  }
+})();
