@@ -23,20 +23,27 @@
   const MAX_ANGLE = 1720;
   const START_ARROWS = 5;
   const UPGRADE_EVERY = 5;
+  const OFFERS = 3;
   const BOSS_EVERY = 10;
-  const ARMORED_FROM = 8;
+  // The wave from which each kind of raider can appear.
+  const ARRIVES = { keg: 6, armored: 8, shaman: 12, shield: 16 };
+  const BOSSES = [["warlord", 4], ["warden", 3], ["chief", 3]];
   const DENSITY = .6;
   const RAMP_AFTER = 10;
   const RAMP_DIVISOR = 2;
   const CLEAR_BONUS = 500;
-  const UPGRADES = ["quiver", "broadhead", "rockfall"];
+  const UPGRADES = ["quiver", "broadhead", "rockfall", "pierce", "fire", "frost", "palisade", "giant", "banner"];
+  // These stay for the whole run, so they are offered only until taken.
+  const ONCE = ["giant", "banner"];
   const ROCKFALL_POINTS = 10;
   const ROCKFALL_ARROWS = 1;
+  // Highest level of each permanent talent. Only Practice uses them.
+  const TALENTS = { quiver: 3, eye: 1, plunder: 3, headstart: 1 };
   // Rooms and the daily run end here. Practice has no limit.
   const MATCH_WAVES = 30;
   const VICTORY_BONUS = 10000;
   // Raise this whenever a rule changes, so an outdated page cannot keep playing.
-  const RULES = 3;
+  const RULES = 4;
 
   function hashSeed(text) {
     let hash = 2166136261;
@@ -63,21 +70,32 @@
     const hp = wave + Math.floor(Math.max(0, wave - RAMP_AFTER) ** 2 / RAMP_DIVISOR);
     const taken = Array(COLS).fill(false);
     const blocks = [];
-    const addBlock = (col, span, strength, kind) => {
+    const addBlock = (col, span, strength, kind, extra) => {
       taken.fill(true, col, col + span);
-      blocks.push({ col, span, row: 1, hp: strength, maxHp: strength, kind });
+      blocks.push({ col, span, row: 1, hp: strength, maxHp: strength, kind, ...extra });
     };
-    if (wave % BOSS_EVERY === 0) addBlock(Math.floor(random() * (COLS - 2)), 3, hp * 4, "boss");
+    if (wave % BOSS_EVERY === 0) {
+      const [variant, toughness] = BOSSES[(wave / BOSS_EVERY - 1) % BOSSES.length];
+      addBlock(Math.floor(random() * (COLS - 2)), 3, hp * toughness, "boss", { variant });
+    }
     const open = () => taken.flatMap((used, col) => used ? [] : [col]);
     const free = open();
     const pickup = { col: free[Math.floor(random() * free.length)], row: 1 };
     taken[pickup.col] = true;
     for (const col of open()) {
       if (random() >= DENSITY) continue;
-      const armored = wave >= ARMORED_FROM && random() < .15;
-      addBlock(col, 1, armored ? hp * 2 : hp, armored ? "armored" : "raider");
+      const roll = random();
+      if (wave >= ARRIVES.keg && roll < .08) addBlock(col, 1, Math.ceil(hp / 2), "keg", { power: hp });
+      else if (wave >= ARRIVES.shield && roll < .18) addBlock(col, 1, hp, "shield");
+      else if (wave >= ARRIVES.armored && roll < .33) addBlock(col, 1, hp * 2, "armored");
+      else addBlock(col, 1, hp, "raider");
     }
     if (!blocks.length) addBlock(open()[0], 1, hp, "raider");
+    // At most one shaman joins a wave.
+    const plain = blocks.filter(block => block.kind === "raider");
+    if (wave >= ARRIVES.shaman && plain.length && random() < .35) {
+      plain[Math.floor(random() * plain.length)].kind = "shaman";
+    }
     return { blocks, pickup };
   }
 
@@ -88,14 +106,50 @@
     state.pickups.push(pickup);
   }
 
-  function createGame(seed, { waveLimit = 0 } = {}) {
+  // The same three choices for everyone who plays this seed.
+  function offersFor(state, wave) {
+    const random = createRandom(hashSeed(`${state.seed}:offer:${wave}`));
+    const pool = [...UPGRADES];
+    for (let index = pool.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(random() * (index + 1));
+      [pool[index], pool[other]] = [pool[other], pool[index]];
+    }
+    return pool.filter(upgrade => !(ONCE.includes(upgrade) && state[upgrade])).slice(0, OFFERS);
+  }
+
+  function talentLevels(talents = {}) {
+    return Object.fromEntries(Object.entries(TALENTS).map(([name, highest]) =>
+      [name, Math.max(0, Math.min(highest, Math.trunc(talents[name]) || 0))]));
+  }
+
+  // Every field a run carries besides its seed, with the value a new run starts from.
+  function defaults() {
+    return {
+      waveLimit: 0, won: false, bestVolley: 0, talents: talentLevels(),
+      boost: 0, pierce: 0, fire: 0, frost: 0, shields: 0, giant: false, banner: false, offers: []
+    };
+  }
+
+  function createGame(seed, { waveLimit = 0, talents } = {}) {
+    const levels = talentLevels(talents);
     const state = {
-      seed: String(seed), phase: "aim", wave: 0, waveLimit, won: false, score: 0, bestVolley: 0,
-      arrows: START_ARROWS, boost: 0, launchX: WIDTH / 2, nextLaunchX: null,
+      seed: String(seed), phase: "aim", wave: 0, score: 0, ...defaults(), waveLimit, talents: levels,
+      arrows: START_ARROWS + levels.quiver, launchX: WIDTH / 2, nextLaunchX: null,
       blocks: [], pickups: [], flying: [], queued: 0, tick: 0, volleyHits: 0,
       aimX: 0, aimY: 0, actions: []
     };
     addWave(state);
+    if (levels.headstart) {
+      state.phase = "upgrade";
+      state.offers = offersFor(state, 0);
+    }
+    return state;
+  }
+
+  // Completes a run that was saved under older rules.
+  function restore(saved) {
+    const state = { ...defaults(), ...saved };
+    if (state.phase === "upgrade" && !state.offers.length) state.offers = offersFor(state, state.wave - 1);
     return state;
   }
 
@@ -115,39 +169,89 @@
     return true;
   }
 
-  function blockAt(state, x, y) {
-    return state.blocks.find(block =>
-      x + RADIUS > block.col * CELL + PAD &&
+  function touches(block, x, y) {
+    return x + RADIUS > block.col * CELL + PAD &&
       x - RADIUS < (block.col + block.span) * CELL - PAD &&
       y + RADIUS > block.row * CELL + PAD &&
-      y - RADIUS < (block.row + 1) * CELL - PAD);
+      y - RADIUS < (block.row + 1) * CELL - PAD;
   }
 
-  function multiplierFor(hits) {
-    return Math.min(5, 1 + Math.floor(hits / 10));
+  function blockAt(state, x, y, skip) {
+    return state.blocks.find(block => block !== skip && touches(block, x, y));
   }
 
-  function damage(state, block, events) {
-    const amount = Math.min(block.hp, state.boost > 0 ? 2 : 1);
-    state.volleyHits += 1;
-    const multiplier = multiplierFor(state.volleyHits);
+  function multiplierFor(hits, banner) {
+    return Math.min(5, 1 + Math.floor(hits / (banner ? 6 : 10)));
+  }
+
+  // Raiders standing next to a block, corners included.
+  function neighbours(state, centre) {
+    return state.blocks.filter(block => block !== centre && Math.abs(block.row - centre.row) <= 1 &&
+      block.col <= centre.col + centre.span && centre.col <= block.col + block.span);
+  }
+
+  // Only arrows count towards the combo. Blasts and flames score at the base rate.
+  function strike(state, block, power, source, events) {
+    if (block.hp <= 0) return;
+    const amount = Math.min(block.hp, power);
+    let multiplier = 1;
+    if (source === "arrow") {
+      state.volleyHits += 1;
+      multiplier = multiplierFor(state.volleyHits, state.banner);
+    }
     state.score += amount * 10 * multiplier;
     block.hp -= amount;
-    if (block.hp === 0) state.blocks.splice(state.blocks.indexOf(block), 1);
-    events?.push({ type: block.hp === 0 ? "break" : "hit", block, amount, hits: state.volleyHits, multiplier });
+    const broken = block.hp === 0;
+    if (broken) state.blocks.splice(state.blocks.indexOf(block), 1);
+    events?.push({ type: broken ? "break" : "hit", block, amount, source, hits: state.volleyHits, multiplier });
+    if (broken && block.kind === "keg") {
+      events?.push({ type: "explode", block });
+      for (const other of neighbours(state, block)) strike(state, other, block.power, "blast", events);
+    }
+  }
+
+  function shielded(block) {
+    return block.kind === "shield" || block.variant === "warden";
+  }
+
+  function arrowHit(state, arrow, block, fromBelow, events) {
+    // A shield stops arrows from below, unless they pierce.
+    if (fromBelow && shielded(block)) {
+      events?.push({ type: "blocked", block });
+      return;
+    }
+    const heavy = block.kind === "boss" || block.kind === "armored";
+    const power = (state.boost > 0 ? 2 : 1) * (state.giant && heavy ? 2 : 1);
+    const around = arrow.fire ? neighbours(state, block) : [];
+    strike(state, block, power, "arrow", events);
+    if (!arrow.fire) return;
+    // Each burning arrow sets fire to the neighbours of the first raider it hurts.
+    arrow.fire = false;
+    events?.push({ type: "burn", block });
+    for (const other of around) strike(state, other, Math.max(1, Math.ceil(state.wave / 4)), "burn", events);
   }
 
   // Moving one axis at a time tells which side of a block was struck.
   function moveAxis(state, arrow, axis, speed, events) {
     const next = arrow[axis] + arrow[speed];
     const hitsWall = axis === "x" ? next < RADIUS || next > WIDTH - RADIUS : next < RADIUS;
-    const block = hitsWall ? undefined : blockAt(state, axis === "x" ? next : arrow.x, axis === "y" ? next : arrow.y);
+    const block = hitsWall ? undefined
+      : blockAt(state, axis === "x" ? next : arrow.x, axis === "y" ? next : arrow.y, arrow.through);
+    if (block && arrow.pierce) {
+      arrow.pierce = false;
+      arrow.through = block;
+      arrowHit(state, arrow, block, false, events);
+      arrow[axis] = next;
+      return;
+    }
     if (hitsWall || block) {
+      const fromBelow = axis === "y" && arrow.vy < 0;
       arrow[speed] = -arrow[speed];
-      if (block) damage(state, block, events);
+      if (block) arrowHit(state, arrow, block, fromBelow, events);
       return;
     }
     arrow[axis] = next;
+    if (arrow.through && !touches(arrow.through, arrow.x, arrow.y)) arrow.through = null;
   }
 
   function collectPickups(state, arrow, events) {
@@ -163,20 +267,52 @@
     }
   }
 
+  // Shamans mend their neighbours. The Blood Chief also mends itself.
+  function heal(state, events) {
+    for (const healer of state.blocks) {
+      if (healer.kind !== "shaman" && healer.variant !== "chief") continue;
+      const targets = neighbours(state, healer);
+      if (healer.variant === "chief") targets.push(healer);
+      for (const target of targets) {
+        const share = target === healer ? .1 : .25;
+        const amount = Math.min(target.maxHp - target.hp, Math.ceil(target.maxHp * share));
+        if (amount <= 0) continue;
+        target.hp += amount;
+        events?.push({ type: "heal", block: target, healer, amount });
+      }
+    }
+  }
+
   function endVolley(state, events) {
     if (!state.blocks.length) {
       state.score += CLEAR_BONUS;
       events?.push({ type: "clear" });
     }
     state.bestVolley = Math.max(state.bestVolley, state.volleyHits);
-    if (state.boost > 0) state.boost -= 1;
+    for (const effect of ["boost", "pierce", "fire"]) {
+      if (state[effect] > 0) state[effect] -= 1;
+    }
     state.launchX = state.nextLaunchX ?? state.launchX;
+    heal(state, events);
+    // Frozen raiders stand still and no new wave arrives.
+    if (state.frost > 0) {
+      state.frost -= 1;
+      state.phase = "aim";
+      events?.push({ type: "wave", phase: state.phase, frozen: true });
+      return;
+    }
     for (const item of [...state.blocks, ...state.pickups]) item.row += 1;
     state.pickups = state.pickups.filter(pickup => pickup.row < ROWS - 1);
-    if (state.blocks.some(block => block.row >= ROWS - 1)) {
-      state.phase = "over";
-      events?.push({ type: "over", won: false });
-      return;
+    const crossing = state.blocks.filter(block => block.row >= ROWS - 1);
+    if (crossing.length) {
+      if (!state.shields) {
+        state.phase = "over";
+        events?.push({ type: "over", won: false });
+        return;
+      }
+      state.shields -= 1;
+      state.blocks = state.blocks.filter(block => block.row < ROWS - 1);
+      events?.push({ type: "shield", blocks: crossing });
     }
     // Surviving the volley against the last wave wins the match.
     if (state.waveLimit && state.wave >= state.waveLimit) {
@@ -189,13 +325,17 @@
     const finished = state.wave;
     addWave(state);
     state.phase = finished % UPGRADE_EVERY === 0 ? "upgrade" : "aim";
+    if (state.phase === "upgrade") state.offers = offersFor(state, finished);
     events?.push({ type: "wave", phase: state.phase });
   }
 
   function step(state, events) {
     if (state.phase !== "flying") return;
     if (state.queued > 0 && state.tick % FIRE_GAP === 0) {
-      state.flying.push({ x: state.launchX, y: LAUNCH_Y, vx: state.aimX, vy: state.aimY, landed: false });
+      state.flying.push({
+        x: state.launchX, y: LAUNCH_Y, vx: state.aimX, vy: state.aimY, landed: false,
+        pierce: state.pierce > 0, fire: state.fire > 0, through: null
+      });
       state.queued -= 1;
       events?.push({ type: "launch" });
     }
@@ -220,9 +360,14 @@
   }
 
   function choose(state, upgrade, events) {
-    if (state.phase !== "upgrade" || !UPGRADES.includes(upgrade)) return false;
+    if (state.phase !== "upgrade" || !state.offers.includes(upgrade)) return false;
     if (upgrade === "quiver") state.arrows += 3;
     if (upgrade === "broadhead") state.boost = 3;
+    if (upgrade === "pierce") state.pierce = 2;
+    if (upgrade === "fire") state.fire = 2;
+    if (upgrade === "frost") state.frost += 1;
+    if (upgrade === "palisade") state.shields += 1;
+    if (ONCE.includes(upgrade)) state[upgrade] = true;
     let crushed = 0;
     if (upgrade === "rockfall") {
       const lowest = Math.max(...state.blocks.map(block => block.row));
@@ -233,6 +378,7 @@
       state.score += crushed * ROCKFALL_POINTS;
       state.arrows += ROCKFALL_ARROWS;
     }
+    state.offers = [];
     state.phase = "aim";
     state.actions.push(["upgrade", upgrade]);
     events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS });
@@ -259,7 +405,8 @@
 
   globalThis.VolleySim = Object.freeze({
     CELL, COLS, ROWS, WIDTH, HEIGHT, RADIUS, PAD, PICKUP_RADIUS, LAUNCH_Y,
-    MIN_ANGLE, MAX_ANGLE, UPGRADES, MATCH_WAVES, VICTORY_BONUS, RULES,
-    createGame, createWave, velocity, blockAt, multiplierFor, fire, step, choose, apply, replay
+    MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, MATCH_WAVES, VICTORY_BONUS, RULES,
+    createGame, createWave, offersFor, restore, velocity, blockAt, multiplierFor,
+    fire, step, choose, apply, replay
   });
 })();

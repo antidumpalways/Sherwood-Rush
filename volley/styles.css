@@ -58,7 +58,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 #arena canvas:focus-visible { outline: 1px solid rgba(228, 191, 123, .6); outline-offset: 1px; }
 /* The arena stays hidden behind the lobby art until a run starts. */
 .game-frame:not(.playing) .arena-wrap { visibility: hidden; }
-.tip { position: absolute; z-index: 3; left: 50%; bottom: 27%;transform: translateX(-50%); width: max-content; max-width: 88%; margin: 0; padding: 8px 14px; text-align: center; font-size: .85rem; font-weight: 700; background: rgba(6, 16, 11, .88); border: 1px solid var(--brass); border-radius: 99px; pointer-events: none; }
+.tip { position: absolute; z-index: 3; left: 50%; top: 8px; transform: translateX(-50%); width: max-content; max-width: 88%; margin: 0; padding: 8px 14px; text-align: center; font-size: .85rem; font-weight: 700; background: rgba(6, 16, 11, .88); border: 1px solid var(--brass); border-radius: 99px; pointer-events: none; }
 
 .panel-screen { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow: auto; overscroll-behavior: contain; padding: 22px; text-align: center; background: linear-gradient(120deg, rgba(9, 17, 13, .97), rgba(15, 27, 20, .88)); }
 .panel-screen > * { flex-shrink: 0; max-width: 100%; }
@@ -76,7 +76,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .start-actions b, .start-actions small { display: block; }
 .start-actions b { font: 700 .95rem var(--display); }
 .start-actions small { font: 500 .7rem var(--body); color: var(--muted); }
-.start-actions .trailhead, .start-actions #historyTab { grid-column: 1 / -1; }
+.start-actions .trailhead { grid-column: 1 / -1; }
 .trailhead small { color: #374230; }
 .start-actions .trailhead small { color: #374230; }
 .trailhead em { margin-left: auto; padding: 4px 8px; border-radius: 4px; background: #283426; color: #ffe5ad; font: 700 .64rem var(--display); font-style: normal; }
@@ -100,9 +100,35 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .tier-crest { box-sizing: content-box; width: 31px; height: 31px; padding: 12px; color: var(--tier-color); border: 1px solid currentColor; border-radius: 50%; background: #0b1510; }
 .competition-list { display: grid; gap: 6px; width: min(510px, 100%); padding: 0; list-style: none; }
 .competition-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 9px 12px; text-align: left; border: 1px solid var(--line); border-radius: 6px; background: #17251c; }
-.upgrade-choices { display: grid; gap: 8px; width: min(300px, 100%); }
-.upgrade-choices button { display: grid; gap: 3px; padding-block: 10px; }
-.upgrade-choices small { font: 400 .75rem var(--body); letter-spacing: 0; color: var(--muted); }
+[data-upgrade] { --tone: #e4bf7b; }
+[data-upgrade="pierce"] { --tone: #6fd6ff; }
+[data-upgrade="fire"] { --tone: #ff8a3d; }
+[data-upgrade="frost"] { --tone: #bdeaff; }
+[data-upgrade="palisade"] { --tone: #9fb8cc; }
+[data-upgrade="rockfall"] { --tone: #cf9b6a; }
+[data-upgrade="giant"] { --tone: #e87ab0; }
+[data-upgrade="banner"] { --tone: #b6f26a; }
+.upgrade-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: min(620px, 100%); }
+.upgrade-card { display: flex; flex: 1 1 150px; flex-direction: column; align-items: center; gap: 7px; max-width: 200px; padding: 14px 10px; border: 2px solid var(--tone); border-radius: 12px; background: linear-gradient(165deg, color-mix(in srgb, var(--tone) 24%, #14231a), #0c1710 70%); text-align: center; animation: deal .32s ease-out backwards; transition: transform .12s, box-shadow .12s; }
+.upgrade-card:nth-child(2) { animation-delay: .08s; }
+.upgrade-card:nth-child(3) { animation-delay: .16s; }
+.upgrade-card:not(:disabled):hover, .upgrade-card:focus-visible { transform: translateY(-4px); box-shadow: 0 8px 26px color-mix(in srgb, var(--tone) 40%, transparent); }
+.upgrade-card .crest { width: 40px; height: 40px; color: var(--tone); }
+.upgrade-card b { color: var(--tone); font: 700 1rem var(--display); }
+.upgrade-card small { color: var(--text); font-size: .76rem; line-height: 1.35; }
+.upgrade-card em { margin-top: auto; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, .4); color: var(--muted); font: 600 .62rem var(--display); letter-spacing: .1em; text-transform: uppercase; }
+@keyframes deal { from { opacity: 0; transform: translateY(28px) scale(.9); } }
+.effects { display: flex; grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.effects li { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border: 1px solid var(--tone); border-radius: 99px; background: rgba(10, 20, 14, .92); color: var(--tone); font: 600 .66rem var(--display); }
+.effects .crest { width: 15px; height: 15px; }
+.coin-balance, .coin-reward { margin: 0 0 12px; color: #ffd35c; font: 700 1rem var(--display); }
+.coin-reward { font-size: .85rem; }
+.talent-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; width: min(560px, 100%); margin: 0; padding: 0; list-style: none; }
+.talent-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: #17251c; }
+.talent-list b { font: 700 .95rem var(--display); }
+.talent-list .pips { color: #ffd35c; letter-spacing: .2em; }
+.talent-list small { grid-column: 1 / -1; color: var(--muted); font-size: .76rem; }
+.talent-list button { grid-column: 1 / -1; min-height: 36px; }
 
 .final-score { color: var(--brass); font-size: clamp(2.6rem, 9vw, 4.5rem) !important; line-height: 1; }
 .new-best { margin: 0; color: #b6f26a; font: 700 .72rem var(--display); letter-spacing: .17em; }
@@ -151,6 +177,14 @@ dialog li b { color: var(--text); }
 
 @media (max-height: 560px) {
   .topbar { height: 44px; }
+  .upgrade-card { gap: 4px; padding-block: 8px; }
+  .upgrade-card .crest { width: 28px; height: 28px; }
+  #talentsScreen { justify-content: safe flex-start; padding-block: 10px; }
+  #talentsScreen .studio-credit, #talentsScreen .explorer-status { display: none; }
+  #talentsScreen h2 { font-size: 1.4rem; margin: 0 0 4px; }
+  .talent-list li { padding-block: 7px; }
+  .talent-list button { min-height: 30px; }
+  .start-actions { gap: 6px; margin-top: 8px; }
   .start-screen { justify-content: safe center; padding-block: 10px; }
   .start-screen h1 { font-size: 2rem; }
   .start-screen h1 span { display: inline; }
@@ -168,6 +202,7 @@ dialog li b { color: var(--text); }
   .app-shell.running .top-actions button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   .app-shell.running .game-view { position: relative; padding-top: 0; }
   .app-shell.running .hud { position: absolute; z-index: 4; top: 12px; left: 12px; grid-template-columns: 1fr; width: 118px; margin: 0; }
+  .app-shell.running .effects { justify-content: flex-start; }
   .app-shell.running .controls-bar { position: absolute; z-index: 4; right: 12px; bottom: 12px; flex-direction: column; align-items: flex-end; width: 116px; margin: 0; }
   .app-shell.running .controls-bar p { max-width: 100%; padding: 4px 8px; background: var(--panel); border-radius: 6px; }
 }

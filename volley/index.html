@@ -25,6 +25,16 @@
     <symbol id="crest-contender" viewBox="0 0 24 24"><path d="m3 19 7-13 5 8 2-4 4 9H3Zm5-9 2 2 2-2"/></symbol>
     <symbol id="crest-challenger" viewBox="0 0 24 24"><path d="M4 21V8h4V4h8v4h4v13M9 21v-6a3 3 0 0 1 6 0v6M2 21h20"/></symbol>
     <symbol id="crest-champion" viewBox="0 0 24 24"><path d="M12 2l8 5v6c0 4-4 7-8 9-4-2-8-5-8-9V7l8-5Zm0 4 2 4 4 1-3 3v4l-3-2-3 2v-4l-3-3 4-1 2-4Z"/></symbol>
+    <symbol id="icon-quiver" viewBox="0 0 24 24"><path d="M7 9h10l-2 12H9L7 9Zm2-1V4m3 4V2m3 6V4M7 6l2-3 2 3m-1-1 2-4 2 4m-1 1 2-3 2 3"/></symbol>
+    <symbol id="icon-broadhead" viewBox="0 0 24 24"><path d="M12 2l7 11h-4l-3-3-3 3H5l7-11Zm0 8v12m-4 0 4-4 4 4"/></symbol>
+    <symbol id="icon-rockfall" viewBox="0 0 24 24"><path d="m3 21 2-6 5-1 3 4-1 3H3Zm10-8 1-5 5-1 2 5-3 3-5-2ZM6 8V3m6 3V2m-3 9V8"/></symbol>
+    <symbol id="icon-pierce" viewBox="0 0 24 24"><path d="M2 12h20m-5-5 5 5-5 5M7 5h4v4M7 19h4v-4M2 9l3 3-3 3"/></symbol>
+    <symbol id="icon-fire" viewBox="0 0 24 24"><path d="M13 2c1 5 6 6 6 12a7 7 0 0 1-14 0c0-3 2-5 3-7 0 3 1 4 2 4 2-2 1-6 3-9Zm-1 19c-4-1-3-5 0-8 1 3 3 3 3 5s-1 3-3 3Z"/></symbol>
+    <symbol id="icon-frost" viewBox="0 0 24 24"><path d="M12 2v20M3 7l18 10M21 7 3 17M9 3l3 3 3-3M9 21l3-3 3 3M3 11l4-1-1-4m15 5-4-1 1-4M3 13l4 1-1 4m15-5-4 1 1 4"/></symbol>
+    <symbol id="icon-palisade" viewBox="0 0 24 24"><path d="M4 21V7l2-3 2 3v14m0 0V7l4-4 4 4v14m0 0V7l2-3 2 3v14M2 12h20M2 17h20"/></symbol>
+    <symbol id="icon-giant" viewBox="0 0 24 24"><path d="M5 8 2 3l6 3h8l6-3-3 5v7l-4 6h-6l-4-6V8Zm4 4 2 2m4-2-2 2m-4 4h6"/></symbol>
+    <symbol id="icon-banner" viewBox="0 0 24 24"><path d="M5 2v20M5 4h14l-3 5 3 5H5M9 9l2 2 3-4"/></symbol>
+    <symbol id="crest-talents" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z"/></symbol>
   </svg>
 
   <section class="loading-screen" id="loadingScreen" aria-labelledby="loadingTitle">
@@ -54,7 +64,8 @@
         <div class="hud" id="runHud" hidden>
           <div><span>SCORE</span><strong id="score">0</strong><small>BEST <b id="bestScore">0</b></small></div>
           <div><span>WAVE</span><strong id="wave">1</strong><small id="bossHint">Boss at 10</small></div>
-          <div><span>ARROWS</span><strong id="arrows">5</strong><small id="boostStatus">—</small></div>
+          <div><span>ARROWS</span><strong id="arrows">5</strong><small id="upgradeHint">Upgrade after 5</small></div>
+          <ul class="effects" id="effects" aria-label="Active upgrades" hidden></ul>
         </div>
 
         <div class="game-frame" id="gameFrame">
@@ -84,6 +95,7 @@
                 <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>30-wave match</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Practice perks</small></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
               </div>
               <div class="lobby-links">
@@ -113,11 +125,16 @@
           <div class="panel-screen" id="upgradeScreen" hidden>
             <h2 id="upgradeTitle" tabindex="-1">Pick an upgrade</h2>
             <p class="explorer-status" id="upgradeStatus" role="status">Free, and it lasts for this run only.</p>
-            <div class="upgrade-choices">
-              <button class="secondary-button" data-upgrade="quiver" type="button"><b>Quiver</b><small>+3 arrows for this run</small></button>
-              <button class="secondary-button" data-upgrade="broadhead" type="button"><b>Broadheads</b><small>Double damage for 3 volleys</small></button>
-              <button class="secondary-button" data-upgrade="rockfall" type="button"><b>Rockfall</b><small>Crush the closest row, score it, +1 arrow</small></button>
-            </div>
+            <div class="upgrade-cards" id="upgradeChoices"></div>
+          </div>
+
+          <div class="panel-screen" id="talentsScreen" hidden>
+            <p class="studio-credit">PRACTICE PERKS</p>
+            <h2 id="talentsTitle" tabindex="-1">Talents</h2>
+            <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
+            <ul class="talent-list" id="talentList"></ul>
+            <p class="explorer-status">Earn coins in Practice and Daily. Talents work in Practice only, so Daily and Rooms stay fair.</p>
+            <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
 
           <div class="panel-screen" id="resultScreen" hidden>
@@ -126,6 +143,7 @@
             <h2 class="final-score" id="finalScore" tabindex="-1">0</h2>
             <p class="rank-label" id="resultLabel">PRACTICE SCORE</p>
             <p class="result-reason" id="resultReason"></p>
+            <p class="coin-reward" id="resultCoins" hidden></p>
             <p class="explorer-status" id="explorerResult" role="status" hidden></p>
             <div class="result-grid">
               <div><span>WAVE</span><strong id="finalWave">1</strong></div>
@@ -175,9 +193,16 @@
       <li><b>Rooms and Daily last 30 waves.</b> Keep the gate to the end to win a bonus. Practice is endless.</li>
       <li><b>Your run is saved after every shot,</b> so you can close the game and continue later.</li>
       <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
-      <li><b>Every 5 waves</b> pick one free upgrade. <b>Every 10 waves</b> a boss arrives.</li>
+      <li><b>Every 5 waves</b> pick one of three upgrades. <b>Every 10 waves</b> a boss arrives.</li>
       <li><b>10 hits in one volley</b> raise the score multiplier, up to ×5.</li>
     </ol>
+    <h3>Raiders</h3>
+    <ul>
+      <li><b>Armored:</b> twice the health.</li>
+      <li><b>Powder Keg:</b> explodes when broken and hurts everything around it.</li>
+      <li><b>Shaman:</b> heals its neighbours after every shot.</li>
+      <li><b>Shieldbearer:</b> arrows from below bounce off. Strike its side or top, or pierce it.</li>
+    </ul>
     <p class="legend"><span class="easy">Easy</span><span class="tough">Tough</span><span class="deadly">Very tough</span></p>
     <p>Colours compare a raider's health with the arrows you carry. Keyboard: left and right arrows aim, space shoots.</p>
   </dialog>
@@ -193,6 +218,8 @@
 
   <script src="vendor/phaser.min.js"></script>
   <script src="sim.js"></script>
+  <script src="art.js"></script>
+  <script src="audio.js"></script>
   <script src="arena.js"></script>
   <script src="app.js"></script>
 </body>

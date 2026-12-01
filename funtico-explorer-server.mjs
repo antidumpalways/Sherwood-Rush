@@ -16,6 +16,8 @@ const assets = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/arena.js': ['arena.js', 'text/javascript; charset=utf-8'],
   '/sim.js': ['sim.js', 'text/javascript; charset=utf-8'],
+  '/art.js': ['art.js', 'text/javascript; charset=utf-8'],
+  '/audio.js': ['audio.js', 'text/javascript; charset=utf-8'],
   '/vendor/phaser.min.js': ['vendor/phaser.min.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
@@ -47,7 +49,7 @@ function isOver(run) {
 function runView(run) {
   return run ? {
     runId: run.id, roomName: run.roomName, rules: sim.RULES,
-    over: isOver(run), failed: run.failed > 0, state: run.state
+    over: isOver(run), failed: run.failed > 0, state: sim.restore(run.state)
   } : null;
 }
 
@@ -335,7 +337,7 @@ export function createExplorerServer(sdk, playerId, {
       if (isOver(current) || body.index !== played.length) {
         return sendJson(response, 409, { error: 'This run moved on. The saved position was loaded.', resync: true });
       }
-      const state = structuredClone(current.state);
+      const state = sim.restore(structuredClone(current.state));
       if (!sim.apply(state, body.action)) return sendJson(response, 400, { error: 'This move is not allowed.', resync: true });
       // A shot counts only once it is saved, so it cannot be taken back.
       store.update(playerId, { activeRun: { ...current, state } });

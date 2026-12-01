@@ -1,13 +1,14 @@
-// Phaser rendering, input and sound for the arena. All rules live in sim.js.
+// Phaser rendering, animation and input for the arena. All rules live in sim.js.
 (() => {
   "use strict";
 
   const sim = globalThis.VolleySim;
+  const art = globalThis.VolleyArt;
+  const audio = globalThis.VolleyAudio;
   const UNIT = 100;
   const WIDTH = sim.WIDTH / UNIT;
   const HEIGHT = sim.HEIGHT / UNIT;
   const CELL = sim.CELL / UNIT;
-  const BLOCK_HEIGHT = CELL - sim.PAD * 2 / UNIT;
   const LAUNCH_Y = sim.LAUNCH_Y / UNIT;
   const GATE_Y = (sim.ROWS - 1) * CELL;
   // The canvas is twice the field size so that shapes and text stay sharp.
@@ -17,176 +18,23 @@
   // Long volleys speed up by themselves. This changes playback only, not the result.
   const AUTO_FAST_AFTER = 60 * 5;
   const AUTO_FASTEST_AFTER = 60 * 10;
-  const COLORS = { easy: "#4f9446", tough: "#c9822d", deadly: "#bd3f34", boss: "#8d2f5c" };
   const FONT = "system-ui, sans-serif";
-  const HORNS = 14;
+  const PARTICLES = {
+    easy: 0x6dbb54, tough: 0xeaa642, deadly: 0xe05a49, boss: 0xd65a97, wood: 0xa86b35,
+    pickup: 0xc8ff80, fire: 0xff8a2a, frost: 0xbdeaff, gold: 0xffd35c, steel: 0xdbe6ee, heal: 0x8dffc4
+  };
+  const BOSS_NAMES = { warlord: "THE WARLORD", warden: "THE IRON WARDEN", chief: "THE BLOOD CHIEF" };
+  const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
+  const UPGRADE_CALLS = {
+    quiver: ["+3 ARROWS", "gold"], broadhead: ["BROADHEADS!", "gold"], pierce: ["PIERCING ARROWS!", "frost"],
+    fire: ["FIRE ARROWS!", "fire"], frost: ["DEEP FROST!", "frost"], palisade: ["PALISADE RAISED!", "steel"],
+    giant: ["GIANT SLAYER!", "boss"], banner: ["WAR BANNER!", "gold"]
+  };
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const format = new Intl.NumberFormat("en-US");
 
-  let soundOn = true;
-  let audio;
-  let lastSound = 0;
-
-  function ensureAudio() {
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!soundOn || !Audio) return;
-    audio ??= new Audio();
-    if (audio.state === "suspended") void audio.resume().catch(() => {});
-  }
-
-  function tone(frequency, duration, volume = .04, type = "triangle") {
-    if (!soundOn) return;
-    ensureAudio();
-    if (!audio) return;
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.type = type;
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(volume, audio.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + duration);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(audio.currentTime + duration);
-  }
-
-  function shape(paint, points, color) {
-    paint.fillStyle = color;
-    paint.beginPath();
-    points.forEach(([x, y], index) => index ? paint.lineTo(x, y) : paint.moveTo(x, y));
-    paint.closePath();
-    paint.fill();
-  }
-
-  function circle(paint, x, y, radius, color) {
-    paint.fillStyle = color;
-    paint.beginPath();
-    paint.arc(x, y, radius, 0, Math.PI * 2);
-    paint.fill();
-  }
-
-  function rounded(paint, x, y, width, height, radii, color) {
-    paint.fillStyle = color;
-    paint.beginPath();
-    paint.roundRect(x, y, width, height, radii);
-    paint.fill();
-  }
-
-  function paintRaider(paint, width, color, armored, boss) {
-    if (boss) {
-      shape(paint, [[8, HORNS + 6], [0, 0], [30, HORNS + 2]], "#e9ddba");
-      shape(paint, [[width - 8, HORNS + 6], [width, 0], [width - 30, HORNS + 2]], "#e9ddba");
-    }
-    const top = HORNS;
-    const middle = width / 2;
-    rounded(paint, 1, top + 1, width - 2, BLOCK_HEIGHT - 2, [14, 14, 10, 10], color);
-    paint.strokeStyle = "rgba(0,0,0,.45)";
-    paint.lineWidth = 2;
-    paint.stroke();
-    if (armored) {
-      rounded(paint, 3, top + 3, width - 6, 15, [12, 12, 2, 2], "#b9c4cc");
-      for (const x of [10, middle, width - 10]) circle(paint, x, top + 11, 1.8, "#4a555d");
-    }
-    for (const side of [-1, 1]) {
-      circle(paint, middle + side * 9, top + 21, 4.2, "#fff4d6");
-      circle(paint, middle + side * 8, top + 22, 2, "#1a0f08");
-      paint.strokeStyle = "#1a0f08";
-      paint.lineWidth = 2.5;
-      paint.beginPath();
-      paint.moveTo(middle + side * 16, top + 12);
-      paint.lineTo(middle + side * 3, top + 18);
-      paint.stroke();
-    }
-    rounded(paint, 5, top + 29, width - 10, 22, 7, "rgba(0,0,0,.38)");
-  }
-
-  function paintBackdrop(paint) {
-    const sky = paint.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, "#1d3f2c");
-    sky.addColorStop(1, "#0d1d14");
-    paint.fillStyle = sky;
-    paint.fillRect(0, 0, WIDTH, HEIGHT);
-    circle(paint, WIDTH - 70, 70, 34, "rgba(232,214,150,.16)");
-    for (const [base, height, color] of [[390, 110, "#183524"], [480, 140, "#12291b"]]) {
-      for (let index = 0; index < 11; index += 1) {
-        const x = index * 44 + (base % 37) - 20;
-        shape(paint, [[x, base - height + (index * 53 % 61)], [x + 30, base], [x - 30, base]], color);
-      }
-      paint.fillStyle = color;
-      paint.fillRect(0, base, WIDTH, HEIGHT - base);
-    }
-    paint.fillStyle = "#2a1d12";
-    paint.fillRect(0, GATE_Y + 8, WIDTH, HEIGHT - GATE_Y);
-    for (let x = 0; x < WIDTH; x += 21) {
-      shape(paint, [[x + 1, HEIGHT], [x + 1, GATE_Y + 16], [x + 10.5, GATE_Y + 5], [x + 20, GATE_Y + 16], [x + 20, HEIGHT]], "#5a3d22");
-      paint.fillStyle = "rgba(255,220,160,.12)";
-      paint.fillRect(x + 4, GATE_Y + 18, 3, HEIGHT - GATE_Y);
-    }
-    paint.fillStyle = "#3b2816";
-    paint.fillRect(0, GATE_Y + 28, WIDTH, 7);
-  }
-
-  function paintArrow(paint, color) {
-    paint.lineWidth = 3;
-    paint.strokeStyle = "rgba(246,236,210,.18)";
-    paint.beginPath();
-    paint.moveTo(2, 6);
-    paint.lineTo(24, 6);
-    paint.stroke();
-    paint.lineWidth = 2;
-    paint.strokeStyle = color;
-    paint.beginPath();
-    paint.moveTo(24, 6);
-    paint.lineTo(40, 6);
-    paint.stroke();
-    shape(paint, [[46, 6], [37, 1.5], [37, 10.5]], color);
-    shape(paint, [[24, 6], [19, 1.5], [26, 6], [19, 10.5]], "#e0664b");
-  }
-
-  // Every picture is drawn in code, so the game loads without any image files.
-  function textureList() {
-    const list = [
-      ["backdrop", WIDTH, HEIGHT, paintBackdrop],
-      ["arrow", 48, 12, paint => paintArrow(paint, "#f6ecd2")],
-      ["arrow-gold", 48, 12, paint => paintArrow(paint, "#ffcf5c")],
-      ["archer", 30, 44, paint => {
-        shape(paint, [[1, 44], [7, 20], [23, 20], [29, 44]], "#2f6b3a");
-        circle(paint, 15, 22, 9, "#e8b98c");
-        shape(paint, [[3, 21], [15, 3], [27, 21], [22, 17], [8, 17]], "#3f8a49");
-        circle(paint, 12, 23, 1.4, "#22140c");
-        circle(paint, 18, 23, 1.4, "#22140c");
-      }],
-      ["bow", 48, 48, paint => {
-        paint.strokeStyle = "#e8c27a";
-        paint.lineWidth = 4;
-        paint.beginPath();
-        paint.arc(28, 24, 18, -1.15, 1.15);
-        paint.stroke();
-      }],
-      ["pickup", 48, 48, paint => {
-        circle(paint, 24, 24, 21, "rgba(182,242,106,.18)");
-        paint.strokeStyle = "#b6f26a";
-        paint.lineWidth = 3;
-        paint.beginPath();
-        paint.arc(24, 24, sim.PICKUP_RADIUS / UNIT, 0, Math.PI * 2);
-        paint.stroke();
-      }],
-      ["finger", 42, 42, paint => {
-        circle(paint, 21, 21, 20, "rgba(255,244,214,.25)");
-        circle(paint, 21, 21, 9, "#fff4d6");
-      }],
-      ["chip", 8, 8, paint => rounded(paint, 0, 0, 8, 8, 2, "#ffffff")]
-    ];
-    const single = CELL - sim.PAD * 2 / UNIT;
-    for (const level of ["easy", "tough", "deadly"]) {
-      for (const armored of [false, true]) {
-        list.push([`${armored ? "armored" : "raider"}-${level}`, single, BLOCK_HEIGHT + HORNS,
-          paint => paintRaider(paint, single, COLORS[level], armored, false)]);
-      }
-    }
-    const wide = 3 * CELL - sim.PAD * 2 / UNIT;
-    list.push(["boss", wide, BLOCK_HEIGHT + HORNS, paint => paintRaider(paint, wide, COLORS.boss, false, true)]);
-    return list;
-  }
+  const actFor = wave => Math.max(0, Math.min(2, Math.floor((wave - 1) / 10)));
+  const centre = block => [(block.col + block.span / 2) * CELL, (block.row + .5) * CELL];
 
   class Preload extends Phaser.Scene {
     constructor(hooks) {
@@ -195,7 +43,7 @@
     }
 
     create() {
-      const list = textureList();
+      const list = art.textures();
       list.forEach(([key, width, height, paint], index) => {
         const texture = this.textures.createCanvas(key, width * DETAIL, height * DETAIL);
         const context = texture.getContext();
@@ -219,31 +67,41 @@
 
     create() {
       this.cameras.main.setZoom(DETAIL).centerOn(WIDTH / 2, HEIGHT / 2);
-      this.picture(WIDTH / 2, HEIGHT / 2, "backdrop");
+      this.backdrop = this.picture(WIDTH / 2, HEIGHT / 2, "backdrop-0");
+      this.overlay = this.picture(WIDTH / 2, HEIGHT / 2, "backdrop-0").setAlpha(0);
+      this.vignette = this.picture(WIDTH / 2, GATE_Y - 56, "vignette").setTint(0xff3b25).setAlpha(0).setDepth(1);
+      this.frostVeil = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0x7fd4ff).setAlpha(0).setDepth(1);
+      this.flash = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0xffffff).setAlpha(0).setDepth(11);
       this.lines = this.add.graphics().setDepth(1);
       this.gateText = this.words(WIDTH / 2, GATE_Y - 8, "KEEP RAIDERS ABOVE THIS LINE", 10, "#c9ad76").setDepth(1);
       this.guide = this.add.graphics().setDepth(4);
+      this.trails = this.add.graphics().setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
       this.archer = this.picture(WIDTH / 2, HEIGHT - 22, "archer").setDepth(5);
       this.bow = this.picture(WIDTH / 2, LAUNCH_Y - 12, "bow").setDepth(6);
       this.nocked = this.picture(WIDTH / 2, LAUNCH_Y - 12, "arrow").setDepth(7);
       this.quiver = this.words(0, LAUNCH_Y - 8, "", 13, "#fff4d6").setDepth(7).setBackgroundColor("rgba(0,0,0,.55)").setPadding(7, 3);
       this.finger = this.picture(0, 0, "finger").setDepth(8).setVisible(false);
-      this.speedText = this.words(36, 18, "", 13, "#ffe29a").setDepth(9);
-      this.emitters = new Map(Object.entries({ ...COLORS, pickup: "#b6f26a" }).map(([key, color]) => [key,
+      this.speedText = this.words(38, 18, "", 13, "#ffe29a").setDepth(9);
+      this.combo = this.words(WIDTH / 2, HEIGHT * .66, "", 40, "#ffe29a").setDepth(1.5).setAlpha(0);
+      this.emitters = new Map(Object.entries(PARTICLES).map(([key, tint]) => [key,
         this.add.particles(0, 0, "chip", {
-          emitting: false, speed: { min: 40, max: 190 }, lifespan: 550, gravityY: 260,
-          scale: { start: .6, end: .15 }, alpha: { start: 1, end: 0 },
-          tint: Phaser.Display.Color.HexStringToColor(color).color
+          emitting: false, speed: { min: 40, max: 210 }, lifespan: { min: 350, max: 700 }, gravityY: 280,
+          rotate: { min: 0, max: 360 }, scale: { start: .7, end: .1 }, alpha: { start: 1, end: 0 }, tint
         }).setDepth(8)]));
-      this.popups = Array.from({ length: 24 }, () => ({ text: this.words(0, 0, "-1", 14, "#ffffff").setDepth(9).setVisible(false), life: 0 }));
+      this.sparks = this.add.particles(0, 0, "spark", {
+        emitting: false, speed: { min: 20, max: 120 }, lifespan: 260, scale: { start: .45, end: 0 },
+        alpha: { start: .9, end: 0 }, blendMode: "ADD"
+      }).setDepth(8);
+      this.popups = Array.from({ length: 36 }, () => ({ text: this.words(0, 0, "-1", 14, "#ffffff").setDepth(9).setVisible(false), life: 0 }));
       this.blockViews = new Map();
       this.pickupViews = new Map();
       this.arrowViews = new Map();
-      this.labels = new Set();
+      this.effects = new Set();
       this.reset();
 
       this.input.on("pointerdown", pointer => {
         if (!this.canAim()) return;
+        audio.unlock();
         this.aiming = true;
         this.aimAt(pointer);
       });
@@ -268,8 +126,8 @@
 
     words(x, y, text, size, color) {
       return this.add.text(x, y, text, {
-        fontFamily: FONT, fontSize: `${size}px`, fontStyle: "800", color,
-        stroke: "#0b140e", strokeThickness: size > 12 ? 4 : 2, resolution: DETAIL
+        fontFamily: FONT, fontSize: `${size}px`, fontStyle: "900", color, align: "center",
+        stroke: "#0b140e", strokeThickness: size > 20 ? 6 : size > 12 ? 4 : 2, resolution: DETAIL
       }).setOrigin(.5);
     }
 
@@ -278,8 +136,8 @@
         views.forEach(view => view.root.destroy());
         views.clear();
       }
-      this.labels.forEach(label => label.destroy());
-      this.labels.clear();
+      this.effects.forEach(effect => effect.destroy());
+      this.effects.clear();
       this.popups.forEach(popup => {
         popup.life = 0;
         popup.text.setVisible(false);
@@ -292,15 +150,27 @@
       this.fired = 0;
       this.waiting = false;
       this.waitingSince = 0;
+      this.recoil = 0;
+      this.shownHits = 0;
+      this.queue = 0;
       this.previous = new Map();
+      this.act = actFor(this.state.wave);
+      this.tweens.killTweensOf([this.overlay, this.flash, this.frostVeil, this.combo]);
+      this.backdrop.setTexture(`backdrop-${this.act}`);
+      this.overlay.setAlpha(0);
+      this.flash.setAlpha(0);
+      this.frostVeil.setAlpha(0);
+      this.combo.setAlpha(0);
+      this.trails.clear();
     }
 
     // Starts a new run, or continues one when a saved state is given.
-    start(seed, { state, waveLimit } = {}) {
-      ensureAudio();
-      this.state = state ? structuredClone(state) : sim.createGame(seed, { waveLimit });
+    start(seed, { state, waveLimit, talents } = {}) {
+      audio.unlock();
+      this.state = state ? sim.restore(structuredClone(state)) : sim.createGame(seed, { waveLimit, talents });
       this.reset();
       this.playing = true;
+      audio.music(this.act);
       this.hooks.onChange();
       if (this.state.phase === "upgrade") this.hooks.onUpgrade();
     }
@@ -309,6 +179,7 @@
       this.playing = false;
       this.state = sim.createGame("preview");
       this.reset();
+      audio.stopMusic();
     }
 
     canAim() {
@@ -348,7 +219,7 @@
       const arrows = state.arrows;
       if (!sim.fire(state, angle)) return;
       this.fired = arrows;
-      tone(180, .12, .06, "sawtooth");
+      this.shownHits = 0;
       this.hooks.onChange();
     }
 
@@ -363,85 +234,241 @@
       return true;
     }
 
-    announce(text, y = HEIGHT / 2, x = WIDTH / 2) {
-      const label = this.words(x, y, text, 22, "#ffe29a").setDepth(10);
-      this.labels.add(label);
+    // Adds a short-lived object that removes itself when its tween ends.
+    effect(object, tween) {
+      this.effects.add(object);
       this.tweens.add({
-        targets: label, y: y - 26, alpha: { from: 1, to: 0 }, duration: 1500, ease: "Cubic.easeIn",
+        targets: object, ...tween,
         onComplete: () => {
-          this.labels.delete(label);
+          this.effects.delete(object);
+          object.destroy();
+        }
+      });
+      return object;
+    }
+
+    announce(text, y = HEIGHT / 2, { x = WIDTH / 2, size = 22, color = "#ffe29a", delay = 0 } = {}) {
+      const label = this.words(x, y, text, size, color).setDepth(10).setAlpha(0);
+      this.effects.add(label);
+      if (!reducedMotion.matches) this.tweens.add({ targets: label, scale: { from: 1.5, to: 1 }, duration: 220, delay, ease: "Back.easeOut" });
+      this.tweens.add({ targets: label, alpha: { from: 0, to: 1 }, duration: 90, delay });
+      this.tweens.add({
+        targets: label, y: y - 24, alpha: 0, duration: 650, delay: delay + 900, ease: "Cubic.easeIn",
+        onComplete: () => {
+          this.effects.delete(label);
           label.destroy();
         }
       });
+    }
+
+    popup(x, y, text, color) {
+      const popup = this.popups.find(item => item.life <= 0);
+      if (!popup) return;
+      popup.life = 480;
+      popup.text.setText(text).setColor(color).setPosition(x + Phaser.Math.Between(-17, 17), y).setVisible(true);
     }
 
     burst(key, x, y, count) {
       if (!reducedMotion.matches) this.emitters.get(key).explode(count, x, y);
     }
 
+    ring(x, y, color, size) {
+      if (reducedMotion.matches) return;
+      const ring = this.add.image(x, y, "ring").setScale(.1).setTint(color).setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+      this.effect(ring, { scale: size / (96 * DETAIL), alpha: 0, duration: 380, ease: "Cubic.easeOut" });
+    }
+
     shake(strength, duration = 160) {
       if (!reducedMotion.matches) this.cameras.main.shake(duration, strength);
     }
 
+    flashScreen(color, alpha, duration = 260) {
+      if (reducedMotion.matches) return;
+      this.tweens.killTweensOf(this.flash);
+      this.flash.setFillStyle(color).setAlpha(alpha);
+      this.tweens.add({ targets: this.flash, alpha: 0, duration });
+    }
+
     level(block) {
-      if (block.kind === "boss") return "boss";
       if (block.hp <= this.state.arrows) return "easy";
       return block.hp <= this.state.arrows * 2 ? "tough" : "deadly";
     }
 
     handle(event) {
-      if (event.type === "hit" || event.type === "break") {
-        const { block } = event;
-        const x = (block.col + block.span / 2) * CELL;
-        const y = (block.row + .5) * CELL;
-        const view = this.blockViews.get(block);
-        if (view) view.flashUntil = this.clock + 70;
-        const popup = this.popups.find(item => item.life <= 0);
-        if (popup) {
-          popup.life = 480;
-          popup.text.setText(`-${event.amount}`).setPosition(x + Phaser.Math.Between(-17, 17), y - 20).setVisible(true);
-        }
-        const now = performance.now();
-        if (now - lastSound > 45) {
-          tone(260 + Math.min(event.hits, 60) * 12, .07, .035);
-          lastSound = now;
-        }
-        if (event.type === "break") {
-          const boss = block.kind === "boss";
-          this.burst(this.level(block), x, y, boss ? 50 : 16);
-          this.shake(boss ? .014 : .003);
-          if (boss) this.announce("BOSS DOWN!");
-        }
-        if (event.hits % 10 === 0 && event.hits <= 40) this.announce(`COMBO ×${event.multiplier}`, HEIGHT * .76);
-      } else if (event.type === "pickup") {
-        const x = event.x / UNIT;
-        this.announce("+1 ARROW", event.y / UNIT, Phaser.Math.Clamp(x, 60, WIDTH - 60));
-        this.burst("pickup", x, event.y / UNIT, 10);
-        tone(880, .14, .05, "sine");
-      } else if (event.type === "clear") {
-        this.announce("FIELD CLEARED +500");
-      } else if (event.type === "upgrade") {
-        if (event.upgrade !== "rockfall") return;
-        this.announce(`ROCKFALL +${format.format(event.points)}`, HEIGHT * .4);
-        this.shake(.014, 300);
-        tone(90, .45, .09, "sawtooth");
-      } else if (event.type === "wave") {
-        this.announce(`${this.fired} arrows → ${this.state.volleyHits} hits`, HEIGHT * .68);
-        this.hooks.onSettled();
-        if (event.phase === "upgrade") {
-          tone(660, .3, .05, "sine");
-          this.hooks.onUpgrade();
-        }
-      } else if (event.type === "over") {
-        this.playing = false;
-        if (event.won) {
-          tone(660, .7, .07, "sine");
-        } else {
-          this.shake(.018, 400);
-          tone(110, .6, .08, "sawtooth");
-        }
-        this.hooks.onOver();
+      const handler = this[`on_${event.type}`];
+      handler?.call(this, event);
+    }
+
+    on_launch() {
+      this.recoil = 1;
+      audio.play("launch");
+    }
+
+    on_hit(event) {
+      const { block, source } = event;
+      const [x, y] = centre(block);
+      const view = this.blockViews.get(block);
+      // A gap between flashes keeps the number readable under a stream of arrows.
+      if (view && this.clock > view.flashUntil + 110) view.flashUntil = this.clock + 60;
+      const color = source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff";
+      this.popup(x, y - 20, `-${event.amount}`, color);
+      if (source !== "arrow") return;
+      if (!reducedMotion.matches) this.sparks.explode(3, x + Phaser.Math.Between(-18, 18), y + CELL / 2 - 8);
+      audio.play("hit", event.hits);
+    }
+
+    on_break(event) {
+      this.on_hit(event);
+      const { block } = event;
+      const [x, y] = centre(block);
+      const boss = block.kind === "boss";
+      this.burst(boss ? "boss" : block.kind === "keg" ? "wood" : this.level({ hp: block.maxHp }), x, y, boss ? 60 : 18);
+      this.ring(x, y, 0xfff0c0, boss ? 260 : 90);
+      this.shake(boss ? .018 : .003, boss ? 420 : 120);
+      audio.play("break");
+      if (!boss) return;
+      this.flashScreen(0xffe6b0, .5, 420);
+      this.burst("gold", x, y, 50);
+      this.announce("BOSS DOWN!", HEIGHT * .42, { size: 34 });
+      audio.play("clear");
+    }
+
+    on_blocked({ block }) {
+      const [x, y] = centre(block);
+      this.burst("steel", x, y + CELL / 2 - 6, 3);
+      audio.play("blocked");
+    }
+
+    on_burn({ block }) {
+      const [x, y] = centre(block);
+      this.burst("fire", x, y, 10);
+      this.ring(x, y, 0xff7a20, 130);
+      audio.play("burn");
+    }
+
+    on_explode({ block }) {
+      const [x, y] = centre(block);
+      this.burst("fire", x, y, 34);
+      this.burst("gold", x, y, 16);
+      this.ring(x, y, 0xffa030, 220);
+      this.flashScreen(0xffa040, .22);
+      this.shake(.012, 240);
+      this.announce("BOOM!", y - 18, { x: Phaser.Math.Clamp(x, 50, WIDTH - 50), size: 24, color: "#ffb347" });
+      audio.play("explode");
+    }
+
+    on_heal({ block, healer, amount }) {
+      const [x, y] = centre(block);
+      this.popup(x, y - 20, `+${amount}`, "#8dffc4");
+      this.burst("heal", x, y, 4);
+      if (block !== healer && !reducedMotion.matches) {
+        const [fromX, fromY] = centre(healer);
+        const beam = this.add.graphics().setDepth(7).lineStyle(3, PARTICLES.heal, .8).lineBetween(fromX, fromY, x, y);
+        this.effect(beam, { alpha: 0, duration: 450 });
       }
+      audio.play("heal");
+    }
+
+    on_pickup(event) {
+      const x = event.x / UNIT;
+      const y = event.y / UNIT;
+      this.announce("+1 ARROW", y, { x: Phaser.Math.Clamp(x, 60, WIDTH - 60), size: 18, color: "#c8ff80" });
+      this.burst("pickup", x, y, 12);
+      this.ring(x, y, 0xc8ff80, 80);
+      audio.play("pickup");
+    }
+
+    on_clear() {
+      this.announce("FIELD CLEARED +500", HEIGHT * .42, { size: 26 });
+      for (let index = 1; index < 6; index += 1) this.burst("gold", WIDTH * index / 6, HEIGHT * .4, 14);
+      audio.play("clear");
+    }
+
+    on_shield({ blocks }) {
+      for (const block of blocks) {
+        const [x, y] = centre(block);
+        this.burst("steel", x, y, 22);
+      }
+      this.ring(WIDTH / 2, GATE_Y, 0x9fd8ff, WIDTH * 1.4);
+      this.flashScreen(0x9fd8ff, .4, 420);
+      this.shake(.02, 380);
+      this.announce("PALISADE HELD!", GATE_Y - 60, { size: 28, color: "#bde8ff" });
+      audio.play("shield");
+    }
+
+    on_upgrade(event) {
+      if (event.upgrade === "rockfall") {
+        this.announce(`ROCKFALL +${format.format(event.points)}`, HEIGHT * .4, { size: 28 });
+        for (let index = 1; index < 6; index += 1) this.burst("wood", WIDTH * index / 6, GATE_Y - 120, 16);
+        this.shake(.018, 360);
+        audio.play("explode");
+        return;
+      }
+      const [text, particle] = UPGRADE_CALLS[event.upgrade];
+      this.announce(text, HEIGHT * .58, { size: 24 });
+      this.ring(this.state.launchX / UNIT, LAUNCH_Y, PARTICLES[particle], 180);
+      this.burst(particle, this.state.launchX / UNIT, LAUNCH_Y - 20, 30);
+      audio.play(event.upgrade === "frost" ? "frost" : "upgrade");
+    }
+
+    on_wave(event) {
+      this.announce(`${this.fired} arrows → ${this.state.volleyHits} hits`, HEIGHT * .68, { size: 18 });
+      if (event.frozen) {
+        this.announce("FROZEN IN PLACE!", HEIGHT * .45, { size: 26, color: "#bde8ff" });
+        this.frostVeil.setAlpha(.28);
+        this.tweens.add({ targets: this.frostVeil, alpha: 0, duration: 1400 });
+        audio.play("frost");
+      } else {
+        this.changeAct();
+        const boss = this.state.blocks.find(block => block.kind === "boss" && block.row === 1);
+        if (boss) {
+          this.announce(`${BOSS_NAMES[boss.variant]}\nAPPROACHES`, HEIGHT * .36, { size: 28, color: "#ff9a83", delay: 200 });
+          this.flashScreen(0xff3b25, .25, 600);
+          this.shake(.01, 600);
+          audio.play("boss");
+        }
+      }
+      this.hooks.onSettled();
+      if (event.phase === "upgrade") {
+        audio.play("upgrade");
+        this.hooks.onUpgrade();
+      }
+    }
+
+    on_over(event) {
+      this.playing = false;
+      audio.stopMusic();
+      if (event.won) {
+        this.announce("THE GATE HELD!", HEIGHT * .42, { size: 36 });
+        for (let index = 1; index < 8; index += 1) {
+          this.burst("gold", WIDTH * index / 8, HEIGHT * .25, 24);
+          this.burst("pickup", WIDTH * index / 8, HEIGHT * .45, 12);
+        }
+        this.flashScreen(0xffe6b0, .45, 600);
+        audio.play("victory");
+      } else {
+        this.flashScreen(0xff2a1a, .55, 700);
+        this.shake(.024, 520);
+        for (let index = 1; index < 6; index += 1) this.burst("wood", WIDTH * index / 6, GATE_Y + 14, 16);
+        audio.play("defeat");
+      }
+      this.hooks.onOver();
+    }
+
+    changeAct() {
+      const act = actFor(this.state.wave);
+      if (act === this.act) return;
+      this.act = act;
+      this.overlay.setTexture(`backdrop-${act}`).setAlpha(0);
+      this.tweens.add({
+        targets: this.overlay, alpha: 1, duration: 1200,
+        onComplete: () => {
+          this.backdrop.setTexture(`backdrop-${act}`);
+          this.overlay.setAlpha(0);
+        }
+      });
+      this.announce(ACT_NAMES[act], HEIGHT * .24, { size: 30, color: "#ffffff" });
+      audio.music(act);
     }
 
     update(_time, elapsed) {
@@ -465,7 +492,7 @@
       this.syncBlocks();
       this.syncPickups();
       this.syncArrows();
-      this.drawScene();
+      this.drawScene(delta);
       for (const popup of this.popups) {
         if (popup.life <= 0) continue;
         popup.life -= delta;
@@ -497,80 +524,122 @@
       view.row = row;
       const y = (row + .5) * CELL;
       if (reducedMotion.matches) view.root.y = y;
-      else this.tweens.add({ targets: view.root, y, duration: 220, ease: "Back.easeOut" });
+      else this.tweens.add({ targets: view.root, y, duration: 260, ease: "Back.easeOut" });
     }
 
     appear(root) {
-      if (!reducedMotion.matches) this.tweens.add({ targets: root, scale: { from: .3, to: 1 }, duration: 200, ease: "Back.easeOut" });
+      if (!reducedMotion.matches) this.tweens.add({ targets: root, scale: { from: .2, to: 1 }, duration: 260, ease: "Back.easeOut" });
     }
 
     syncBlocks() {
       this.syncViews(this.blockViews, this.state.blocks, block => {
-        const body = this.add.image(0, 0, "raider-easy").setScale(1 / DETAIL)
-          .setOrigin(.5, (HORNS + BLOCK_HEIGHT / 2) / (HORNS + BLOCK_HEIGHT));
-        const health = this.words(0, 12, "", 18, "#fff8e6");
-        const root = this.add.container((block.col + block.span / 2) * CELL, (block.row + .5) * CELL, [body, health]).setDepth(2);
+        const boss = block.kind === "boss";
+        const origin = (art.HEAD + art.SIZE / 2) / (art.HEAD + art.SIZE);
+        const body = this.add.image(0, 0, boss ? `boss-${block.variant}` : block.kind === "keg" ? "keg" : `${block.kind}-easy`)
+          .setScale(1 / DETAIL).setOrigin(.5, origin);
+        const health = this.words(0, 12, "", boss ? 20 : 18, "#fff8e6");
+        const parts = [body, health];
+        let aura;
+        if (block.kind === "shaman" || block.variant === "chief") {
+          aura = this.add.image(0, 0, "spark").setScale(block.span * 3.4, 3.4).setTint(PARTICLES.heal).setAlpha(.3).setBlendMode(Phaser.BlendModes.ADD);
+          parts.unshift(aura);
+        }
+        const [x, y] = centre(block);
+        const root = this.add.container(x, y, parts).setDepth(2);
         this.appear(root);
-        return { root, body, health, row: block.row, flashUntil: 0, shown: "" };
+        return { root, body, health, aura, row: block.row, flashUntil: 0, shown: "", phase: (block.col * 1.7 + this.state.wave) % 6 };
       }, (block, view) => {
         this.step(view, block.row);
-        const key = block.kind === "boss" ? "boss" : `${block.kind === "armored" ? "armored" : "raider"}-${this.level(block)}`;
-        if (view.body.texture.key !== key) view.body.setTexture(key);
-        const label = block.kind === "boss" ? `BOSS  ${block.hp}` : String(block.hp);
+        if (block.kind !== "boss" && block.kind !== "keg") {
+          const key = `${block.kind}-${this.level(block)}`;
+          if (view.body.texture.key !== key) view.body.setTexture(key);
+        }
+        const label = String(block.hp);
         if (view.shown !== label) {
           view.shown = label;
           view.health.setText(label);
         }
         const struck = this.clock < view.flashUntil;
         if (struck) view.body.setTintFill(0xffffff).setAlpha(.8);
+        else if (this.state.frost > 0) view.body.setTint(0x9fdcff).setAlpha(1);
         else view.body.clearTint().setAlpha(1);
-        view.body.setScale((struck ? .94 : 1) / DETAIL);
+        const bob = reducedMotion.matches || this.state.frost > 0 ? 0 : Math.sin(this.clock / 330 + view.phase);
+        view.body.y = bob * 1.3;
+        view.health.y = 12 + bob * 1.3;
+        view.body.setScale((struck ? .93 : 1) / DETAIL, (struck ? .93 : 1 + bob * .014) / DETAIL);
+        view.aura?.setAlpha(.22 + (reducedMotion.matches ? 0 : Math.sin(this.clock / 240) * .1));
       });
     }
 
     syncPickups() {
       this.syncViews(this.pickupViews, this.state.pickups, pickup => {
         const ring = this.picture(0, 0, "pickup");
-        const root = this.add.container((pickup.col + .5) * CELL, (pickup.row + .5) * CELL, [ring, this.words(0, 0, "+1", 15, "#dcffab")]).setDepth(3);
+        const root = this.add.container((pickup.col + .5) * CELL, (pickup.row + .5) * CELL, [ring, this.words(0, 0, "+1", 15, "#eaffc8")]).setDepth(3);
         return { root, ring, row: pickup.row };
       }, (pickup, view) => {
         this.step(view, pickup.row);
-        const pulse = reducedMotion.matches ? 0 : Math.sin(this.clock / 200) * .08;
+        const pulse = reducedMotion.matches ? 0 : Math.sin(this.clock / 200) * .09;
         view.ring.setScale((1 + pulse) / DETAIL);
       });
     }
 
+    arrowKey(arrow) {
+      if (arrow?.fire ?? this.state.fire > 0) return "arrow-fire";
+      if (arrow?.pierce ?? this.state.pierce > 0) return "arrow-pierce";
+      return this.state.boost > 0 ? "arrow-gold" : "arrow";
+    }
+
     syncArrows() {
       const blend = this.pending / TICK;
-      const key = this.state.boost > 0 ? "arrow-gold" : "arrow";
-      this.syncViews(this.arrowViews, this.state.flying, () => {
+      this.trails.clear();
+      this.syncViews(this.arrowViews, this.state.flying, arrow => {
         // The picture pivots near its head, which is where the arrow collides.
-        const root = this.add.image(0, 0, key).setScale(1 / DETAIL).setOrigin(.8, .5).setDepth(6);
-        return { root };
+        const root = this.add.image(0, 0, this.arrowKey(arrow)).setScale(1 / DETAIL).setOrigin(.8, .5).setDepth(6);
+        return { root, trail: [] };
       }, (arrow, view) => {
         const [fromX, fromY] = this.previous.get(arrow) ?? [arrow.x, arrow.y];
-        view.root.setPosition((fromX + (arrow.x - fromX) * blend) / UNIT, (fromY + (arrow.y - fromY) * blend) / UNIT);
-        view.root.setRotation(Math.atan2(arrow.vy, arrow.vx));
+        const x = (fromX + (arrow.x - fromX) * blend) / UNIT;
+        const y = (fromY + (arrow.y - fromY) * blend) / UNIT;
+        const key = this.arrowKey(arrow);
+        if (view.root.texture.key !== key) view.root.setTexture(key);
+        view.root.setPosition(x, y).setRotation(Math.atan2(arrow.vy, arrow.vx));
+        if (reducedMotion.matches) return;
+        view.trail.unshift([x, y]);
+        if (view.trail.length > 9) view.trail.pop();
+        const color = { "arrow-fire": 0xff6a1a, "arrow-pierce": 0x4fc8ff, "arrow-gold": 0xffc233, arrow: 0x9a8f72 }[key];
+        for (let index = 1; index < view.trail.length; index += 1) {
+          const fade = 1 - index / view.trail.length;
+          this.trails.lineStyle(1 + 3 * fade, color, .55 * fade)
+            .lineBetween(...view.trail[index - 1], ...view.trail[index]);
+        }
       });
     }
 
-    drawScene() {
+    drawScene(delta) {
       const { state } = this;
-      const danger = state.blocks.some(block => block.row >= sim.ROWS - 3);
-      this.lines.clear().lineStyle(danger ? 3 + Math.sin(this.clock / 125) : 1.5, danger ? 0xff6a4d : 0xe8c27a, danger ? 1 : .55);
+      const danger = this.playing && state.blocks.some(block => block.row >= sim.ROWS - 3);
+      const pulse = reducedMotion.matches ? 0 : Math.sin(this.clock / 125);
+      this.lines.clear().lineStyle(danger ? 3 + pulse : 1.5, danger ? 0xff6a4d : 0xe8c27a, danger ? 1 : .55);
       for (let x = 0; x < WIDTH; x += 18) this.lines.lineBetween(x, GATE_Y, Math.min(WIDTH, x + 10), GATE_Y);
+      // One glowing bar for every palisade standing.
+      for (let index = 0; index < Math.min(state.shields, 3); index += 1) {
+        this.lines.lineStyle(4, 0x9fd8ff, .85 + pulse * .15).lineBetween(0, GATE_Y + 3 + index * 6, WIDTH, GATE_Y + 3 + index * 6);
+      }
       this.gateText.setColor(danger ? "#ff9a83" : "#c9ad76");
+      this.vignette.setAlpha(danger ? .22 + pulse * .1 : 0);
 
       const x = state.launchX / UNIT;
       const velocity = state.phase === "flying" ? { vx: state.aimX, vy: state.aimY } : sim.velocity(this.angle);
       const facing = Math.atan2(velocity.vy, velocity.vx);
-      this.archer.x = x;
-      this.bow.setPosition(x, LAUNCH_Y - 12).setRotation(facing);
-      this.nocked.setVisible(state.phase === "aim")
+      this.recoil = Math.max(0, this.recoil - delta / 110);
+      this.archer.x = x - Math.cos(facing) * this.recoil * 2;
+      this.bow.setPosition(x - Math.cos(facing) * this.recoil * 4, LAUNCH_Y - 12 - Math.sin(facing) * this.recoil * 4).setRotation(facing);
+      this.nocked.setVisible(state.phase === "aim").setTexture(this.arrowKey())
         .setPosition(x + Math.cos(facing) * 16, LAUNCH_Y - 12 + Math.sin(facing) * 16).setRotation(facing);
       this.quiver.setText(`×${state.phase === "flying" ? state.queued : state.arrows}`).x = x + (x > WIDTH - 70 ? -42 : 42);
       const saving = this.waiting && this.clock - this.waitingSince > 300;
       this.speedText.setText(saving ? "SAVING…" : this.speed > 1 && state.phase === "flying" ? `▶▶ ×${this.speed}` : "");
+      this.drawCombo(delta);
       this.drawGuide();
 
       const teaching = this.canAim() && state.wave === 1 && !this.aiming;
@@ -582,25 +651,54 @@
       }
     }
 
-    // Dotted guide that follows wall bounces and stops at the first raider.
+    // The running hit count, drawn behind the raiders so it never hides them.
+    drawCombo(delta) {
+      const hits = this.state.volleyHits;
+      if (this.state.phase !== "flying" || hits < 5) {
+        this.combo.setAlpha(Math.max(0, this.combo.alpha - delta / 500));
+        return;
+      }
+      if (hits !== this.shownHits) {
+        this.shownHits = hits;
+        const multiplier = sim.multiplierFor(hits, this.state.banner);
+        this.combo.setText(`${hits} HITS\n×${multiplier}`).setColor(["#fff4d6", "#ffe29a", "#ffc65c", "#ff9a3d", "#ff6a4d"][multiplier - 1]);
+        if (!reducedMotion.matches) this.combo.setScale(1.16);
+      }
+      this.combo.setAlpha(.8).setScale(Math.max(1, this.combo.scale - delta / 900));
+    }
+
+    // Dotted aim guide. It stops at the first raider, or shows the bounce with Eagle Eye.
     drawGuide() {
       this.guide.clear();
       if (!this.canAim()) return;
       let { vx, vy } = sim.velocity(this.angle);
       let x = this.state.launchX;
       let y = sim.LAUNCH_Y;
+      let bouncesLeft = this.state.talents.eye ? 1 : 0;
+      let after = 0;
       const drift = reducedMotion.matches ? 0 : Math.floor(this.clock / 80) % 4;
-      for (let index = 1; index <= 150; index += 1) {
+      for (let index = 1; index <= 170; index += 1) {
+        let struck;
         if (x + vx < sim.RADIUS || x + vx > sim.WIDTH - sim.RADIUS) vx = -vx;
-        if (y + vy < sim.RADIUS) vy = -vy;
-        x += vx;
-        y += vy;
-        if (y > sim.LAUNCH_Y || sim.blockAt(this.state, x, y)) {
-          this.guide.lineStyle(2, 0xfff4d6, 1).strokeCircle(x / UNIT, y / UNIT, 6);
-          break;
+        else if ((struck = sim.blockAt(this.state, x + vx, y))) vx = -vx;
+        else x += vx;
+        if (y + vy < sim.RADIUS) {
+          vy = -vy;
+        } else {
+          const below = sim.blockAt(this.state, x, y + vy);
+          if (below) vy = -vy;
+          else y += vy;
+          struck ||= below;
         }
+        if (struck) {
+          this.guide.lineStyle(2, 0xfff4d6, 1).strokeCircle(x / UNIT, y / UNIT, 6);
+          if (!bouncesLeft) break;
+          bouncesLeft -= 1;
+          after = index;
+        }
+        if (y > sim.LAUNCH_Y || (after && index - after > 40)) break;
         if (index % 4 !== drift || index < 8) continue;
-        this.guide.fillStyle(0xfff4d6, (this.aiming ? 1 : .55) * (1 - index / 180));
+        this.guide.fillStyle(after ? 0x9fd8ff : 0xfff4d6, (this.aiming ? 1 : .55) * (1 - index / 200));
         this.guide.fillCircle(x / UNIT, y / UNIT, this.aiming ? 3 : 2.5);
       }
     }
@@ -631,8 +729,8 @@
       refresh: () => game.scale.refresh(),
       setFast: value => { arena.fast = value; },
       setSound: value => {
-        soundOn = value;
-        if (value) ensureAudio();
+        audio.setEnabled(value);
+        if (value && arena.playing) audio.music(arena.act);
       }
     };
   }

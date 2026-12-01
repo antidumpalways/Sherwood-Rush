@@ -25,7 +25,7 @@ function tempFolder() {
 
 // Aksi berikutnya dari pemain tiruan.
 function nextAction(state, turn = state.actions.length) {
-  return state.phase === 'upgrade' ? ['upgrade', 'quiver'] : ['fire', 150 + (turn * 370) % 1500];
+  return state.phase === 'upgrade' ? ['upgrade', state.offers[0]] : ['fire', 150 + (turn * 370) % 1500];
 }
 
 let port = 47831;
@@ -92,7 +92,7 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
 
 test('semua file game disajikan', async () => {
   const t = await setup();
-  for (const path of ['/', '/styles.css', '/sim.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js']) {
+  for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js']) {
     const response = await fetch(`${t.origin}${path}`, { headers: { Connection: 'close' } });
     assert.equal(response.status, 200, path);
     assert.ok((await response.arrayBuffer()).byteLength > 100, path);

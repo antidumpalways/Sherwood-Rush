@@ -4,10 +4,13 @@ import test from 'node:test';
 await import('./sim.js');
 const sim = globalThis.VolleySim;
 
+// Takes the wanted upgrade when it is offered, otherwise the first card.
+const pick = (state, wanted) => state.offers.includes(wanted) ? wanted : state.offers.find(id => id !== 'frost');
+
 function play(seed, angleFor, upgrade = 'quiver', limit = 200, check) {
   const state = sim.createGame(seed);
   for (let turn = 0; turn < limit && state.phase !== 'over'; turn++) {
-    if (state.phase === 'upgrade') sim.choose(state, upgrade);
+    if (state.phase === 'upgrade') assert.ok(sim.choose(state, pick(state, upgrade)));
     assert.ok(sim.fire(state, angleFor(turn)));
     while (state.phase === 'flying') {
       sim.step(state);
@@ -65,27 +68,170 @@ test('a boss arrives on wave 10', () => {
   assert.equal(sim.createWave('boss', 10).blocks.filter(block => block.kind === 'boss').length, 1);
 });
 
+// Puts a run at an upgrade screen with the wanted cards on offer.
+function offer(state, ...ids) {
+  state.phase = 'upgrade';
+  state.offers = ids;
+  return state;
+}
+
+const raider = (col, row, hp, extra) => ({ col, span: 1, row, hp, maxHp: hp, kind: 'raider', ...extra });
+
+// A run whose field holds only the given raiders.
+function field(blocks, extra) {
+  return Object.assign(sim.createGame('field'), { blocks, pickups: [] }, extra);
+}
+
 test('upgrades do what they say', () => {
   const state = sim.createGame('upgrade');
-  state.phase = 'upgrade';
-  assert.ok(sim.choose(state, 'quiver'));
+  assert.ok(sim.choose(offer(state, 'quiver'), 'quiver'));
   assert.equal(state.arrows, 8);
-  state.phase = 'upgrade';
-  assert.ok(sim.choose(state, 'broadhead'));
-  assert.equal(state.boost, 3);
-  state.phase = 'upgrade';
+  for (const [id, field, value] of [['broadhead', 'boost', 3], ['pierce', 'pierce', 2], ['fire', 'fire', 2],
+    ['frost', 'frost', 1], ['palisade', 'shields', 1], ['giant', 'giant', true], ['banner', 'banner', true]]) {
+    assert.ok(sim.choose(offer(state, id), id));
+    assert.equal(state[field], value, id);
+    assert.deepEqual(state.offers, []);
+  }
   const health = state.blocks.reduce((sum, block) => sum + block.hp, 0);
   const events = [];
-  assert.ok(sim.choose(state, 'rockfall', events));
+  assert.ok(sim.choose(offer(state, 'rockfall'), 'rockfall', events));
   assert.equal(state.blocks.length, 0);
   assert.equal(state.score, health * 10);
   assert.equal(state.arrows, 9);
   assert.deepEqual(events, [{ type: 'upgrade', upgrade: 'rockfall', points: health * 10 }]);
 });
 
+test('only an offered upgrade can be taken', () => {
+  const state = offer(sim.createGame('offered'), 'quiver', 'fire', 'frost');
+  assert.equal(sim.choose(state, 'palisade'), false);
+  assert.ok(sim.choose(state, 'fire'));
+  assert.equal(sim.choose(state, 'quiver'), false);
+});
+
+test('everyone on a seed is offered the same three different cards', () => {
+  const seen = new Set();
+  for (let wave = 0; wave <= 25; wave += 5) {
+    const offers = sim.offersFor(sim.createGame('shared'), wave);
+    assert.deepEqual(offers, sim.offersFor(sim.createGame('shared'), wave));
+    assert.equal(new Set(offers).size, 3);
+    offers.forEach(id => seen.add(id));
+  }
+  assert.ok(seen.size > 3);
+  for (let wave = 0; wave < 200; wave += 5) {
+    const offers = sim.offersFor({ seed: 'owned', giant: true, banner: true }, wave);
+    assert.ok(!offers.includes('giant') && !offers.includes('banner'));
+  }
+});
+
+test('an upgrade screen follows every fifth wave', () => {
+  const state = sim.createGame('fifth', { waveLimit: 0 });
+  state.shields = 99;
+  while (state.phase === 'aim') sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'upgrade');
+  assert.equal(state.wave, 6);
+  assert.deepEqual(state.offers, sim.offersFor(state, 5));
+});
+
+test('a palisade stops one breach', () => {
+  const state = field([raider(0, sim.ROWS - 2, 9999)], { shields: 1 });
+  const events = [];
+  sim.fire(state, 900);
+  while (state.phase === 'flying') sim.step(state, events);
+  assert.equal(state.phase, 'aim');
+  assert.equal(state.shields, 0);
+  assert.ok(events.some(event => event.type === 'shield'));
+  assert.ok(state.blocks.every(block => block.row < sim.ROWS - 1));
+});
+
+test('frost holds the raiders and brings no new wave', () => {
+  const state = field([raider(0, sim.ROWS - 2, 9999)], { frost: 1 });
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'aim');
+  assert.equal(state.wave, 1);
+  assert.equal(state.blocks[0].row, sim.ROWS - 2);
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'over');
+});
+
+test('a keg blasts its neighbours and sets off other kegs', () => {
+  const keg = (col, row) => raider(col, row, 1, { kind: 'keg', power: 50 });
+  const state = field([keg(3, 3), keg(4, 3), raider(5, 2, 40), raider(0, 3, 40)]);
+  const events = [];
+  sim.fire(state, 900);
+  while (state.phase === 'flying') sim.step(state, events);
+  assert.equal(events.filter(event => event.type === 'explode').length, 2);
+  assert.deepEqual(state.blocks.filter(block => block.row === 4 && block.col !== 0).length, 0);
+  assert.equal(state.blocks.find(block => block.col === 0 && block.row === 4).hp, 40);
+});
+
+test('a shield stops arrows from below unless they pierce', () => {
+  const shield = () => raider(3, 3, 100000, { kind: 'shield' });
+  const plain = field([shield()]);
+  sim.apply(plain, ['fire', 900]);
+  assert.equal(plain.blocks.find(block => block.kind === 'shield' && block.row === 4).hp, 100000);
+  const pierced = field([shield()], { pierce: 1 });
+  sim.apply(pierced, ['fire', 900]);
+  assert.ok(pierced.blocks.find(block => block.kind === 'shield' && block.row === 4).hp < 100000);
+});
+
+test('a shaman heals its neighbours but not itself', () => {
+  const state = field([
+    raider(0, 2, 100, { hp: 10 }),
+    raider(1, 2, 100, { hp: 10, kind: 'shaman' }),
+    raider(5, 2, 100, { hp: 10 })
+  ], { arrows: 0 });
+  sim.apply(state, ['fire', 900]);
+  const at = col => state.blocks.find(block => block.col === col && block.row === 3).hp;
+  assert.deepEqual([at(0), at(1), at(5)], [35, 10, 10]);
+});
+
+test('fire, giant slayer and the war banner add damage and score', () => {
+  const burning = field([raider(3, 3, 100), raider(4, 3, 100)], { fire: 1, arrows: 1 });
+  sim.apply(burning, ['fire', 900]);
+  assert.ok(burning.blocks.find(block => block.col === 4 && block.row === 4).hp < 100);
+  const armored = () => field([raider(3, 3, 1000, { kind: 'armored' })], { arrows: 1 });
+  const [normal, giant] = [armored(), Object.assign(armored(), { giant: true })];
+  sim.apply(normal, ['fire', 900]);
+  sim.apply(giant, ['fire', 900]);
+  assert.ok(giant.score > normal.score);
+  assert.equal(sim.multiplierFor(12, false), 2);
+  assert.equal(sim.multiplierFor(12, true), 3);
+});
+
+test('talents change the start of a run, within their limits', () => {
+  const state = sim.createGame('talent', { talents: { quiver: 99, eye: 1, headstart: 1 } });
+  assert.equal(state.arrows, 8);
+  assert.equal(state.phase, 'upgrade');
+  assert.equal(state.offers.length, 3);
+  assert.ok(sim.choose(state, state.offers[0]));
+  assert.equal(state.phase, 'aim');
+  assert.equal(sim.createGame('talent').arrows, 5);
+});
+
+test('every new raider appears, and bosses take turns', () => {
+  const kinds = new Set();
+  for (let wave = 1; wave <= 30; wave += 1) {
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      for (const block of sim.createWave(seed, wave).blocks) kinds.add(block.variant ?? block.kind);
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['armored', 'chief', 'keg', 'raider', 'shaman', 'shield', 'warden', 'warlord']);
+  assert.ok(sim.createWave('a', 5).blocks.every(block => ['raider'].includes(block.kind)));
+});
+
+test('a run saved under older rules can continue', () => {
+  const old = sim.createGame('old', { waveLimit: 30 });
+  for (const name of ['pierce', 'fire', 'frost', 'shields', 'giant', 'banner', 'offers', 'talents']) delete old[name];
+  Object.assign(old, { wave: 6, phase: 'upgrade' });
+  const state = sim.restore(old);
+  assert.equal(state.offers.length, 3);
+  assert.ok(sim.choose(state, state.offers[0]));
+  assert.ok(sim.apply(state, ['fire', 900]));
+});
+
 test('a replay includes upgrade rewards', () => {
   const state = play('crush', sweep, 'rockfall');
-  assert.ok(state.actions.some(([type, value]) => type === 'upgrade' && value === 'rockfall'));
+  assert.ok(state.actions.some(([type]) => type === 'upgrade'));
   assert.equal(sim.replay('crush', state.actions).score, state.score);
 });
 
@@ -118,11 +264,11 @@ test('a raider crossing the gate loses even on the last wave', () => {
 test('a saved state continues exactly like the original', () => {
   const state = sim.createGame('saved', { waveLimit: sim.MATCH_WAVES });
   for (let turn = 0; turn < 6; turn++) {
-    sim.apply(state, state.phase === 'upgrade' ? ['upgrade', 'quiver'] : ['fire', sweep(turn)]);
+    sim.apply(state, state.phase === 'upgrade' ? ['upgrade', state.offers[0]] : ['fire', sweep(turn)]);
   }
   const copy = JSON.parse(JSON.stringify(state));
   for (let turn = 6; turn < 14 && state.phase !== 'over'; turn++) {
-    const action = state.phase === 'upgrade' ? ['upgrade', 'rockfall'] : ['fire', sweep(turn)];
+    const action = state.phase === 'upgrade' ? ['upgrade', state.offers[1]] : ['fire', sweep(turn)];
     assert.ok(sim.apply(state, action) && sim.apply(copy, action));
   }
   assert.deepEqual(copy, JSON.parse(JSON.stringify(state)));

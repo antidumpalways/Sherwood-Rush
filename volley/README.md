@@ -9,7 +9,7 @@ Game bidik-pantul bergiliran, dirender dengan Phaser 3.90.0. Tanpa timer: gilira
 
 ## Menu
 
-Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, History, How to Play, Back to Funtico.
+Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, Talents, History, How to Play, Back to Funtico.
 
 ## Akhir permainan
 
@@ -28,18 +28,39 @@ Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, History, How to
 - Geser untuk membidik, lepas untuk menembak. Lepas di bawah pemanah untuk batal.
 - Keyboard: panah kiri/kanan membidik (Shift lebih cepat), Space menembak.
 - Angka pada penyerbu adalah sisa kekuatannya. Ambil `+1` untuk tambah panah.
-- Tiap 5 gelombang pilih satu upgrade gratis (berlaku untuk run itu saja):
-  - Quiver: +3 panah.
-  - Broadheads: damage ganda selama 3 tembakan.
-  - Rockfall: hancurkan baris terdekat, dapat 10 poin per nyawa yang hancur, +1 panah.
-- Tiap 10 gelombang muncul boss.
+- Tiap 5 gelombang pilih satu dari 3 upgrade. Pilihannya sama untuk semua pemain pada seed yang sama.
+- Tiap 10 gelombang muncul boss: Warlord (10), Iron Warden berperisai (20), Blood Chief penyembuh (30).
 - Setiap 10 pantulan kena dalam satu tembakan menaikkan pengali skor sampai ×5.
+
+## Upgrade run
+
+| Upgrade | Efek |
+|---|---|
+| Quiver | +3 panah |
+| Broadheads | Damage ganda, 3 tembakan |
+| Rockfall | Hancurkan baris terdekat, 10 poin per nyawa, +1 panah |
+| Piercing Arrows | Menembus raider pertama (termasuk perisai), 2 tembakan |
+| Fire Arrows | Kena pertama membakar raider di sekitarnya, 2 tembakan |
+| Deep Frost | Raider diam dan tidak ada gelombang baru, 1 tembakan |
+| Palisade | Menahan satu jebolan gerbang |
+| Giant Slayer | Damage ganda ke armored dan boss, sepanjang run |
+| War Banner | Pengali skor naik tiap 6 kena, sepanjang run |
+
+## Raider
+
+Armored (nyawa ganda, mulai gelombang 8), Powder Keg (meledak, mulai 6), Shaman (menyembuhkan tetangga, mulai 12), Shieldbearer (panah dari bawah memantul tanpa damage, mulai 16).
+
+## Talent permanen
+
+Koin didapat dari Practice dan Daily, disimpan di browser. Talent hanya berlaku di Practice: Deep Quiver (+1 panah, 3 level), Eagle Eye (garis bidik menunjukkan pantulan pertama), Plunder (+20% koin, 3 level), Head Start (pilih upgrade sebelum gelombang 1). Karena disimpan di browser, koin bisa diubah pemain; jangan dipakai untuk hadiah atau pembelian tanpa penyimpanan di server.
 
 ## Struktur
 
 - `sim.js`: aturan game, deterministik, dipakai browser dan server.
 - `../funtico-run-store.mjs`: penyimpanan run room di server.
-- `arena.js`: Phaser (gambar, animasi, input, suara). Semua gambar dibuat lewat kode.
+- `arena.js`: Phaser (animasi, efek, input).
+- `art.js`: semua gambar, dibuat lewat kode.
+- `audio.js`: efek suara dan musik, disintesis lewat WebAudio.
 - `app.js`: loading, lobby, rooms, daftar kompetisi, riwayat, koneksi server.
 - `vendor/phaser.min.js`: Phaser 3.90.0 (lisensi MIT, dari cdn.jsdelivr.net/npm/phaser@3.90.0).
 

@@ -4,19 +4,49 @@
 
   const sim = globalThis.VolleySim;
   // Bump the version whenever the rules change, so old scores are not compared.
-  const BEST_KEY = "sherwood-volley-best-v3";
+  const BEST_KEY = "sherwood-volley-best-v4";
   const SOLO_KEY = "sherwood-volley-solo";
   // Lets a reloaded tab continue its Funtico session.
   const SESSION_KEY = "sherwood-volley-session";
   const HISTORY_KEY = "sherwood-volley-history";
   const SOUND_KEY = "sherwood-volley-sound";
+  // Coins, talents and the raiders already introduced.
+  const PROGRESS_KEY = "sherwood-volley-progress";
+  const RESULT_DELAY = 1500;
   const REQUEST_LIMIT = 40 * 1000;
   const MINIMUM_LOADING = 1200;
   const element = id => document.getElementById(id);
   const scoreFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const roomTiers = [{ id: 3, name: "Explorer" }, { id: 0, name: "Contender" }, { id: 1, name: "Challenger" }, { id: 2, name: "Champion" }];
-  const panels = ["startScreen", "roomsScreen", "competitionScreen", "upgradeScreen", "resultScreen"];
+  const panels = ["startScreen", "roomsScreen", "competitionScreen", "upgradeScreen", "talentsScreen", "resultScreen"];
+  const UPGRADES = {
+    quiver: { name: "Quiver", text: "+3 arrows", lasts: "Whole run" },
+    broadhead: { name: "Broadheads", text: "Arrows deal double damage", lasts: "3 volleys" },
+    rockfall: { name: "Rockfall", text: "Crush the closest row, score it, +1 arrow", lasts: "Instant" },
+    pierce: { name: "Piercing Arrows", text: "Pass through the first raider hit, even shields", lasts: "2 volleys" },
+    fire: { name: "Fire Arrows", text: "The first hit also burns the neighbours", lasts: "2 volleys" },
+    frost: { name: "Deep Frost", text: "Raiders stand still and no new wave comes", lasts: "1 volley" },
+    palisade: { name: "Palisade", text: "Stops one breach and clears the raiders at the gate", lasts: "Until used" },
+    giant: { name: "Giant Slayer", text: "Double damage to armored raiders and bosses", lasts: "Whole run" },
+    banner: { name: "War Banner", text: "The combo multiplier rises every 6 hits, not 10", lasts: "Whole run" }
+  };
+  const TALENTS = [
+    { id: "quiver", name: "Deep Quiver", text: "Start with one more arrow per level", costs: [150, 400, 900] },
+    { id: "eye", name: "Eagle Eye", text: "The aim guide also shows the first bounce", costs: [300] },
+    { id: "plunder", name: "Plunder", text: "Earn 20% more coins per level", costs: [200, 500, 1000] },
+    { id: "headstart", name: "Head Start", text: "Pick one upgrade before wave 1", costs: [600] }
+  ];
+  // Shown the first time each kind of raider appears.
+  const INTRODUCTIONS = {
+    keg: "Powder Keg: break it to blast its neighbours",
+    armored: "Armored raider: twice the health",
+    shaman: "Shaman heals its neighbours. Break it first!",
+    shield: "Shieldbearer: hit its side or top, not below",
+    warlord: "Boss! Trap your arrows above it",
+    warden: "Iron Warden is shielded below. Get behind it!",
+    chief: "Blood Chief heals itself. Hit it hard!"
+  };
   const gameFrame = element("gameFrame");
   const roomChoices = element("roomChoices");
   const roomStatus = element("roomStatus");
@@ -43,6 +73,9 @@
   let pendingRoom = null;
   let savedSolo = null;
   let notice = "";
+  let progress = { coins: 0, talents: {}, seen: [] };
+  let introducing = "";
+  let resultTimer;
   let soundOn = true;
   let bestScore = 0;
   let runHistory = [];
@@ -53,6 +86,13 @@
       bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
       const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
       if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
+      const kept = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null");
+      if (kept) {
+        progress = {
+          coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents },
+          seen: Array.isArray(kept.seen) ? kept.seen : []
+        };
+      }
       const solo = JSON.parse(localStorage.getItem(SOLO_KEY) || "null");
       if (solo?.rules === sim.RULES && Array.isArray(solo.state?.blocks)) savedSolo = solo;
     } catch {
@@ -88,6 +128,10 @@
     }
   }
 
+  function saveProgress() {
+    save(PROGRESS_KEY, JSON.stringify(progress));
+  }
+
   function showPanel(name) {
     for (const id of panels) element(id).hidden = id !== name;
   }
@@ -112,8 +156,11 @@
     if (!arena.playing || state.phase === "upgrade") return "";
     if (state.phase === "flying") return state.wave === 1 ? "Every bounce takes 1 off a raider's number" : "";
     if (state.waveLimit && state.wave >= state.waveLimit) return "Last wave! Keep the gate through this shot to win";
+    const unseen = state.blocks.map(block => block.variant ?? block.kind)
+      .find(kind => INTRODUCTIONS[kind] && !progress.seen.includes(kind));
+    introducing = unseen ?? "";
+    if (unseen) return INTRODUCTIONS[unseen];
     if (state.blocks.some(block => block.row >= sim.ROWS - 3)) return "Danger! Break the lowest raiders first";
-    if (state.blocks.some(block => block.kind === "boss")) return "Boss! Trap your arrows above it";
     return [
       "Drag to aim, release to shoot",
       "Raiders step closer after every shot",
@@ -130,22 +177,127 @@
     element("bossHint").textContent = state.waveLimit && state.wave >= state.waveLimit ? "Final wave"
       : state.wave % 10 === 0 ? "Boss wave" : `Boss at ${Math.ceil(state.wave / 10) * 10}`;
     element("arrows").textContent = state.arrows;
-    element("boostStatus").textContent = state.boost > 0 ? `Broadheads ×${state.boost}` : "—";
+    const nextUpgrade = Math.ceil(state.wave / 5) * 5;
+    element("upgradeHint").textContent = state.waveLimit && nextUpgrade >= state.waveLimit
+      ? "Hold the gate" : `Upgrade after ${nextUpgrade}`;
+    showEffects(state);
     const text = arena.playing && notice ? notice : tip(state);
     if (element("tip").textContent !== text) element("tip").textContent = text;
     element("tip").classList.toggle("warning", Boolean(notice));
     element("tip").hidden = !text;
   }
 
+  function showEffects(state) {
+    const active = [
+      ["broadhead", state.boost], ["pierce", state.pierce], ["fire", state.fire], ["frost", state.frost],
+      ["palisade", state.shields], ["giant", state.giant], ["banner", state.banner]
+    ].filter(([, amount]) => amount);
+    const list = element("effects");
+    list.hidden = !active.length;
+    const signature = active.join();
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
+    list.replaceChildren(...active.map(([id, amount]) => {
+      const item = document.createElement("li");
+      item.dataset.upgrade = id;
+      item.title = UPGRADES[id].name;
+      item.append(icon(`icon-${id}`), amount === true ? UPGRADES[id].name : `${UPGRADES[id].name} ×${amount}`);
+      return item;
+    }));
+  }
+
+  function icon(name) {
+    const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const symbol = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    picture.setAttribute("class", "crest");
+    picture.setAttribute("aria-hidden", "true");
+    symbol.setAttribute("href", `#${name}`);
+    picture.append(symbol);
+    return picture;
+  }
+
   function setNotice(text) {
     notice = text;
-    element("upgradeStatus").textContent = text || "Free, and it lasts for this run only.";
+    element("upgradeStatus").textContent = text || "Pick one. It lasts for this run only.";
     updateHud();
+  }
+
+  // The three cards offered by the current run.
+  function showUpgrades() {
+    const cards = arena.state.offers.map(id => {
+      const { name, text, lasts } = UPGRADES[id];
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "upgrade-card";
+      card.dataset.upgrade = id;
+      const title = document.createElement("b");
+      title.textContent = name;
+      const detail = document.createElement("small");
+      detail.textContent = text;
+      const duration = document.createElement("em");
+      duration.textContent = lasts;
+      card.append(icon(`icon-${id}`), title, detail, duration);
+      card.addEventListener("click", () => void pickUpgrade(id));
+      return card;
+    });
+    element("upgradeChoices").replaceChildren(...cards);
+    showPanel("upgradeScreen");
+    element("upgradeTitle").focus({ preventScroll: true });
+  }
+
+  async function pickUpgrade(id) {
+    const cards = [...element("upgradeChoices").children];
+    cards.forEach(card => { card.disabled = true; });
+    const chosen = await arena.choose(id);
+    cards.forEach(card => { card.disabled = false; });
+    if (!chosen) return;
+    showPanel();
+    updateHud();
+    arena.focus();
+  }
+
+  function renderTalents() {
+    element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
+    element("talentList").replaceChildren(...TALENTS.map(talent => {
+      const level = Math.min(progress.talents[talent.id] || 0, talent.costs.length);
+      const cost = talent.costs[level];
+      const item = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = talent.name;
+      const pips = document.createElement("span");
+      pips.className = "pips";
+      pips.textContent = "●".repeat(level) + "○".repeat(talent.costs.length - level);
+      pips.setAttribute("aria-label", `Level ${level} of ${talent.costs.length}`);
+      const detail = document.createElement("small");
+      detail.textContent = talent.text;
+      const buy = roomButton(cost === undefined ? "MAXED" : `BUY · ${scoreFormat.format(cost)}`, () => {
+        if (progress.coins < cost) return;
+        progress.coins -= cost;
+        progress.talents[talent.id] = level + 1;
+        saveProgress();
+        renderTalents();
+        element("talentsTitle").focus({ preventScroll: true });
+      }, true);
+      buy.disabled = cost === undefined || progress.coins < cost;
+      item.append(title, pips, detail, buy);
+      return item;
+    }));
+  }
+
+  function openTalents() {
+    if (busy || arena.playing) return;
+    leaveResult();
+    showView("arena");
+    renderTalents();
+    showPanel("talentsScreen");
+    element("talentsTitle").focus({ preventScroll: true });
   }
 
   // next is { mode, id, name }. Options start a new run or continue a saved state.
   function beginRun(next, seed, options) {
+    clearTimeout(resultTimer);
     run = next;
+    introducing = "";
     showView("arena");
     showPanel();
     explorerStatus.hidden = true;
@@ -161,7 +313,7 @@
   function startSolo(mode) {
     if (busy || arena.playing) return;
     const seed = mode === "daily" ? dailySeed() : `practice-${crypto.getRandomValues(new Uint32Array(1))[0]}`;
-    beginRun({ mode }, seed, { waveLimit: mode === "daily" ? sim.MATCH_WAVES : 0 });
+    beginRun({ mode }, seed, mode === "daily" ? { waveLimit: sim.MATCH_WAVES } : { talents: progress.talents });
   }
 
   function continueSolo() {
@@ -176,6 +328,11 @@
 
   // Called after every settled move, so a closed tab loses at most the shot in the air.
   function settled() {
+    if (introducing) {
+      progress.seen.push(introducing);
+      introducing = "";
+      saveProgress();
+    }
     if (run.mode !== "room" && arena.state.phase !== "over") saveSolo(arena.state);
   }
 
@@ -234,6 +391,14 @@
     save(BEST_KEY, String(bestScore));
     save(HISTORY_KEY, JSON.stringify(runHistory));
 
+    const coins = isRoom ? 0 : Math.round((state.wave * 10 + Math.floor(state.score / 1000)) * (1 + .2 * (state.talents?.plunder || 0)));
+    if (coins) {
+      progress.coins += coins;
+      saveProgress();
+    }
+    element("resultCoins").hidden = !coins;
+    element("resultCoins").textContent = `+${scoreFormat.format(coins)} coins · spend them in Talents`;
+
     element("resultTitle").textContent = state.won ? "THE GATE HELD" : "THE GATE HAS FALLEN";
     element("resultReason").textContent = state.won
       ? `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(sim.VICTORY_BONUS)}.`
@@ -251,13 +416,17 @@
     rankButton.disabled = true;
     retryButton.hidden = true;
     explorerResult.hidden = true;
-    // The arena stays visible behind the result so the last volley can be seen.
-    element("runHud").hidden = true;
-    element("runControls").hidden = true;
-    element("exitRunButton").hidden = true;
     element("tip").hidden = true;
-    showPanel("resultScreen");
-    element("finalScore").focus({ preventScroll: true });
+    element("exitRunButton").hidden = true;
+    // The arena stays in view for a moment so the ending can be watched.
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    clearTimeout(resultTimer);
+    resultTimer = setTimeout(() => {
+      element("runHud").hidden = true;
+      element("runControls").hidden = true;
+      showPanel("resultScreen");
+      element("finalScore").focus({ preventScroll: true });
+    }, still ? 0 : RESULT_DELAY);
     if (isRoom) void submitRun(run.id);
   }
 
@@ -541,6 +710,7 @@
   }
 
   function leaveResult() {
+    clearTimeout(resultTimer);
     arena.stop();
     setRunInterface(false);
   }
@@ -729,7 +899,8 @@
     element("hallButton").addEventListener("click", () => void openCompetition("hall"));
     element("historyTab").addEventListener("click", openHistory);
     element("viewHistoryButton").addEventListener("click", openHistory);
-    for (const id of ["brandButton", "roomsBack", "competitionBack", "historyBackButton", "resultLobbyButton"]) {
+    element("talentsButton").addEventListener("click", openTalents);
+    for (const id of ["brandButton", "roomsBack", "competitionBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
       element(id).addEventListener("click", goToLobby);
     }
     restartButton.addEventListener("click", () => {
@@ -737,16 +908,6 @@
       else startSolo(run.mode);
     });
     rankButton.addEventListener("click", () => void checkRank());
-    const upgrades = [...document.querySelectorAll("[data-upgrade]")];
-    upgrades.forEach(button => button.addEventListener("click", async () => {
-      upgrades.forEach(other => { other.disabled = true; });
-      const chosen = await arena.choose(button.dataset.upgrade);
-      upgrades.forEach(other => { other.disabled = false; });
-      if (!chosen) return;
-      showPanel();
-      updateHud();
-      arena.focus();
-    }));
     element("exitRunButton").addEventListener("click", openExit);
     exitDialog.addEventListener("close", () => {
       if (!arena.playing || exitDialog.returnValue !== "leave") return;
@@ -835,10 +996,7 @@
       onChange: () => updateHud(),
       onCommit: commitTurn,
       onSettled: settled,
-      onUpgrade() {
-        showPanel("upgradeScreen");
-        element("upgradeTitle").focus({ preventScroll: true });
-      },
+      onUpgrade: showUpgrades,
       onOver: () => finishRun()
     });
   } catch {
