@@ -239,6 +239,30 @@
     circle(paint, radius, radius, radius, fill);
   }
 
+  // Expressions are drawn over the eyes of a raider: closed for a blink, squeezed when hit.
+  function expression(paint, middle, color, hurt) {
+    for (const side of [-1, 1]) {
+      const x = middle + side * 9;
+      const y = HEAD + 21;
+      circle(paint, x, y, 5.6, color);
+      if (hurt) line(paint, [[x + side * 4, y - 3.5], [x - side * 2.5, y], [x + side * 4, y + 3.5]], "#1a0f08", 2.4);
+      else line(paint, [[x - 4.5, y], [x, y + 1.8], [x + 4.5, y]], "#1a0f08", 2.2);
+    }
+  }
+
+  // Cracks show that a raider is close to breaking.
+  function cracks(paint) {
+    const top = HEAD;
+    for (const points of [
+      [[8, top + 4], [15, top + 13], [11, top + 19], [17, top + 27]],
+      [[SIZE - 6, top + 14], [SIZE - 14, top + 19], [SIZE - 10, top + 27]],
+      [[SIZE / 2 + 4, top + 1], [SIZE / 2 - 1, top + 9], [SIZE / 2 + 5, top + 13]]
+    ]) {
+      line(paint, points, "rgba(20,8,4,.75)", 2);
+      line(paint, points.map(([x, y]) => [x + 1.3, y]), "rgba(255,235,200,.35)", 1);
+    }
+  }
+
   // Each entry is [key, width, height, paint].
   function textures() {
     const list = THEMES.map((theme, act) => [`backdrop-${act}`, WIDTH, HEIGHT, paint => backdrop(paint, theme)]);
@@ -256,14 +280,7 @@
         circle(paint, 12, 23, 1.4, "#22140c");
         circle(paint, 18, 23, 1.4, "#22140c");
       }],
-      ["bow", 48, 48, paint => {
-        paint.strokeStyle = "#e8c27a";
-        paint.lineWidth = 4.5;
-        paint.beginPath();
-        paint.arc(28, 24, 18, -1.15, 1.15);
-        paint.stroke();
-        line(paint, [[35.4, 7.6], [30, 24], [35.4, 40.4]], "rgba(255,244,214,.8)", 1);
-      }],
+      ["crack", SIZE, SIZE + HEAD, cracks],
       ["pickup", 48, 48, paint => {
         glow(paint, 24, "rgba(182,242,106,.55)");
         paint.strokeStyle = "#c8ff80";
@@ -299,6 +316,13 @@
     const wide = 3 * CELL - sim.PAD * 2 / UNIT;
     for (const variant of Object.keys(BOSSES)) {
       list.push([`boss-${variant}`, wide, SIZE + HEAD, paint => boss(paint, wide, variant)]);
+    }
+    for (const [group, colors, width] of [
+      ...Object.entries(LEVELS).map(([level, shades]) => [level, shades, SIZE]),
+      ...Object.entries(BOSSES).map(([variant, shades]) => [variant, shades, wide])
+    ]) {
+      list.push([`blink-${group}`, width, SIZE + HEAD, paint => expression(paint, width / 2, colors[1], false)]);
+      list.push([`hurt-${group}`, width, SIZE + HEAD, paint => expression(paint, width / 2, colors[1], true)]);
     }
     return list;
   }

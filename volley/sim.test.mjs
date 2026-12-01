@@ -273,3 +273,52 @@ test('a saved state continues exactly like the original', () => {
   }
   assert.deepEqual(copy, JSON.parse(JSON.stringify(state)));
 });
+
+test('a campaign level starts from its own settings', () => {
+  sim.LEVELS.forEach((level, index) => {
+    const state = sim.createGame(`campaign-${index + 1}`, { level: index + 1 });
+    assert.equal(state.waveLimit, level.waves);
+    assert.equal(state.arrows, level.arrows);
+    for (let wave = 1; wave <= level.waves; wave += 1) {
+      for (const block of sim.createWave(state.seed, wave, index + 1).blocks) {
+        if (block.kind === 'boss') assert.ok(wave === level.waves && block.variant === level.boss);
+        else assert.ok(block.kind === 'raider' || level.kinds.includes(block.kind), `${level.name}: ${block.kind}`);
+      }
+    }
+    if (level.boss) assert.ok(sim.createWave(state.seed, level.waves, index + 1).blocks.some(block => block.variant === level.boss));
+  });
+});
+
+test('a level is won only when no wave is left and the field is clear', () => {
+  const state = sim.createGame('campaign-1', { level: 1 });
+  Object.assign(state, { wave: state.waveLimit, blocks: [raider(0, 2, 99999)], pickups: [] });
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'aim');
+  assert.equal(state.wave, state.waveLimit);
+  assert.equal(state.blocks.length, 1);
+  Object.assign(state, { blocks: [raider(3, 3, 1)] });
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.won, true);
+  assert.equal(sim.stars(state), 3);
+});
+
+test('stars fall as a level takes more volleys', () => {
+  const done = volleys => sim.stars({ level: 1, won: true, waveLimit: 4, volleys });
+  assert.deepEqual([4, 5, 6, 7, 8].map(done), [3, 3, 2, 2, 1]);
+  assert.equal(sim.stars({ level: 1, won: false, waveLimit: 4, volleys: 4 }), 0);
+});
+
+test('rockfall can finish a level', () => {
+  const state = sim.createGame('campaign-2', { level: 2 });
+  Object.assign(state, { wave: state.waveLimit, phase: 'upgrade', offers: ['rockfall'], blocks: [raider(0, 4, 5)] });
+  assert.ok(sim.apply(state, ['upgrade', 'rockfall']));
+  assert.equal(state.phase, 'over');
+  assert.equal(state.won, true);
+});
+
+test('broken raiders are counted for missions', () => {
+  const state = field([raider(3, 3, 1, { kind: 'keg', power: 50 }), raider(4, 3, 10, { kind: 'shaman' })]);
+  sim.apply(state, ['fire', 900]);
+  assert.deepEqual(state.stats, { keg: 1, shaman: 1, shield: 0, boss: 0 });
+  assert.equal(state.volleys, 1);
+});

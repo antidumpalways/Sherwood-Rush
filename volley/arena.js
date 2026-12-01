@@ -23,6 +23,8 @@
     easy: 0x6dbb54, tough: 0xeaa642, deadly: 0xe05a49, boss: 0xd65a97, wood: 0xa86b35,
     pickup: 0xc8ff80, fire: 0xff8a2a, frost: 0xbdeaff, gold: 0xffd35c, steel: 0xdbe6ee, heal: 0x8dffc4
   };
+  // Particle sprites loaded from files. The drawn glow replaces any that fail to load.
+  const SPRITES = ["smoke", "fire", "flame", "spark", "ring", "dirt", "star"];
   const BOSS_NAMES = { warlord: "THE WARLORD", warden: "THE IRON WARDEN", chief: "THE BLOOD CHIEF" };
   const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
   const UPGRADE_CALLS = {
@@ -33,13 +35,18 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const format = new Intl.NumberFormat("en-US");
 
-  const actFor = wave => Math.max(0, Math.min(2, Math.floor((wave - 1) / 10)));
+  // Endless runs change scenery every 10 waves, the campaign every 4 levels.
+  const actFor = state => Math.max(0, Math.min(2, Math.floor(state.level ? (state.level - 1) / 4 : (state.wave - 1) / 10)));
   const centre = block => [(block.col + block.span / 2) * CELL, (block.row + .5) * CELL];
 
   class Preload extends Phaser.Scene {
     constructor(hooks) {
       super("preload");
       this.hooks = hooks;
+    }
+
+    preload() {
+      for (const name of SPRITES) this.load.image(`fx-${name}`, `assets/fx/${name}.png`);
     }
 
     create() {
@@ -77,7 +84,8 @@
       this.guide = this.add.graphics().setDepth(4);
       this.trails = this.add.graphics().setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
       this.archer = this.picture(WIDTH / 2, HEIGHT - 22, "archer").setDepth(5);
-      this.bow = this.picture(WIDTH / 2, LAUNCH_Y - 12, "bow").setDepth(6);
+      // The bow is drawn every frame so that its string can be pulled.
+      this.bow = this.add.graphics().setDepth(6);
       this.nocked = this.picture(WIDTH / 2, LAUNCH_Y - 12, "arrow").setDepth(7);
       this.quiver = this.words(0, LAUNCH_Y - 8, "", 13, "#fff4d6").setDepth(7).setBackgroundColor("rgba(0,0,0,.55)").setPadding(7, 3);
       this.finger = this.picture(0, 0, "finger").setDepth(8).setVisible(false);
@@ -88,10 +96,16 @@
           emitting: false, speed: { min: 40, max: 210 }, lifespan: { min: 350, max: 700 }, gravityY: 280,
           rotate: { min: 0, max: 360 }, scale: { start: .7, end: .1 }, alpha: { start: 1, end: 0 }, tint
         }).setDepth(8)]));
-      this.sparks = this.add.particles(0, 0, "spark", {
-        emitting: false, speed: { min: 20, max: 120 }, lifespan: 260, scale: { start: .45, end: 0 },
-        alpha: { start: .9, end: 0 }, blendMode: "ADD"
-      }).setDepth(8);
+      const spray = (name, config, depth = 8) => this.add.particles(0, 0, this.sprite(name),
+        { emitting: false, rotate: { min: 0, max: 360 }, ...config }).setDepth(depth);
+      this.sprays = {
+        spark: spray("spark", { speed: { min: 20, max: 120 }, lifespan: 260, scale: { start: .3, end: 0 }, blendMode: "ADD" }),
+        smoke: spray("smoke", { speed: { min: 8, max: 55 }, lifespan: 750, scale: { start: .25, end: .75 }, alpha: { start: .55, end: 0 } }, 7),
+        fire: spray("fire", { speed: { min: 30, max: 170 }, lifespan: 480, scale: { start: .55, end: .1 }, tint: [0xffd060, 0xff8a2a, 0xff4a14], blendMode: "ADD" }),
+        flame: spray("flame", { speed: { min: 8, max: 45 }, gravityY: -150, lifespan: 560, rotate: 0, scale: { start: .38, end: .08 }, tint: [0xffd060, 0xff7a20], blendMode: "ADD" }),
+        dirt: spray("dirt", { speed: { min: 60, max: 210 }, gravityY: 380, lifespan: 700, scale: { start: .3, end: .08 }, tint: 0xcf9b6a }),
+        star: spray("star", { speed: { min: 20, max: 110 }, lifespan: 950, scale: { start: .38, end: 0 }, tint: [0xffe29a, 0xffffff], blendMode: "ADD" })
+      };
       this.popups = Array.from({ length: 36 }, () => ({ text: this.words(0, 0, "-1", 14, "#ffffff").setDepth(9).setVisible(false), life: 0 }));
       this.blockViews = new Map();
       this.pickupViews = new Map();
@@ -118,6 +132,14 @@
       this.game.canvas.tabIndex = 0;
       this.game.canvas.setAttribute("aria-label", "Game field. Drag to aim and release to shoot. Keyboard: left and right arrows aim, space shoots.");
       this.hooks.onReady();
+    }
+
+    sprite(name) {
+      return this.textures.exists(`fx-${name}`) ? `fx-${name}` : "spark";
+    }
+
+    spray(name, x, y, count) {
+      if (!reducedMotion.matches) this.sprays[name].explode(count, x, y);
     }
 
     picture(x, y, key) {
@@ -151,10 +173,17 @@
       this.waiting = false;
       this.waitingSince = 0;
       this.recoil = 0;
+      this.pull = 0;
+      this.slow = 0;
+      this.cheer = 0;
+      this.fall = 0;
+      this.lastBoom = -1000;
+      this.cameras.main.setZoom(DETAIL);
       this.shownHits = 0;
       this.queue = 0;
       this.previous = new Map();
-      this.act = actFor(this.state.wave);
+      this.act = actFor(this.state);
+      this.finalShown = this.state.level > 0 && this.state.wave >= this.state.waveLimit;
       this.tweens.killTweensOf([this.overlay, this.flash, this.frostVeil, this.combo]);
       this.backdrop.setTexture(`backdrop-${this.act}`);
       this.overlay.setAlpha(0);
@@ -165,9 +194,9 @@
     }
 
     // Starts a new run, or continues one when a saved state is given.
-    start(seed, { state, waveLimit, talents } = {}) {
+    start(seed, { state, ...options } = {}) {
       audio.unlock();
-      this.state = state ? sim.restore(structuredClone(state)) : sim.createGame(seed, { waveLimit, talents });
+      this.state = state ? sim.restore(structuredClone(state)) : sim.createGame(seed, options);
       this.reset();
       this.playing = true;
       audio.music(this.act);
@@ -274,8 +303,10 @@
 
     ring(x, y, color, size) {
       if (reducedMotion.matches) return;
-      const ring = this.add.image(x, y, "ring").setScale(.1).setTint(color).setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
-      this.effect(ring, { scale: size / (96 * DETAIL), alpha: 0, duration: 380, ease: "Cubic.easeOut" });
+      const loaded = this.textures.exists("fx-ring");
+      const ring = this.add.image(x, y, loaded ? "fx-ring" : "ring").setScale(.1).setTint(color).setDepth(8).setBlendMode(Phaser.BlendModes.ADD);
+      // The loaded circle fills about two thirds of its 128 px picture.
+      this.effect(ring, { scale: size / (loaded ? 84 : 96 * DETAIL), alpha: 0, duration: 380, ease: "Cubic.easeOut" });
     }
 
     shake(strength, duration = 160) {
@@ -299,6 +330,13 @@
       handler?.call(this, event);
     }
 
+    // Time slows for a moment on the blows that matter.
+    savour(duration) {
+      if (reducedMotion.matches) return;
+      this.slow = duration;
+      this.tweens.add({ targets: this.cameras.main, zoom: { from: DETAIL * 1.05, to: DETAIL }, duration: duration + 200, ease: "Cubic.easeOut" });
+    }
+
     on_launch() {
       this.recoil = 1;
       audio.play("launch");
@@ -310,10 +348,14 @@
       const view = this.blockViews.get(block);
       // A gap between flashes keeps the number readable under a stream of arrows.
       if (view && this.clock > view.flashUntil + 110) view.flashUntil = this.clock + 60;
+      if (view && this.clock > view.hurtUntil + 260) {
+        view.hurtUntil = this.clock + 200;
+        view.knock = 1;
+      }
       const color = source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff";
       this.popup(x, y - 20, `-${event.amount}`, color);
       if (source !== "arrow") return;
-      if (!reducedMotion.matches) this.sparks.explode(3, x + Phaser.Math.Between(-18, 18), y + CELL / 2 - 8);
+      this.spray("spark", x + Phaser.Math.Between(-18, 18), y + CELL / 2 - 8, 2);
       audio.play("hit", event.hits);
     }
 
@@ -322,13 +364,27 @@
       const { block } = event;
       const [x, y] = centre(block);
       const boss = block.kind === "boss";
+      const view = this.blockViews.get(block);
+      if (view && !reducedMotion.matches) {
+        // A copy of the raider swells and tumbles away.
+        const ghost = this.add.image(view.root.x, view.root.y, view.body.texture.key)
+          .setOrigin(view.body.originX, view.body.originY).setScale(1 / DETAIL).setDepth(7).setTintFill(0xfff0c0);
+        this.effect(ghost, {
+          scale: 1.5 / DETAIL, alpha: 0, angle: Phaser.Math.Between(-35, 35), y: ghost.y - 18,
+          duration: boss ? 520 : 260, ease: "Cubic.easeOut"
+        });
+      }
       this.burst(boss ? "boss" : block.kind === "keg" ? "wood" : this.level({ hp: block.maxHp }), x, y, boss ? 60 : 18);
       this.ring(x, y, 0xfff0c0, boss ? 260 : 90);
+      this.spray("smoke", x, y, boss ? 18 : 4);
       this.shake(boss ? .018 : .003, boss ? 420 : 120);
       audio.play("break");
+      if (boss) this.savour(900);
+      else if (!this.state.blocks.length) this.savour(550);
       if (!boss) return;
       this.flashScreen(0xffe6b0, .5, 420);
       this.burst("gold", x, y, 50);
+      this.spray("star", x, y, 24);
       this.announce("BOSS DOWN!", HEIGHT * .42, { size: 34 });
       audio.play("clear");
     }
@@ -341,24 +397,31 @@
 
     on_burn({ block }) {
       const [x, y] = centre(block);
-      this.burst("fire", x, y, 10);
+      this.spray("flame", x, y + 8, 12);
       this.ring(x, y, 0xff7a20, 130);
       audio.play("burn");
     }
 
     on_explode({ block }) {
       const [x, y] = centre(block);
-      this.burst("fire", x, y, 34);
+      this.spray("fire", x, y, 26);
+      this.spray("smoke", x, y, 14);
       this.burst("gold", x, y, 16);
       this.ring(x, y, 0xffa030, 220);
       this.flashScreen(0xffa040, .22);
       this.shake(.012, 240);
-      this.announce("BOOM!", y - 18, { x: Phaser.Math.Clamp(x, 50, WIDTH - 50), size: 24, color: "#ffb347" });
+      // A chain of kegs is announced once, so the words do not pile up.
+      if (this.clock - this.lastBoom > 400) {
+        this.lastBoom = this.clock;
+        this.announce("BOOM!", y - 18, { x: Phaser.Math.Clamp(x, 50, WIDTH - 50), size: 24, color: "#ffb347" });
+      }
       audio.play("explode");
     }
 
     on_heal({ block, healer, amount }) {
       const [x, y] = centre(block);
+      const caster = this.blockViews.get(healer);
+      if (caster) caster.cast = 1;
       this.popup(x, y - 20, `+${amount}`, "#8dffc4");
       this.burst("heal", x, y, 4);
       if (block !== healer && !reducedMotion.matches) {
@@ -388,6 +451,7 @@
       for (const block of blocks) {
         const [x, y] = centre(block);
         this.burst("steel", x, y, 22);
+        this.spray("smoke", x, y, 8);
       }
       this.ring(WIDTH / 2, GATE_Y, 0x9fd8ff, WIDTH * 1.4);
       this.flashScreen(0x9fd8ff, .4, 420);
@@ -399,7 +463,7 @@
     on_upgrade(event) {
       if (event.upgrade === "rockfall") {
         this.announce(`ROCKFALL +${format.format(event.points)}`, HEIGHT * .4, { size: 28 });
-        for (let index = 1; index < 6; index += 1) this.burst("wood", WIDTH * index / 6, GATE_Y - 120, 16);
+        for (let index = 1; index < 6; index += 1) this.spray("dirt", WIDTH * index / 6, GATE_Y - 120, 12);
         this.shake(.018, 360);
         audio.play("explode");
         return;
@@ -428,11 +492,13 @@
           audio.play("boss");
         }
       }
-      this.hooks.onSettled();
-      if (event.phase === "upgrade") {
-        audio.play("upgrade");
-        this.hooks.onUpgrade();
+      const { level, wave, waveLimit } = this.state;
+      if (level && wave >= waveLimit && !this.finalShown) {
+        this.finalShown = true;
+        this.announce("FINAL WAVE\nCLEAR THE FIELD", HEIGHT * .56, { size: 26, color: "#ffffff", delay: 400 });
       }
+      this.hooks.onSettled();
+      if (event.phase === "upgrade") this.hooks.onUpgrade();
     }
 
     on_over(event) {
@@ -442,21 +508,26 @@
         this.announce("THE GATE HELD!", HEIGHT * .42, { size: 36 });
         for (let index = 1; index < 8; index += 1) {
           this.burst("gold", WIDTH * index / 8, HEIGHT * .25, 24);
-          this.burst("pickup", WIDTH * index / 8, HEIGHT * .45, 12);
+          this.spray("star", WIDTH * index / 8, HEIGHT * .45, 8);
         }
         this.flashScreen(0xffe6b0, .45, 600);
+        this.cheer = 2600;
         audio.play("victory");
       } else {
         this.flashScreen(0xff2a1a, .55, 700);
         this.shake(.024, 520);
-        for (let index = 1; index < 6; index += 1) this.burst("wood", WIDTH * index / 6, GATE_Y + 14, 16);
+        for (let index = 1; index < 6; index += 1) {
+          this.spray("dirt", WIDTH * index / 6, GATE_Y + 14, 14);
+          this.spray("smoke", WIDTH * index / 6, GATE_Y + 8, 6);
+        }
+        this.fall = .001;
         audio.play("defeat");
       }
       this.hooks.onOver();
     }
 
     changeAct() {
-      const act = actFor(this.state.wave);
+      const act = actFor(this.state);
       if (act === this.act) return;
       this.act = act;
       this.overlay.setTexture(`backdrop-${act}`).setAlpha(0);
@@ -477,7 +548,8 @@
       if (this.playing && this.state.phase === "flying") {
         const automatic = this.state.tick > AUTO_FASTEST_AFTER ? FAST : this.state.tick > AUTO_FAST_AFTER ? 2 : 1;
         this.speed = Math.max(this.fast ? FAST : 1, automatic);
-        this.pending += delta * this.speed;
+        // Slow motion changes playback only, never the result.
+        this.pending += delta * (this.slow > 0 ? .28 : this.speed);
         const events = [];
         while (this.pending >= TICK && this.state.phase === "flying") {
           this.previous = new Map(this.state.flying.map(arrow => [arrow, [arrow.x, arrow.y]]));
@@ -489,6 +561,8 @@
       } else {
         this.pending = 0;
       }
+      this.slow = Math.max(0, this.slow - delta);
+      this.delta = delta;
       this.syncBlocks();
       this.syncPickups();
       this.syncArrows();
@@ -519,26 +593,47 @@
       }
     }
 
-    step(view, row) {
+    step(view, row, delay = 0) {
       if (view.row === row) return;
       view.row = row;
       const y = (row + .5) * CELL;
-      if (reducedMotion.matches) view.root.y = y;
-      else this.tweens.add({ targets: view.root, y, duration: 260, ease: "Back.easeOut" });
+      if (reducedMotion.matches) {
+        view.root.y = y;
+        return;
+      }
+      view.hop = 1;
+      view.wait = delay;
+      this.tweens.add({ targets: view.root, y, duration: 280, delay, ease: "Sine.easeInOut" });
     }
 
-    appear(root) {
-      if (!reducedMotion.matches) this.tweens.add({ targets: root, scale: { from: .2, to: 1 }, duration: 260, ease: "Back.easeOut" });
+    // New arrivals drop onto the field. A boss comes from higher up and lands hard.
+    appear(root, boss) {
+      if (reducedMotion.matches) return;
+      const y = root.y;
+      root.setAlpha(0).setY(y - (boss ? 130 : 38));
+      this.tweens.add({ targets: root, alpha: 1, duration: 160 });
+      this.tweens.add({
+        targets: root, y, duration: boss ? 760 : 340, ease: boss ? "Bounce.easeOut" : "Back.easeOut",
+        onComplete: () => {
+          if (!boss || !this.playing) return;
+          this.shake(.016, 300);
+          this.spray("smoke", root.x - 50, y + 24, 8);
+          this.spray("smoke", root.x + 50, y + 24, 8);
+        }
+      });
     }
 
     syncBlocks() {
       this.syncViews(this.blockViews, this.state.blocks, block => {
         const boss = block.kind === "boss";
+        const keg = block.kind === "keg";
         const origin = (art.HEAD + art.SIZE / 2) / (art.HEAD + art.SIZE);
-        const body = this.add.image(0, 0, boss ? `boss-${block.variant}` : block.kind === "keg" ? "keg" : `${block.kind}-easy`)
-          .setScale(1 / DETAIL).setOrigin(.5, origin);
+        const layer = key => this.add.image(0, 0, key).setScale(1 / DETAIL).setOrigin(.5, origin);
+        const body = layer(boss ? `boss-${block.variant}` : keg ? "keg" : `${block.kind}-easy`);
+        const crack = layer("crack").setVisible(false);
+        const face = layer("blink-easy").setVisible(false);
         const health = this.words(0, 12, "", boss ? 20 : 18, "#fff8e6");
-        const parts = [body, health];
+        const parts = [body, crack, face, health];
         let aura;
         if (block.kind === "shaman" || block.variant === "chief") {
           aura = this.add.image(0, 0, "spark").setScale(block.span * 3.4, 3.4).setTint(PARTICLES.heal).setAlpha(.3).setBlendMode(Phaser.BlendModes.ADD);
@@ -546,29 +641,80 @@
         }
         const [x, y] = centre(block);
         const root = this.add.container(x, y, parts).setDepth(2);
-        this.appear(root);
-        return { root, body, health, aura, row: block.row, flashUntil: 0, shown: "", phase: (block.col * 1.7 + this.state.wave) % 6 };
-      }, (block, view) => {
-        this.step(view, block.row);
-        if (block.kind !== "boss" && block.kind !== "keg") {
-          const key = `${block.kind}-${this.level(block)}`;
-          if (view.body.texture.key !== key) view.body.setTexture(key);
-        }
-        const label = String(block.hp);
-        if (view.shown !== label) {
-          view.shown = label;
-          view.health.setText(label);
-        }
-        const struck = this.clock < view.flashUntil;
-        if (struck) view.body.setTintFill(0xffffff).setAlpha(.8);
-        else if (this.state.frost > 0) view.body.setTint(0x9fdcff).setAlpha(1);
-        else view.body.clearTint().setAlpha(1);
-        const bob = reducedMotion.matches || this.state.frost > 0 ? 0 : Math.sin(this.clock / 330 + view.phase);
-        view.body.y = bob * 1.3;
-        view.health.y = 12 + bob * 1.3;
-        view.body.setScale((struck ? .93 : 1) / DETAIL, (struck ? .93 : 1 + bob * .014) / DETAIL);
-        view.aura?.setAlpha(.22 + (reducedMotion.matches ? 0 : Math.sin(this.clock / 240) * .1));
-      });
+        this.appear(root, boss);
+        return {
+          root, body, crack, face, health, aura, row: block.row, shown: "",
+          flashUntil: 0, hurtUntil: -1000, knock: 0, hop: 0, wait: 0, cast: 0, spit: 0,
+          phase: (block.col * 1.7 + block.row * .9 + this.state.wave) % 6
+        };
+      }, (block, view) => this.animateBlock(block, view));
+    }
+
+    animateBlock(block, view) {
+      const delta = this.delta ?? 16;
+      const still = reducedMotion.matches;
+      const frozen = this.state.frost > 0;
+      // Raiders march in a ripple from left to right.
+      this.step(view, block.row, block.col * 28);
+      const boss = block.kind === "boss";
+      const keg = block.kind === "keg";
+      const level = boss ? block.variant : this.level(block);
+      if (!boss && !keg) {
+        const key = `${block.kind}-${level}`;
+        if (view.body.texture.key !== key) view.body.setTexture(key);
+      }
+      const label = String(block.hp);
+      if (view.shown !== label) {
+        view.shown = label;
+        view.health.setText(label);
+      }
+      if (view.wait > 0) view.wait -= delta;
+      else view.hop = Math.max(0, view.hop - delta / 340);
+      view.knock = Math.max(0, view.knock - delta / 200);
+      view.cast = Math.max(0, view.cast - delta / 520);
+
+      const bob = still || frozen ? 0 : Math.sin(this.clock / 330 + view.phase);
+      // A hop stretches the raider on the way up and squashes it on landing.
+      const progress = 1 - view.hop;
+      const jumping = view.hop > 0 && view.wait <= 0;
+      const lift = jumping && progress < .75 ? Math.sin(progress / .75 * Math.PI) * 9 : 0;
+      const squash = !jumping ? 0 : progress < .75 ? -Math.sin(progress / .75 * Math.PI) * .09 : Math.sin((progress - .75) * 4 * Math.PI) * .14;
+      const recoil = still ? 0 : view.knock * Math.sin(view.knock * 16) * 3.2;
+      const casting = still ? 0 : Math.sin(view.cast * Math.PI);
+      const struck = this.clock < view.flashUntil;
+      const shrink = (struck ? .93 : 1) + casting * .12;
+      // A nearly broken keg trembles and spits sparks from its fuse.
+      const failing = keg && block.hp <= block.maxHp * .6;
+      const tremble = failing && !still && !frozen ? Math.sin(this.clock / 38 + view.phase) * 4 : 0;
+      if (failing && !frozen && this.clock > view.spit) {
+        view.spit = this.clock + 190;
+        this.spray("flame", view.root.x + 19, view.root.y - 27, 1);
+      }
+      const y = bob * 1.3 - lift;
+      for (const image of [view.body, view.crack, view.face]) {
+        image.setPosition(recoil, y).setAngle(tremble + recoil * 1.5)
+          .setScale(shrink * (1 + squash * .7) / DETAIL, (shrink - squash + bob * .014) / DETAIL);
+      }
+      view.health.setPosition(recoil * .5, 12 + y);
+
+      if (struck) view.body.setTintFill(0xffffff).setAlpha(.8);
+      else if (frozen) view.body.setTint(0x9fdcff).setAlpha(1);
+      else view.body.clearTint().setAlpha(1);
+
+      const health = block.hp / block.maxHp;
+      view.crack.setVisible(!boss && !keg && health <= .6).setAlpha(health <= .3 ? 1 : .6);
+
+      const hurt = this.clock < view.hurtUntil;
+      const blinking = !still && !frozen && (this.clock + view.phase * 900) % 3600 < 140;
+      const expressive = !keg && !struck && (hurt || blinking);
+      view.face.setVisible(expressive);
+      if (expressive) {
+        view.face.setTexture(`${hurt ? "hurt" : "blink"}-${level}`);
+        // The shield bearer wears its eyes a little higher.
+        if (block.kind === "shield") view.face.y -= 3;
+      }
+      view.aura?.setAlpha(.22 + (still ? 0 : Math.sin(this.clock / 240) * .1) + casting * .55)
+        .setScale(block.span * 3.4 * (1 + casting * .7), 3.4 * (1 + casting * .7));
     }
 
     syncPickups() {
@@ -631,11 +777,7 @@
       const x = state.launchX / UNIT;
       const velocity = state.phase === "flying" ? { vx: state.aimX, vy: state.aimY } : sim.velocity(this.angle);
       const facing = Math.atan2(velocity.vy, velocity.vx);
-      this.recoil = Math.max(0, this.recoil - delta / 110);
-      this.archer.x = x - Math.cos(facing) * this.recoil * 2;
-      this.bow.setPosition(x - Math.cos(facing) * this.recoil * 4, LAUNCH_Y - 12 - Math.sin(facing) * this.recoil * 4).setRotation(facing);
-      this.nocked.setVisible(state.phase === "aim").setTexture(this.arrowKey())
-        .setPosition(x + Math.cos(facing) * 16, LAUNCH_Y - 12 + Math.sin(facing) * 16).setRotation(facing);
+      this.drawArcher(x, facing, delta);
       this.quiver.setText(`×${state.phase === "flying" ? state.queued : state.arrows}`).x = x + (x > WIDTH - 70 ? -42 : 42);
       const saving = this.waiting && this.clock - this.waitingSince > 300;
       this.speedText.setText(saving ? "SAVING…" : this.speed > 1 && state.phase === "flying" ? `▶▶ ×${this.speed}` : "");
@@ -649,6 +791,38 @@
         const sweep = Math.min(1, progress * 1.4);
         this.finger.setPosition(WIDTH / 2 - 100 * sweep, HEIGHT * .74 - 90 * sweep).setAlpha(progress > .85 ? (1 - progress) / .15 : 1);
       }
+    }
+
+    drawArcher(x, facing, delta) {
+      const { state } = this;
+      const still = reducedMotion.matches;
+      this.recoil = Math.max(0, this.recoil - delta / 110);
+      // The string follows the aim, and snaps forward with every arrow released.
+      const target = this.aiming ? 1 : state.phase === "flying" && state.queued ? .8 * (1 - this.recoil) : state.phase === "aim" ? .2 : 0;
+      this.pull += (target - this.pull) * Math.min(1, delta / (target < this.pull ? 35 : 90));
+      this.cheer = Math.max(0, this.cheer - delta);
+      if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
+      const jump = this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * 14 : 0;
+      const breath = still || this.fall ? 0 : Math.sin(this.clock / 520) * .02;
+      const lean = (facing + Math.PI / 2) * .22;
+      const kick = this.recoil * 2.5;
+      this.archer.setPosition(x - Math.cos(facing) * kick, HEIGHT - 22 - jump + this.fall * 9)
+        .setRotation(lean * (1 - this.fall) + this.fall * 1.35)
+        .setScale((1 - breath) / DETAIL, (1 + breath) / DETAIL)
+        .setAlpha(1 - this.fall * .35);
+
+      const centreX = x - Math.cos(facing) * kick;
+      const centreY = LAUNCH_Y - 12 - Math.sin(facing) * kick - jump + this.fall * 16;
+      const tip = 11.4 + this.pull * 1.5;
+      const spread = 16.4 - this.pull * 1.8;
+      const nock = tip - this.pull * 13;
+      this.bow.clear().setPosition(centreX, centreY).setRotation(facing + this.fall * 1.6);
+      this.bow.lineStyle(4.5, 0x6b4321, 1).beginPath().arc(4, 0, 18, -1.15 + this.pull * .1, 1.15 - this.pull * .1).strokePath();
+      this.bow.lineStyle(2, 0xe8c27a, 1).beginPath().arc(4, 0, 18, -1.15 + this.pull * .1, 1.15 - this.pull * .1).strokePath();
+      this.bow.lineStyle(1.2, 0xfff4d6, .9).beginPath().moveTo(tip, -spread).lineTo(nock, 0).lineTo(tip, spread).strokePath();
+      // The nocked arrow rides on the string.
+      this.nocked.setVisible(state.phase === "aim").setTexture(this.arrowKey())
+        .setPosition(centreX + Math.cos(facing) * (nock + 10), centreY + Math.sin(facing) * (nock + 10)).setRotation(facing);
     }
 
     // The running hit count, drawn behind the raiders so it never hides them.

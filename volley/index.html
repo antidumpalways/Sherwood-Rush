@@ -34,6 +34,7 @@
     <symbol id="icon-palisade" viewBox="0 0 24 24"><path d="M4 21V7l2-3 2 3v14m0 0V7l4-4 4 4v14m0 0V7l2-3 2 3v14M2 12h20M2 17h20"/></symbol>
     <symbol id="icon-giant" viewBox="0 0 24 24"><path d="M5 8 2 3l6 3h8l6-3-3 5v7l-4 6h-6l-4-6V8Zm4 4 2 2m4-2-2 2m-4 4h6"/></symbol>
     <symbol id="icon-banner" viewBox="0 0 24 24"><path d="M5 2v20M5 4h14l-3 5 3 5H5M9 9l2 2 3-4"/></symbol>
+    <symbol id="crest-campaign" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></symbol>
     <symbol id="crest-talents" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1 3-6Z"/></symbol>
   </svg>
 
@@ -90,12 +91,13 @@
                 <div><button class="secondary-button" id="resumeSoloButton" type="button">CONTINUE</button></div>
               </div>
               <div class="start-actions">
-                <button class="primary-button trailhead" id="startButton" type="button" aria-label="Practice (Free)"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Practice</b><small>Endless solo run</small></span><em>FREE</em></button>
-                <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small>30 waves for all</small></span></button>
+                <button class="primary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Campaign</b><small id="campaignHint">12 levels</small></span></button>
+                <button class="secondary-button" id="startButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Practice</b><small>Endless, free</small></span></button>
+                <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">Challenge &amp; missions</small></span></button>
                 <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>30-wave match</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
-                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Practice perks</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Solo perks</small></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
               </div>
               <div class="lobby-links">
@@ -128,12 +130,33 @@
             <div class="upgrade-cards" id="upgradeChoices"></div>
           </div>
 
+          <div class="panel-screen" id="campaignScreen" hidden>
+            <p class="studio-credit">CAMPAIGN</p>
+            <h2 id="campaignTitle" tabindex="-1">Defend Sherwood</h2>
+            <p class="coin-balance" id="campaignStars">0 / 36 stars</p>
+            <ol class="level-grid" id="levelGrid"></ol>
+            <p class="explorer-status">Clear every raider after the last wave. Finish quickly for three stars.</p>
+            <button class="secondary-button" id="campaignBack" type="button">BACK TO LOBBY</button>
+          </div>
+
+          <div class="panel-screen" id="dailyScreen" hidden>
+            <p class="studio-credit" id="dailyDate">DAILY CHALLENGE</p>
+            <h2 id="dailyTitle" tabindex="-1">Today's siege</h2>
+            <p class="coin-balance" id="dailyStreak">No streak yet</p>
+            <button class="primary-button" id="dailyPlay" type="button">PLAY TODAY'S RUN</button>
+            <p class="explorer-status" id="dailyStatus" role="status"></p>
+            <ul class="competition-list" id="dailyBoard"></ul>
+            <h3>Today's missions</h3>
+            <ul class="mission-list" id="missionList"></ul>
+            <button class="secondary-button" id="dailyBack" type="button">BACK TO LOBBY</button>
+          </div>
+
           <div class="panel-screen" id="talentsScreen" hidden>
-            <p class="studio-credit">PRACTICE PERKS</p>
+            <p class="studio-credit">SOLO PERKS</p>
             <h2 id="talentsTitle" tabindex="-1">Talents</h2>
             <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
             <ul class="talent-list" id="talentList"></ul>
-            <p class="explorer-status">Earn coins in Practice and Daily. Talents work in Practice only, so Daily and Rooms stay fair.</p>
+            <p class="explorer-status">Earn coins by playing solo. Talents work in Campaign and Practice only, so Daily and Rooms stay fair.</p>
             <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
 
@@ -143,13 +166,15 @@
             <h2 class="final-score" id="finalScore" tabindex="-1">0</h2>
             <p class="rank-label" id="resultLabel">PRACTICE SCORE</p>
             <p class="result-reason" id="resultReason"></p>
+            <p class="result-stars" id="resultStars" hidden></p>
             <p class="coin-reward" id="resultCoins" hidden></p>
+            <ul class="mission-done" id="resultMissions" hidden></ul>
             <p class="explorer-status" id="explorerResult" role="status" hidden></p>
             <div class="result-grid">
               <div><span>WAVE</span><strong id="finalWave">1</strong></div>
               <div><span>BEST VOLLEY</span><strong id="finalVolley">0 hits</strong></div>
               <div><span>ARROWS</span><strong id="finalArrows">5</strong></div>
-              <div id="rankStat" hidden><span>ROOM RANK</span><strong id="finalRank">—</strong></div>
+              <div id="rankStat" hidden><span>RANK</span><strong id="finalRank">—</strong></div>
             </div>
             <div class="result-actions">
               <button class="primary-button" id="restartButton" type="button">PLAY AGAIN</button>
@@ -190,6 +215,7 @@
       <li><b>Drag to aim, release to shoot.</b> Release below your archer to cancel.</li>
       <li><b>Arrows bounce.</b> Every touch takes 1 off a raider's number, so one arrow can hit many times.</li>
       <li><b>Raiders step closer</b> after every volley. You lose when one crosses the gate line. There is no timer.</li>
+      <li><b>Campaign:</b> after the last wave, clear every raider to win.</li>
       <li><b>Rooms and Daily last 30 waves.</b> Keep the gate to the end to win a bonus. Practice is endless.</li>
       <li><b>Your run is saved after every shot,</b> so you can close the game and continue later.</li>
       <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
@@ -205,6 +231,7 @@
     </ul>
     <p class="legend"><span class="easy">Easy</span><span class="tough">Tough</span><span class="deadly">Very tough</span></p>
     <p>Colours compare a raider's health with the arrows you carry. Keyboard: left and right arrows aim, space shoots.</p>
+    <p>Music by RandomMind. Sound effects and particle sprites by Kenney (kenney.nl). All released under CC0.</p>
   </dialog>
 
   <dialog class="exit-dialog" id="exitDialog" aria-labelledby="exitTitle">

@@ -99,6 +99,34 @@ test('semua file game disajikan', async () => {
   }
 });
 
+test('lagu dan efek suara disajikan, juga per bagian', async () => {
+  const t = await setup();
+  const get = (path, headers = {}) => fetch(`${t.origin}${path}`, { headers: { Connection: 'close', ...headers } });
+  for (const [path, type] of [['/assets/music/battle.mp3', 'audio/mpeg'], ['/assets/sfx/hit-1.ogg', 'audio/ogg']]) {
+    const whole = await get(path);
+    assert.equal(whole.status, 200, path);
+    assert.equal(whole.headers.get('content-type'), type);
+    const size = (await whole.arrayBuffer()).byteLength;
+    assert.ok(size > 1000);
+    const part = await get(path, { Range: 'bytes=10-19' });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), `bytes 10-19/${size}`);
+    assert.equal((await part.arrayBuffer()).byteLength, 10);
+    assert.equal((await (await get(path, { Range: 'bytes=-5' })).arrayBuffer()).byteLength, 5);
+    const outside = await get(path, { Range: `bytes=${size}-` });
+    assert.equal(outside.status, 416);
+    await outside.arrayBuffer();
+  }
+  const sprite = await get('/assets/fx/smoke.png');
+  assert.equal(sprite.headers.get('content-type'), 'image/png');
+  await sprite.arrayBuffer();
+  for (const path of ['/assets/CREDITS.md', '/assets/music/../../funtico-daily.mjs', '/assets/sfx/none.ogg']) {
+    const response = await get(path);
+    assert.notEqual(response.status, 200, path);
+    await response.arrayBuffer();
+  }
+});
+
 test('room memakai batas 30 gelombang', async () => {
   const t = await setup();
   const { body } = await t.join(t.key);
@@ -185,7 +213,7 @@ test('file run yang rusak disisihkan, pemain tidak terkunci', async () => {
   const dataDir = tempFolder();
   const first = await setup({ dataDir });
   await first.join(first.key);
-  const [file] = readdirSync(dataDir);
+  const file = readdirSync(dataDir).find(name => name.endsWith('.json'));
   writeFileSync(joinPath(dataDir, file), '{rusak');
   const second = await setup({ dataDir });
   assert.equal(await second.saved(second.key), null);
@@ -328,4 +356,106 @@ test('sesi diperpanjang selama dipakai dan berakhir bila diam', async () => {
   }
   wait(2 * 3600 + 1);
   assert.equal((await t.call('run', {}, t.key)).status, 401);
+});
+
+// Memainkan run Daily sampai selesai lewat server.
+async function playDaily(t, key) {
+  const started = await t.call('daily-start', { rules: sim.RULES }, key);
+  assert.equal(started.status, 200);
+  const { runId, state } = started.body;
+  while (state.phase !== 'over') {
+    const index = state.actions.length;
+    const action = nextAction(state);
+    assert.ok(sim.apply(state, action));
+    assert.equal((await t.turn(key, runId, index, action)).status, 200);
+  }
+  return { runId, state };
+}
+const dailyOf = async (t, key) => (await t.call('daily', {}, key)).body;
+const toMidday = () => { clock = Math.ceil(clock / 86400000) * 86400000 + 12 * 3600000; };
+
+test('daily: satu run per hari, sama untuk semua, masuk papan peringkat', async () => {
+  toMidday();
+  const t = await setup();
+  const key = await t.launch('d1');
+  const other = await t.launch('d2');
+  const first = await t.call('daily-start', { rules: sim.RULES }, key);
+  assert.equal((await t.call('daily-start', { rules: sim.RULES }, other)).body.state.seed, first.body.state.seed);
+  assert.notEqual(first.body.state.seed, `daily-${new Date(clock).toISOString().slice(0, 10)}`);
+  assert.equal(first.body.state.waveLimit, 30);
+  assert.equal((await t.call('daily-start', { rules: sim.RULES }, key)).body.runId, first.body.runId);
+  const { state, runId } = await playDaily(t, key);
+  const status = await dailyOf(t, key);
+  assert.equal(status.done, true);
+  assert.equal(status.run, null);
+  assert.equal(status.rank, 1);
+  assert.equal(status.entry.score, state.score);
+  assert.equal(status.streak, 1);
+  assert.equal(status.board[0].you, true);
+  assert.match(status.board[0].name, /^Archer [A-F\d]{4}$/);
+  assert.equal((await t.call('daily-start', { rules: sim.RULES }, key)).status, 409);
+  // Tembakan terakhir yang dikirim ulang tetap diterima.
+  const last = state.actions.length - 1;
+  assert.equal((await t.turn(key, runId, last, state.actions[last])).status, 200);
+  assert.equal((await t.turn(key, runId, last + 1, ['fire', 900])).status, 409);
+  assert.equal(t.fake.ends, 0);
+});
+
+test('daily: nama publik dipakai, peringkat mengikuti skor', async () => {
+  toMidday();
+  wait(86400);
+  const t = await setup({ authenticate: undefined });
+  const names = { a: 'Robin', b: '  ' };
+  const named = await setup({ async authenticate(token) { return { sdk: {}, playerId: token, name: names[token] }; } });
+  assert.ok(t);
+  const a = await named.launch('a');
+  const b = await named.launch('b');
+  await playDaily(named, a);
+  const started = await named.call('daily-start', { rules: sim.RULES }, b);
+  assert.equal((await named.call('end', { runId: started.body.runId }, b)).status, 200);
+  const status = await dailyOf(named, a);
+  assert.deepEqual(status.board.map(entry => entry.rank), [1, 2]);
+  assert.equal(status.board[0].name, 'Robin');
+  assert.match(status.board[1].name, /^Archer /);
+  assert.ok(status.board[0].score >= status.board[1].score);
+});
+
+test('daily: streak naik tiap hari berturut-turut dan putus bila terlewat', async () => {
+  toMidday();
+  wait(2 * 86400);
+  const dataDir = tempFolder();
+  const t = await setup({ dataDir });
+  await playDaily(t, await t.launch('s'));
+  wait(86400);
+  await playDaily(t, await t.launch('s'));
+  assert.equal((await dailyOf(t, await t.launch('s'))).streak, 2);
+  t.server.close();
+  const again = await setup({ dataDir, fake: t.fake });
+  const key = await again.launch('s');
+  assert.equal((await dailyOf(again, key)).streak, 2);
+  assert.equal((await dailyOf(again, key)).players, 1);
+  wait(2 * 86400);
+  const later = await again.launch('s');
+  assert.equal((await dailyOf(again, later)).streak, 0);
+  assert.equal((await dailyOf(again, later)).players, 0);
+  await playDaily(again, later);
+  assert.equal((await dailyOf(again, later)).streak, 1);
+});
+
+test('daily: run kemarin yang belum selesai tetap dihitung, versi lama ditolak', async () => {
+  toMidday();
+  wait(7 * 86400);
+  const t = await setup();
+  const key = await t.launch('late');
+  assert.equal((await t.call('daily-start', { rules: sim.RULES - 1 }, key)).body.outdated, true);
+  const first = await t.call('daily-start', { rules: sim.RULES }, key);
+  await t.turn(key, first.body.runId, 0, ['fire', 900]);
+  wait(86400);
+  const next = await t.launch('late');
+  const second = await t.call('daily-start', { rules: sim.RULES }, next);
+  assert.equal(second.status, 200);
+  assert.notEqual(second.body.runId, first.body.runId);
+  assert.notEqual(second.body.state.seed, first.body.state.seed);
+  assert.equal((await t.turn(next, first.body.runId, 1, ['fire', 900])).status, 409);
+  assert.equal((await dailyOf(t, next)).streak, 1);
 });

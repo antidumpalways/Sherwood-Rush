@@ -43,7 +43,23 @@
   const MATCH_WAVES = 30;
   const VICTORY_BONUS = 10000;
   // Raise this whenever a rule changes, so an outdated page cannot keep playing.
-  const RULES = 4;
+  const RULES = 5;
+  // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
+  // tough raises the health of every raider, and boss arrives with the last wave.
+  const LEVELS = [
+    { name: "First Watch", waves: 4, arrows: 5, kinds: [] },
+    { name: "Keg Cellar", waves: 6, arrows: 6, kinds: ["keg"] },
+    { name: "Iron Helms", waves: 7, arrows: 6, kinds: ["armored"] },
+    { name: "The Warlord", waves: 8, arrows: 7, kinds: ["keg", "armored"], boss: "warlord", tough: 2 },
+    { name: "Green Mist", waves: 9, arrows: 8, kinds: ["shaman"], tough: 1 },
+    { name: "Powder Trail", waves: 10, arrows: 8, kinds: ["keg", "shaman"], tough: 2 },
+    { name: "Shield Wall", waves: 10, arrows: 9, kinds: ["shield"], tough: 1 },
+    { name: "The Iron Warden", waves: 12, arrows: 9, kinds: ["armored", "shield"], boss: "warden", tough: 2 },
+    { name: "Blood March", waves: 14, arrows: 10, kinds: ["keg", "armored", "shaman"], tough: 2 },
+    { name: "Siege Night", waves: 16, arrows: 12, kinds: ["keg", "armored", "shaman", "shield"], tough: 1 },
+    { name: "The Blood Chief", waves: 18, arrows: 13, kinds: ["keg", "armored", "shaman", "shield"], boss: "chief" },
+    { name: "Last Stand", waves: 20, arrows: 13, kinds: ["keg", "armored", "shaman", "shield"], boss: "chief", tough: 2 }
+  ];
 
   function hashSeed(text) {
     let hash = 2166136261;
@@ -63,19 +79,25 @@
     };
   }
 
-  // Each wave depends only on the seed and its number, never on how someone played.
-  function createWave(seed, wave) {
+  // Each wave depends only on the seed, its number and the level, never on how someone played.
+  function createWave(seed, wave, levelNumber = 0) {
     const random = createRandom(hashSeed(`${seed}:${wave}`));
+    const level = LEVELS[levelNumber - 1];
+    const arrived = kind => level ? level.kinds.includes(kind) : wave >= ARRIVES[kind];
     // Health tracks the arrow count early on, then climbs faster so that runs end.
-    const hp = wave + Math.floor(Math.max(0, wave - RAMP_AFTER) ** 2 / RAMP_DIVISOR);
+    const strength = wave + (level?.tough ?? 0);
+    const hp = strength + Math.floor(Math.max(0, strength - RAMP_AFTER) ** 2 / RAMP_DIVISOR);
     const taken = Array(COLS).fill(false);
     const blocks = [];
     const addBlock = (col, span, strength, kind, extra) => {
       taken.fill(true, col, col + span);
       blocks.push({ col, span, row: 1, hp: strength, maxHp: strength, kind, ...extra });
     };
-    if (wave % BOSS_EVERY === 0) {
-      const [variant, toughness] = BOSSES[(wave / BOSS_EVERY - 1) % BOSSES.length];
+    const boss = level
+      ? wave === level.waves && BOSSES.find(([variant]) => variant === level.boss)
+      : wave % BOSS_EVERY === 0 && BOSSES[(wave / BOSS_EVERY - 1) % BOSSES.length];
+    if (boss) {
+      const [variant, toughness] = boss;
       addBlock(Math.floor(random() * (COLS - 2)), 3, hp * toughness, "boss", { variant });
     }
     const open = () => taken.flatMap((used, col) => used ? [] : [col]);
@@ -85,15 +107,15 @@
     for (const col of open()) {
       if (random() >= DENSITY) continue;
       const roll = random();
-      if (wave >= ARRIVES.keg && roll < .08) addBlock(col, 1, Math.ceil(hp / 2), "keg", { power: hp });
-      else if (wave >= ARRIVES.shield && roll < .18) addBlock(col, 1, hp, "shield");
-      else if (wave >= ARRIVES.armored && roll < .33) addBlock(col, 1, hp * 2, "armored");
+      if (arrived("keg") && roll < .08) addBlock(col, 1, Math.ceil(hp / 2), "keg", { power: hp });
+      else if (arrived("shield") && roll < .18) addBlock(col, 1, hp, "shield");
+      else if (arrived("armored") && roll < .33) addBlock(col, 1, hp * 2, "armored");
       else addBlock(col, 1, hp, "raider");
     }
     if (!blocks.length) addBlock(open()[0], 1, hp, "raider");
     // At most one shaman joins a wave.
     const plain = blocks.filter(block => block.kind === "raider");
-    if (wave >= ARRIVES.shaman && plain.length && random() < .35) {
+    if (arrived("shaman") && plain.length && random() < .35) {
       plain[Math.floor(random() * plain.length)].kind = "shaman";
     }
     return { blocks, pickup };
@@ -101,7 +123,7 @@
 
   function addWave(state) {
     state.wave += 1;
-    const { blocks, pickup } = createWave(state.seed, state.wave);
+    const { blocks, pickup } = createWave(state.seed, state.wave, state.level);
     state.blocks.push(...blocks);
     state.pickups.push(pickup);
   }
@@ -125,16 +147,19 @@
   // Every field a run carries besides its seed, with the value a new run starts from.
   function defaults() {
     return {
-      waveLimit: 0, won: false, bestVolley: 0, talents: talentLevels(),
+      waveLimit: 0, level: 0, won: false, bestVolley: 0, volleys: 0, talents: talentLevels(),
+      stats: { keg: 0, shaman: 0, shield: 0, boss: 0 },
       boost: 0, pierce: 0, fire: 0, frost: 0, shields: 0, giant: false, banner: false, offers: []
     };
   }
 
-  function createGame(seed, { waveLimit = 0, talents } = {}) {
+  function createGame(seed, { waveLimit = 0, talents, level = 0 } = {}) {
     const levels = talentLevels(talents);
+    const campaign = LEVELS[level - 1];
     const state = {
-      seed: String(seed), phase: "aim", wave: 0, score: 0, ...defaults(), waveLimit, talents: levels,
-      arrows: START_ARROWS + levels.quiver, launchX: WIDTH / 2, nextLaunchX: null,
+      seed: String(seed), phase: "aim", wave: 0, score: 0, ...defaults(), talents: levels,
+      level: campaign ? level : 0, waveLimit: campaign?.waves ?? waveLimit,
+      arrows: (campaign?.arrows ?? START_ARROWS) + levels.quiver, launchX: WIDTH / 2, nextLaunchX: null,
       blocks: [], pickups: [], flying: [], queued: 0, tick: 0, volleyHits: 0,
       aimX: 0, aimY: 0, actions: []
     };
@@ -163,7 +188,7 @@
     const aim = velocity(angle);
     Object.assign(state, {
       phase: "flying", aimX: aim.vx, aimY: aim.vy,
-      queued: state.arrows, tick: 0, volleyHits: 0, nextLaunchX: null
+      queued: state.arrows, tick: 0, volleyHits: 0, nextLaunchX: null, volleys: state.volleys + 1
     });
     state.actions.push(["fire", angle]);
     return true;
@@ -202,7 +227,10 @@
     state.score += amount * 10 * multiplier;
     block.hp -= amount;
     const broken = block.hp === 0;
-    if (broken) state.blocks.splice(state.blocks.indexOf(block), 1);
+    if (broken) {
+      state.blocks.splice(state.blocks.indexOf(block), 1);
+      if (block.kind in state.stats) state.stats[block.kind] += 1;
+    }
     events?.push({ type: broken ? "break" : "hit", block, amount, source, hits: state.volleyHits, multiplier });
     if (broken && block.kind === "keg") {
       events?.push({ type: "explode", block });
@@ -283,6 +311,24 @@
     }
   }
 
+  function win(state, events) {
+    state.phase = "over";
+    state.won = true;
+    state.score += VICTORY_BONUS;
+    events?.push({ type: "over", won: true });
+  }
+
+  // A level is won when nothing is left to arrive and nothing is left standing.
+  function cleared(state) {
+    return state.level && state.wave >= state.waveLimit && !state.blocks.length;
+  }
+
+  // Three stars for finishing the field soon after the last wave.
+  function stars(state) {
+    if (!state.level || !state.won) return 0;
+    return state.volleys <= state.waveLimit + 1 ? 3 : state.volleys <= state.waveLimit + 3 ? 2 : 1;
+  }
+
   function endVolley(state, events) {
     if (!state.blocks.length) {
       state.score += CLEAR_BONUS;
@@ -293,6 +339,7 @@
       if (state[effect] > 0) state[effect] -= 1;
     }
     state.launchX = state.nextLaunchX ?? state.launchX;
+    if (cleared(state)) return win(state, events);
     heal(state, events);
     // Frozen raiders stand still and no new wave arrives.
     if (state.frost > 0) {
@@ -314,14 +361,15 @@
       state.blocks = state.blocks.filter(block => block.row < ROWS - 1);
       events?.push({ type: "shield", blocks: crossing });
     }
-    // Surviving the volley against the last wave wins the match.
-    if (state.waveLimit && state.wave >= state.waveLimit) {
-      state.phase = "over";
-      state.won = true;
-      state.score += VICTORY_BONUS;
-      events?.push({ type: "over", won: true });
+    if (state.level && state.wave >= state.waveLimit) {
+      // The palisade may have removed the last raiders.
+      if (cleared(state)) return win(state, events);
+      state.phase = "aim";
+      events?.push({ type: "wave", phase: state.phase });
       return;
     }
+    // Surviving the volley against the last wave wins the match.
+    if (state.waveLimit && state.wave >= state.waveLimit) return win(state, events);
     const finished = state.wave;
     addWave(state);
     state.phase = finished % UPGRADE_EVERY === 0 ? "upgrade" : "aim";
@@ -380,6 +428,13 @@
     }
     state.offers = [];
     state.phase = "aim";
+    // Rockfall can finish a level by crushing the last raiders.
+    if (cleared(state)) {
+      state.actions.push(["upgrade", upgrade]);
+      events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS });
+      win(state, events);
+      return true;
+    }
     state.actions.push(["upgrade", upgrade]);
     events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS });
     return true;
@@ -405,8 +460,8 @@
 
   globalThis.VolleySim = Object.freeze({
     CELL, COLS, ROWS, WIDTH, HEIGHT, RADIUS, PAD, PICKUP_RADIUS, LAUNCH_Y,
-    MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, MATCH_WAVES, VICTORY_BONUS, RULES,
-    createGame, createWave, offersFor, restore, velocity, blockAt, multiplierFor,
+    MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, LEVELS, MATCH_WAVES, VICTORY_BONUS, RULES,
+    createGame, createWave, offersFor, restore, stars, velocity, blockAt, multiplierFor,
     fire, step, choose, apply, replay
   });
 })();

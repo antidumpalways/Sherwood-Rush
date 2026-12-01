@@ -9,13 +9,25 @@ Game bidik-pantul bergiliran, dirender dengan Phaser 3.90.0. Tanpa timer: gilira
 
 ## Menu
 
-Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, Talents, History, How to Play, Back to Funtico.
+Campaign, Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, Talents, History, How to Play, Back to Funtico.
 
 ## Akhir permainan
 
 - Kalah: satu penyerbu melewati garis gerbang.
 - Rooms dan Daily: 30 gelombang. Bertahan sampai tembakan ke-30 berarti menang, bonus 10.000 poin.
 - Practice: tanpa batas.
+- Campaign: setelah gelombang terakhir tidak ada raider baru; menang bila lapangan bersih.
+
+## Campaign
+
+12 level di `LEVELS` (`sim.js`), terbuka berurutan. Bintang: 3 bila selesai paling banyak 1 tembakan setelah jumlah gelombang, 2 bila paling banyak 3, selain itu 1.
+
+## Daily, streak, misi
+
+- Dibuka dari Funtico: satu run berperingkat per hari (UTC), seed rahasia dari server, papan 10 teratas. Nama diambil dari `UserName`/`DisplayName`/`NickName` bila ada, selain itu `Archer XXXX`.
+- Tanpa Funtico: run Daily lokal tanpa papan peringkat.
+- Streak naik setiap hari berturut-turut dan memberi bonus koin (50 × hari, maksimal 7).
+- Tiga misi per hari, masing-masing 150 koin. Misi, koin, dan bintang disimpan di browser.
 
 ## Run tersimpan
 
@@ -52,15 +64,17 @@ Armored (nyawa ganda, mulai gelombang 8), Powder Keg (meledak, mulai 6), Shaman 
 
 ## Talent permanen
 
-Koin didapat dari Practice dan Daily, disimpan di browser. Talent hanya berlaku di Practice: Deep Quiver (+1 panah, 3 level), Eagle Eye (garis bidik menunjukkan pantulan pertama), Plunder (+20% koin, 3 level), Head Start (pilih upgrade sebelum gelombang 1). Karena disimpan di browser, koin bisa diubah pemain; jangan dipakai untuk hadiah atau pembelian tanpa penyimpanan di server.
+Koin didapat dari Practice dan Daily, disimpan di browser. Talent hanya berlaku di Campaign dan Practice: Deep Quiver (+1 panah, 3 level), Eagle Eye (garis bidik menunjukkan pantulan pertama), Plunder (+20% koin, 3 level), Head Start (pilih upgrade sebelum gelombang 1). Karena disimpan di browser, koin bisa diubah pemain; jangan dipakai untuk hadiah atau pembelian tanpa penyimpanan di server.
 
 ## Struktur
 
 - `sim.js`: aturan game, deterministik, dipakai browser dan server.
-- `../funtico-run-store.mjs`: penyimpanan run room di server.
+- `../funtico-run-store.mjs`: penyimpanan run di server.
+- `../funtico-daily.mjs`: Daily berperingkat, papan, dan streak.
 - `arena.js`: Phaser (animasi, efek, input).
 - `art.js`: semua gambar, dibuat lewat kode.
-- `audio.js`: efek suara dan musik, disintesis lewat WebAudio.
+- `audio.js`: efek suara dan musik. Memakai file di `assets/`, dengan suara sintetis sebagai cadangan.
+- `assets/`: 5 lagu RandomMind, 27 efek suara dan 7 sprite partikel Kenney, semuanya CC0 (lihat `assets/CREDITS.md`), sekitar 19 MB. Lagu baru diunduh saat dibutuhkan. Safari lama mungkin tidak bisa membaca `.ogg`; efeknya jatuh ke suara sintetis (belum diuji).
 - `app.js`: loading, lobby, rooms, daftar kompetisi, riwayat, koneksi server.
 - `vendor/phaser.min.js`: Phaser 3.90.0 (lisensi MIT, dari cdn.jsdelivr.net/npm/phaser@3.90.0).
 

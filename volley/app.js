@@ -4,7 +4,7 @@
 
   const sim = globalThis.VolleySim;
   // Bump the version whenever the rules change, so old scores are not compared.
-  const BEST_KEY = "sherwood-volley-best-v4";
+  const BEST_KEY = "sherwood-volley-best-v5";
   const SOLO_KEY = "sherwood-volley-solo";
   // Lets a reloaded tab continue its Funtico session.
   const SESSION_KEY = "sherwood-volley-session";
@@ -19,7 +19,7 @@
   const scoreFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const roomTiers = [{ id: 3, name: "Explorer" }, { id: 0, name: "Contender" }, { id: 1, name: "Challenger" }, { id: 2, name: "Champion" }];
-  const panels = ["startScreen", "roomsScreen", "competitionScreen", "upgradeScreen", "talentsScreen", "resultScreen"];
+  const panels = ["startScreen", "roomsScreen", "competitionScreen", "campaignScreen", "dailyScreen", "upgradeScreen", "talentsScreen", "resultScreen"];
   const UPGRADES = {
     quiver: { name: "Quiver", text: "+3 arrows", lasts: "Whole run" },
     broadhead: { name: "Broadheads", text: "Arrows deal double damage", lasts: "3 volleys" },
@@ -31,6 +31,19 @@
     giant: { name: "Giant Slayer", text: "Double damage to armored raiders and bosses", lasts: "Whole run" },
     banner: { name: "War Banner", text: "The combo multiplier rises every 6 hits, not 10", lasts: "Whole run" }
   };
+  const MISSION_REWARD = 150;
+  // Three of these are picked each day. "best" counts one run, the others add up.
+  const MISSIONS = [
+    { id: "kegs", goal: 5, text: "Break 5 Powder Kegs", measure: state => state.stats.keg },
+    { id: "shamans", goal: 3, text: "Break 3 Shamans", measure: state => state.stats.shaman },
+    { id: "shields", goal: 3, text: "Break 3 Shieldbearers", measure: state => state.stats.shield },
+    { id: "boss", goal: 1, text: "Defeat a boss", measure: state => state.stats.boss },
+    { id: "wave", goal: 15, text: "Reach wave 15 in one run", best: true, measure: state => state.wave },
+    { id: "volley", goal: 50, text: "Land 50 hits in one volley", best: true, measure: state => state.bestVolley },
+    { id: "score", goal: 30000, text: "Score 30,000 in one run", best: true, measure: state => state.score },
+    { id: "runs", goal: 3, text: "Finish 3 runs", measure: () => 1 },
+    { id: "levels", goal: 2, text: "Win 2 campaign levels", measure: state => state.level && state.won ? 1 : 0 }
+  ];
   const TALENTS = [
     { id: "quiver", name: "Deep Quiver", text: "Start with one more arrow per level", costs: [150, 400, 900] },
     { id: "eye", name: "Eagle Eye", text: "The aim guide also shows the first bounce", costs: [300] },
@@ -73,9 +86,11 @@
   let pendingRoom = null;
   let savedSolo = null;
   let notice = "";
-  let progress = { coins: 0, talents: {}, seen: [] };
+  let progress = { coins: 0, talents: {}, seen: [], stars: {}, missions: {}, streak: {} };
+  let dailyRequest = 0;
   let introducing = "";
   let resultTimer;
+  let countTimer;
   let soundOn = true;
   let bestScore = 0;
   let runHistory = [];
@@ -90,7 +105,8 @@
       if (kept) {
         progress = {
           coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents },
-          seen: Array.isArray(kept.seen) ? kept.seen : []
+          seen: Array.isArray(kept.seen) ? kept.seen : [],
+          stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }
         };
       }
       const solo = JSON.parse(localStorage.getItem(SOLO_KEY) || "null");
@@ -100,9 +116,50 @@
     }
   }
 
-  function dailySeed() {
-    return `daily-${new Date().toISOString().slice(0, 10)}`;
+  function today(offset = 0) {
+    return new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   }
+
+  function dailySeed() {
+    return `daily-${today()}`;
+  }
+
+  // The same three missions for everyone on a given day.
+  function todaysMissions() {
+    const date = today();
+    if (progress.missions.date !== date) progress.missions = { date, values: {}, done: [] };
+    const order = id => [...`${date}:${id}`].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0, 2166136261);
+    return [...MISSIONS].sort((a, b) => order(a.id) - order(b.id)).slice(0, 3);
+  }
+
+  // Adds a finished run to today's missions and returns the ones it completed.
+  function advanceMissions(state) {
+    return todaysMissions().filter(({ id, goal, best, measure }) => {
+      const { values, done } = progress.missions;
+      if (done.includes(id)) return false;
+      values[id] = best ? Math.max(values[id] || 0, measure(state)) : (values[id] || 0) + measure(state);
+      if (values[id] < goal) return false;
+      done.push(id);
+      progress.coins += MISSION_REWARD;
+      return true;
+    });
+  }
+
+  function streakCount() {
+    const { last, count } = progress.streak;
+    return last === today() || last === today(-1) ? count : 0;
+  }
+
+  // The first daily run of a day extends the streak and pays a bonus.
+  function advanceStreak() {
+    if (progress.streak.last === today()) return 0;
+    progress.streak = { last: today(), count: streakCount() + 1 };
+    const bonus = 50 * Math.min(progress.streak.count, 7);
+    progress.coins += bonus;
+    return bonus;
+  }
+
+  const unlocked = level => level === 1 || progress.stars[level - 1] > 0;
 
   function session(value) {
     try {
@@ -155,7 +212,9 @@
   function tip(state) {
     if (!arena.playing || state.phase === "upgrade") return "";
     if (state.phase === "flying") return state.wave === 1 ? "Every bounce takes 1 off a raider's number" : "";
-    if (state.waveLimit && state.wave >= state.waveLimit) return "Last wave! Keep the gate through this shot to win";
+    const lastWave = state.waveLimit && state.wave >= state.waveLimit;
+    if (lastWave && state.level) return "No more waves. Clear every raider to win!";
+    if (lastWave) return "Last wave! Keep the gate through this shot to win";
     const unseen = state.blocks.map(block => block.variant ?? block.kind)
       .find(kind => INTRODUCTIONS[kind] && !progress.seen.includes(kind));
     introducing = unseen ?? "";
@@ -174,12 +233,13 @@
     element("score").textContent = scoreFormat.format(state.score);
     element("bestScore").textContent = scoreFormat.format(Math.max(bestScore, state.score));
     element("wave").textContent = state.waveLimit ? `${state.wave}/${state.waveLimit}` : state.wave;
-    element("bossHint").textContent = state.waveLimit && state.wave >= state.waveLimit ? "Final wave"
-      : state.wave % 10 === 0 ? "Boss wave" : `Boss at ${Math.ceil(state.wave / 10) * 10}`;
+    element("bossHint").textContent = state.level ? `Level ${state.level}`
+      : state.waveLimit && state.wave >= state.waveLimit ? "Final wave"
+        : state.wave % 10 === 0 ? "Boss wave" : `Boss at ${Math.ceil(state.wave / 10) * 10}`;
     element("arrows").textContent = state.arrows;
     const nextUpgrade = Math.ceil(state.wave / 5) * 5;
     element("upgradeHint").textContent = state.waveLimit && nextUpgrade >= state.waveLimit
-      ? "Hold the gate" : `Upgrade after ${nextUpgrade}`;
+      ? state.level ? "Clear the field" : "Hold the gate" : `Upgrade after ${nextUpgrade}`;
     showEffects(state);
     const text = arena.playing && notice ? notice : tip(state);
     if (element("tip").textContent !== text) element("tip").textContent = text;
@@ -241,6 +301,7 @@
       return card;
     });
     element("upgradeChoices").replaceChildren(...cards);
+    globalThis.VolleyAudio.play("deal");
     showPanel("upgradeScreen");
     element("upgradeTitle").focus({ preventScroll: true });
   }
@@ -296,24 +357,34 @@
   // next is { mode, id, name }. Options start a new run or continue a saved state.
   function beginRun(next, seed, options) {
     clearTimeout(resultTimer);
-    run = next;
+    clearInterval(countTimer);
+    // Rooms and the ranked daily run are saved and checked by the server.
+    run = { ...next, server: next.mode === "room" || next.mode === "ranked" };
     introducing = "";
     showView("arena");
     showPanel();
     explorerStatus.hidden = true;
-    element("runLabel").textContent = run.mode === "room" ? `Room · ${run.name}` : run.mode === "daily" ? "Daily challenge" : "Practice";
     setNotice("");
     arena.start(seed, options);
+    const level = sim.LEVELS[arena.state.level - 1];
+    element("runLabel").textContent = run.mode === "room" ? `Room · ${run.name}`
+      : level ? `Level ${arena.state.level} · ${level.name}`
+        : run.mode === "ranked" ? "Daily · ranked" : run.mode === "daily" ? "Daily challenge" : "Practice";
     setRunInterface(true);
     updateHud();
     if (arena.state.phase !== "upgrade") arena.focus();
   }
 
-  // mode is "practice" or "daily". Rooms are started by the server.
+  // mode is "practice" or "daily". Server runs are started by the server.
   function startSolo(mode) {
     if (busy || arena.playing) return;
     const seed = mode === "daily" ? dailySeed() : `practice-${crypto.getRandomValues(new Uint32Array(1))[0]}`;
     beginRun({ mode }, seed, mode === "daily" ? { waveLimit: sim.MATCH_WAVES } : { talents: progress.talents });
+  }
+
+  function startLevel(level) {
+    if (busy || arena.playing || !unlocked(level)) return;
+    beginRun({ mode: "campaign" }, `campaign-${level}`, { level, talents: progress.talents });
   }
 
   function continueSolo() {
@@ -321,9 +392,9 @@
     beginRun({ mode: savedSolo.mode }, savedSolo.state.seed, { state: savedSolo.state });
   }
 
-  function startRoom(view) {
-    pendingRoom = null;
-    beginRun({ mode: "room", id: view.runId, name: view.roomName }, view.state.seed, { state: view.state });
+  function startServerRun(view, mode = "room") {
+    if (mode === "room") pendingRoom = null;
+    beginRun({ mode, id: view.runId, name: view.roomName }, view.state.seed, { state: view.state });
   }
 
   // Called after every settled move, so a closed tab loses at most the shot in the air.
@@ -333,12 +404,12 @@
       introducing = "";
       saveProgress();
     }
-    if (run.mode !== "room" && arena.state.phase !== "over") saveSolo(arena.state);
+    if (!run.server && arena.state.phase !== "over") saveSolo(arena.state);
   }
 
-  // In rooms the server must accept a move before it is played.
+  // For server runs the server must accept a move before it is played.
   async function commitTurn(action) {
-    if (run.mode !== "room") return true;
+    if (!run.server) return true;
     const { id } = run;
     setNotice("");
     try {
@@ -356,7 +427,7 @@
   // Loads the position the server has saved.
   async function resync(id, message) {
     try {
-      const { run: view } = await explorerRequest("run", {});
+      const { run: view } = await explorerRequest(run.mode === "ranked" ? "daily" : "run", {});
       if (!arena.playing || run.id !== id) return;
       if (view?.runId !== id) {
         arena.stop();
@@ -377,41 +448,68 @@
   }
 
   function modeName(entry) {
-    return entry.mode === "room" ? "Room" : entry.mode === "daily" ? "Daily" : "Practice";
+    return { room: "Room", daily: "Daily", ranked: "Daily", campaign: "Campaign" }[entry.mode] ?? "Practice";
   }
 
   function finishRun(state = arena.state) {
     if (exitDialog.open) exitDialog.close();
-    const isRoom = run.mode === "room";
+    const { mode } = run;
+    const isRoom = mode === "room";
     const record = state.score > bestScore;
     if (record) bestScore = state.score;
-    if (!isRoom) saveSolo(null);
-    runHistory.unshift({ mode: run.mode, score: state.score, wave: state.wave, volley: state.bestVolley, playedAt: new Date().toISOString() });
+    if (!run.server) saveSolo(null);
+    runHistory.unshift({ mode, score: state.score, wave: state.wave, volley: state.bestVolley, playedAt: new Date().toISOString() });
     runHistory.length = Math.min(runHistory.length, 8);
     save(BEST_KEY, String(bestScore));
     save(HISTORY_KEY, JSON.stringify(runHistory));
 
-    const coins = isRoom ? 0 : Math.round((state.wave * 10 + Math.floor(state.score / 1000)) * (1 + .2 * (state.talents?.plunder || 0)));
-    if (coins) {
-      progress.coins += coins;
-      saveProgress();
+    let coins = isRoom ? 0 : Math.round((state.wave * 10 + Math.floor(state.score / 1000)) * (1 + .2 * (state.talents?.plunder || 0)));
+    const stars = sim.stars(state);
+    if (stars) {
+      const before = progress.stars[state.level] || 0;
+      coins += (before ? 0 : 100) + 50 * Math.max(0, stars - before);
+      progress.stars[state.level] = Math.max(before, stars);
     }
-    element("resultCoins").hidden = !coins;
-    element("resultCoins").textContent = `+${scoreFormat.format(coins)} coins · spend them in Talents`;
+    progress.coins += coins;
+    const bonus = mode === "daily" || mode === "ranked" ? advanceStreak() : 0;
+    const completed = advanceMissions(state);
+    saveProgress();
 
-    element("resultTitle").textContent = state.won ? "THE GATE HELD" : "THE GATE HAS FALLEN";
-    element("resultReason").textContent = state.won
-      ? `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(sim.VICTORY_BONUS)}.`
-      : `A raider crossed the gate line on wave ${state.wave}.`;
-    element("finalScore").textContent = scoreFormat.format(state.score);
+    const level = sim.LEVELS[state.level - 1];
+    element("resultTitle").textContent = state.won ? level ? "LEVEL CLEARED" : "THE GATE HELD" : "THE GATE HAS FALLEN";
+    element("resultReason").textContent = !state.won ? `A raider crossed the gate line on wave ${state.wave}.`
+      : level ? `Cleared in ${state.volleys} volleys.`
+        : `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(sim.VICTORY_BONUS)}.`;
+    element("resultStars").hidden = !level || !state.won;
+    // Earned stars arrive one after another.
+    element("resultStars").replaceChildren(...[0, 1, 2].map(index => {
+      const star = document.createElement("span");
+      star.textContent = index < stars ? "★" : "☆";
+      star.classList.toggle("earned", index < stars);
+      star.style.animationDelay = `${.45 + index * .32}s`;
+      return star;
+    }));
+    element("resultStars").setAttribute("aria-label", `${stars} of 3 stars`);
+    element("finalScore").textContent = "0";
     element("finalWave").textContent = state.wave;
     element("finalVolley").textContent = `${state.bestVolley} hits`;
     element("finalArrows").textContent = state.arrows;
     element("finalRank").textContent = "—";
-    element("rankStat").hidden = !isRoom;
+    element("rankStat").hidden = !run.server;
     element("newBest").hidden = !record;
-    element("resultLabel").textContent = isRoom ? `FUNTICO ROOM · ${run.name}` : `${modeName(run).toUpperCase()} SCORE`;
-    restartButton.textContent = isRoom ? "BACK TO ROOMS" : "PLAY AGAIN";
+    element("resultLabel").textContent = isRoom ? `FUNTICO ROOM · ${run.name}`
+      : level ? `LEVEL ${state.level} · ${level.name.toUpperCase()}` : `${modeName(run).toUpperCase()} SCORE`;
+    element("resultCoins").hidden = !(coins + bonus);
+    element("resultCoins").textContent = `+${scoreFormat.format(coins + bonus)} coins${bonus ? ` · ${progress.streak.count}-day streak` : ""}`;
+    element("resultMissions").hidden = !completed.length;
+    element("resultMissions").replaceChildren(...completed.map(mission => {
+      const item = document.createElement("li");
+      item.textContent = `Mission done: ${mission.text} · +${MISSION_REWARD} coins`;
+      return item;
+    }));
+    restartButton.textContent = isRoom ? "BACK TO ROOMS" : mode === "ranked" ? "DAILY BOARD"
+      : level && state.won && state.level < sim.LEVELS.length ? "NEXT LEVEL" : "PLAY AGAIN";
+    run.next = level && state.won ? Math.min(state.level + 1, sim.LEVELS.length) : state.level;
     rankButton.hidden = !isRoom;
     rankButton.disabled = true;
     retryButton.hidden = true;
@@ -425,9 +523,164 @@
       element("runHud").hidden = true;
       element("runControls").hidden = true;
       showPanel("resultScreen");
+      countUp(element("finalScore"), state.score);
+      if (!element("resultCoins").hidden) globalThis.VolleyAudio.play("coins");
       element("finalScore").focus({ preventScroll: true });
     }, still ? 0 : RESULT_DELAY);
     if (isRoom) void submitRun(run.id);
+    if (mode === "ranked") void showDailyRank();
+  }
+
+  // Rolls a number up from zero. Timers keep running where frames are throttled.
+  function countUp(target, value) {
+    clearInterval(countTimer);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      target.textContent = scoreFormat.format(value);
+      return;
+    }
+    const started = performance.now();
+    const roll = () => {
+      const part = Math.min(1, (performance.now() - started) / 1100);
+      target.textContent = scoreFormat.format(Math.round(value * (1 - (1 - part) ** 3)));
+      if (part === 1) clearInterval(countTimer);
+    };
+    countTimer = setInterval(roll, 40);
+    roll();
+  }
+
+  async function showDailyRank() {
+    const finished = run;
+    explorerResult.hidden = false;
+    explorerResult.textContent = "Checking the daily board…";
+    try {
+      const status = await explorerRequest("daily", {});
+      if (run !== finished) return;
+      element("finalRank").textContent = status.rank ? `#${status.rank}` : "—";
+      explorerResult.textContent = status.rank
+        ? `Daily rank #${status.rank} of ${status.players}.`
+        : "This run counts for the day it was started.";
+    } catch (error) {
+      if (run === finished) explorerResult.textContent = error.fromServer ? error.message : "No connection. Your score is saved.";
+    }
+  }
+
+  function openCampaign() {
+    if (busy || arena.playing) return;
+    leaveResult();
+    showView("arena");
+    const total = Object.values(progress.stars).reduce((sum, stars) => sum + stars, 0);
+    element("campaignStars").textContent = `${total} / ${sim.LEVELS.length * 3} stars`;
+    let next;
+    element("levelGrid").replaceChildren(...sim.LEVELS.map((level, index) => {
+      const number = index + 1;
+      const stars = progress.stars[number] || 0;
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "level-card";
+      button.disabled = !unlocked(number);
+      const title = document.createElement("b");
+      title.textContent = number;
+      const name = document.createElement("small");
+      name.textContent = level.name;
+      const score = document.createElement("em");
+      score.textContent = button.disabled ? "Locked" : "★".repeat(stars) + "☆".repeat(3 - stars);
+      button.append(title, name, score);
+      button.addEventListener("click", () => startLevel(number));
+      if (!button.disabled && !stars) next ??= button;
+      item.append(button);
+      return item;
+    }));
+    showPanel("campaignScreen");
+    (next ?? element("campaignTitle")).focus({ preventScroll: false });
+  }
+
+  function renderMissions() {
+    element("missionList").replaceChildren(...todaysMissions().map(({ id, goal, text }) => {
+      const value = Math.min(progress.missions.values[id] || 0, goal);
+      const done = progress.missions.done.includes(id);
+      const item = document.createElement("li");
+      item.classList.toggle("done", done);
+      const name = document.createElement("span");
+      name.textContent = text;
+      const amount = document.createElement("strong");
+      amount.textContent = done ? "DONE" : `${scoreFormat.format(value)} / ${scoreFormat.format(goal)}`;
+      const bar = document.createElement("progress");
+      bar.max = goal;
+      bar.value = done ? goal : value;
+      bar.setAttribute("aria-label", text);
+      item.append(name, amount, bar);
+      return item;
+    }));
+  }
+
+  function showStreak(count) {
+    element("dailyStreak").textContent = count ? `${count}-day streak` : "No streak yet. Play today to start one.";
+  }
+
+  // The daily screen: today's run, the leaderboard when signed in, and the missions.
+  async function openDaily() {
+    if (busy || arena.playing) return;
+    leaveResult();
+    showView("arena");
+    const request = ++dailyRequest;
+    const play = element("dailyPlay");
+    const status = element("dailyStatus");
+    element("dailyDate").textContent = `DAILY CHALLENGE · ${today()}`;
+    element("dailyBoard").replaceChildren();
+    showStreak(streakCount());
+    renderMissions();
+    play.disabled = false;
+    play.textContent = "PLAY TODAY'S RUN";
+    status.textContent = "30 waves, the same for every guest. Open from Funtico to join the leaderboard.";
+    showPanel("dailyScreen");
+    element("dailyTitle").focus({ preventScroll: true });
+    if (!platformReady) return;
+    play.disabled = true;
+    status.textContent = "Loading the leaderboard…";
+    try {
+      const result = await explorerRequest("daily", {});
+      if (request !== dailyRequest) return;
+      showStreak(result.streak);
+      play.disabled = result.done;
+      play.textContent = result.done ? "PLAYED TODAY" : result.run ? "CONTINUE TODAY'S RUN" : "PLAY TODAY'S RUN";
+      status.textContent = result.entry
+        ? `Your score ${scoreFormat.format(result.entry.score)} · rank #${result.rank} of ${result.players}. A new siege starts at 00:00 UTC.`
+        : "One ranked run per day. 30 waves, the same for everyone.";
+      element("dailyBoard").replaceChildren(...result.board.map(entry => {
+        const item = document.createElement("li");
+        item.classList.toggle("you", entry.you);
+        const name = document.createElement("strong");
+        name.textContent = `#${entry.rank} ${entry.name}${entry.you ? " (you)" : ""}`;
+        const score = document.createElement("span");
+        score.textContent = `${scoreFormat.format(entry.score)} · wave ${entry.wave}`;
+        item.append(name, score);
+        return item;
+      }));
+    } catch (error) {
+      if (request !== dailyRequest) return;
+      status.textContent = error.fromServer ? error.message : "No connection. Try again.";
+    }
+  }
+
+  async function playDaily() {
+    if (busy || arena.playing) return;
+    if (!platformReady) {
+      startSolo("daily");
+      return;
+    }
+    busy = true;
+    element("dailyPlay").disabled = true;
+    let view;
+    try {
+      view = await explorerRequest("daily-start", { rules: sim.RULES });
+    } catch (error) {
+      element("dailyStatus").textContent = error.fromServer ? error.message : "No connection. Try again.";
+      element("dailyPlay").disabled = false;
+    } finally {
+      busy = false;
+    }
+    if (view) startServerRun(view, "ranked");
   }
 
   async function explorerRequest(action, data) {
@@ -515,8 +768,13 @@
     const solo = element("resumeSolo");
     solo.hidden = !savedSolo || (savedSolo.mode === "daily" && savedSolo.state.seed !== dailySeed());
     if (!solo.hidden) {
-      element("resumeSoloText").textContent = `Saved ${modeName(savedSolo)} run · wave ${savedSolo.state.wave} · ${scoreFormat.format(savedSolo.state.score)} points`;
+      const { level, wave, score } = savedSolo.state;
+      element("resumeSoloText").textContent = `Saved ${modeName(savedSolo)} run · ${level ? `level ${level} · ` : ""}wave ${wave} · ${scoreFormat.format(score)} points`;
     }
+    const cleared = Object.keys(progress.stars).length;
+    element("campaignHint").textContent = cleared ? `${cleared} of ${sim.LEVELS.length} cleared` : `${sim.LEVELS.length} levels`;
+    const streak = streakCount();
+    element("dailyHint").textContent = streak ? `${streak}-day streak` : "Challenge & missions";
   }
 
   async function refreshPending() {
@@ -560,7 +818,7 @@
       busy = false;
     }
     renderResume();
-    if (resumed) startRoom(resumed);
+    if (resumed) startServerRun(resumed);
     else void refreshPending();
   }
 
@@ -685,7 +943,7 @@
       roomsBack.disabled = false;
       busy = false;
     }
-    if (joined) startRoom(joined);
+    if (joined) startServerRun(joined);
     else if (unfinished) goToLobby();
   }
 
@@ -711,6 +969,7 @@
 
   function leaveResult() {
     clearTimeout(resultTimer);
+    clearInterval(countTimer);
     arena.stop();
     setRunInterface(false);
   }
@@ -862,11 +1121,12 @@
     if (busy || arena.playing) return;
     roomsRequest += 1;
     competitionRequest += 1;
+    dailyRequest += 1;
     leaveResult();
     showView("arena");
     showPanel("startScreen");
     renderResume();
-    element("startButton").focus();
+    element("campaignButton").focus();
     void refreshPending();
   }
 
@@ -874,7 +1134,8 @@
     if (!arena.playing || exitDialog.open) return;
     element("exitMessage").textContent = run.mode === "room"
       ? "Your shots are saved. Continue from the lobby. Funtico may close the room if you wait too long."
-      : "Your run is saved after every shot. Continue it from the lobby.";
+      : run.mode === "ranked" ? "Your shots are saved. Continue from the Daily screen before 00:00 UTC."
+        : "Your run is saved after every shot. Continue it from the lobby.";
     exitDialog.returnValue = "stay";
     exitDialog.showModal();
   }
@@ -885,8 +1146,14 @@
   }
 
   function bind() {
+    // Every button clicks. Upgrade cards have a sound of their own.
+    document.addEventListener("click", event => {
+      if (event.target.closest("button:not(.upgrade-card), a.nav-button")) globalThis.VolleyAudio.play("click");
+    });
     element("startButton").addEventListener("click", () => startSolo("practice"));
-    element("dailyButton").addEventListener("click", () => startSolo("daily"));
+    element("dailyButton").addEventListener("click", () => void openDaily());
+    element("dailyPlay").addEventListener("click", () => void playDaily());
+    element("campaignButton").addEventListener("click", openCampaign);
     element("resumeSoloButton").addEventListener("click", continueSolo);
     element("resumeRoomButton").addEventListener("click", () => void handlePending("resume"));
     confirmTwice(element("endRoomButton"), () => void handlePending("end"));
@@ -900,12 +1167,16 @@
     element("historyTab").addEventListener("click", openHistory);
     element("viewHistoryButton").addEventListener("click", openHistory);
     element("talentsButton").addEventListener("click", openTalents);
-    for (const id of ["brandButton", "roomsBack", "competitionBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
+    for (const id of ["brandButton", "roomsBack", "competitionBack", "campaignBack", "dailyBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
       element(id).addEventListener("click", goToLobby);
     }
     restartButton.addEventListener("click", () => {
       if (run.mode === "room") openRooms();
-      else startSolo(run.mode);
+      else if (run.mode === "ranked") void openDaily();
+      else if (run.mode === "campaign") {
+        leaveResult();
+        startLevel(run.next);
+      } else startSolo(run.mode);
     });
     rankButton.addEventListener("click", () => void checkRank());
     element("exitRunButton").addEventListener("click", openExit);

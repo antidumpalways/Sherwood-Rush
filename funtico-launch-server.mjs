@@ -50,7 +50,9 @@ try {
       if (!sdk.getUserToken()) throw new Error('Missing game session');
       const user = await sdk.GetUserData();
       if (user?.UserId == null) throw new Error('Missing game user');
-      return { sdk, playerId: user.UserId };
+      // Only fields meant as a public name are shown on the daily board.
+      const name = [user.UserName, user.Username, user.DisplayName, user.NickName].find(value => typeof value === 'string' && value.trim());
+      return { sdk, playerId: user.UserId, name };
     }
   });
   await new Promise((resolve, reject) => {

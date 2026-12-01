@@ -1,6 +1,8 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createDailyBoard } from './funtico-daily.mjs';
 import { createRunStore } from './funtico-run-store.mjs';
 import './volley/sim.js';
 
@@ -22,6 +24,14 @@ const assets = {
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
+// Sounds and songs are listed once at start, so only files that exist then are served.
+const mediaTypes = { '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png' };
+for (const folder of ['music', 'sfx', 'fx']) {
+  for (const name of readdirSync(new URL(`./volley/assets/${folder}/`, import.meta.url))) {
+    const type = mediaTypes[name.slice(name.lastIndexOf('.'))];
+    if (type) assets[`/assets/${folder}/${name}`] = [`assets/${folder}/${name}`, type, 'public, max-age=86400'];
+  }
+}
 // How long a new entry is held back after Funtico fails to confirm one.
 const freeHoldMs = 60 * 1000;
 // Longer for paid entries, so a player does not pay twice without checking.
@@ -29,7 +39,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'finish', 'end', 'discard', 'rank'];
+const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Volley from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -57,6 +67,25 @@ function logFailure(what, error) {
   // Long strings are masked so that no token ends up in the log.
   const detail = String(error?.message ?? error).replace(/[\w.-]{40,}/g, '[hidden]').slice(0, 300);
   console.error(`${new Date().toISOString()} ${what} failed: ${detail}`);
+}
+
+// Some browsers ask for audio in parts, so byte ranges are answered.
+function sendFile(request, response, content, type, cache) {
+  const headers = { 'Content-Type': type, 'Cache-Control': cache, 'Accept-Ranges': 'bytes' };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
+  if (!range || (!range[1] && !range[2])) {
+    response.writeHead(200, headers);
+    return response.end(content);
+  }
+  const size = content.length;
+  const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start > end || start >= size) {
+    response.writeHead(416, { 'Content-Range': `bytes */${size}` });
+    return response.end();
+  }
+  response.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+  response.end(content.subarray(start, end + 1));
 }
 
 function sendJson(response, status, value) {
@@ -118,6 +147,7 @@ export function createExplorerServer(sdk, playerId, {
   // Oldest first: a session moves to the end whenever it is used.
   const sessions = new Map();
   const store = createRunStore(dataDir, log);
+  const daily = createDailyBoard({ store, dataDir, seedSecret, sim, log });
   const joining = new Set();
   const submitting = new Set();
   let launchesInFlight = 0;
@@ -210,10 +240,9 @@ export function createExplorerServer(sdk, playerId, {
     const asset = Object.hasOwn(assets, path) ? assets[path] : undefined;
     if (request.method === 'GET' && asset) {
       try {
-        const [filename, type] = asset;
+        const [filename, type, cache = 'no-store'] = asset;
         const content = await readFile(new URL(`./volley/${filename}`, import.meta.url));
-        response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
-        response.end(content);
+        sendFile(request, response, content, type, cache);
       } catch (error) {
         log(`read ${path}`, error);
         sendJson(response, 404, { error: 'Game files could not be loaded.' });
@@ -301,13 +330,23 @@ export function createExplorerServer(sdk, playerId, {
 
     if (action === 'run') return sendJson(response, 200, { run: runView(store.get(playerId).activeRun) });
     if (action === 'join') return join(request, response, player);
+    if (action === 'daily') return sendJson(response, 200, daily.status(player));
+    if (action === 'daily-start') {
+      const body = await readJson(request);
+      if (body?.rules !== sim.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
+      const run = daily.start(player);
+      if (!run) return sendJson(response, 409, { error: 'You have already played today. Come back tomorrow.' });
+      return sendJson(response, 200, runView(run));
+    }
 
     const body = await readJson(request);
     if (typeof body?.runId !== 'string') {
       return sendJson(response, 400, { error: 'The run ID is invalid.' });
     }
-    const { activeRun, latestResult } = store.get(playerId);
+    const { activeRun, latestResult, dailyRun } = store.get(playerId);
     const current = activeRun?.id === body.runId ? activeRun : undefined;
+    // The daily run is ranked by this server, not by Funtico.
+    const today = dailyRun?.id === body.runId ? dailyRun : undefined;
 
     if (action === 'rank') {
       if (latestResult?.id !== body.runId) {
@@ -327,21 +366,34 @@ export function createExplorerServer(sdk, playerId, {
 
     if (action === 'turn') {
       if (body.rules !== sim.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
-      if (!current) return sendJson(response, 409, { error: goneMessage, resync: true });
-      const played = current.state.actions;
+      const run = current ?? (today?.done ? undefined : today);
+      // The last shot of a finished daily run may be sent again.
+      const finished = today?.done && body.index === today.state.actions.length - 1
+        && JSON.stringify(body.action) === JSON.stringify(today.state.actions[body.index]);
+      if (finished) {
+        return sendJson(response, 200, { accepted: true, turns: today.state.actions.length, over: true, score: today.state.score });
+      }
+      if (!run) return sendJson(response, 409, { error: goneMessage, resync: true });
+      const played = run.state.actions;
       const accepted = state => ({ accepted: true, turns: state.actions.length, over: state.phase === 'over', score: state.score });
       // The same shot sent again, because the first answer was lost.
       if (played.length && body.index === played.length - 1 && JSON.stringify(body.action) === JSON.stringify(played[body.index])) {
-        return sendJson(response, 200, accepted(current.state));
+        return sendJson(response, 200, accepted(run.state));
       }
-      if (isOver(current) || body.index !== played.length) {
+      if (isOver(run) || body.index !== played.length) {
         return sendJson(response, 409, { error: 'This run moved on. The saved position was loaded.', resync: true });
       }
-      const state = sim.restore(structuredClone(current.state));
+      const state = sim.restore(structuredClone(run.state));
       if (!sim.apply(state, body.action)) return sendJson(response, 400, { error: 'This move is not allowed.', resync: true });
       // A shot counts only once it is saved, so it cannot be taken back.
-      store.update(playerId, { activeRun: { ...current, state } });
+      if (current) store.update(playerId, { activeRun: { ...run, state } });
+      else daily.save(player, { ...run, state });
       return sendJson(response, 200, accepted(state));
+    }
+
+    if (action === 'end' && today) {
+      if (!today.done) daily.save(player, { ...today, ended: true });
+      return sendJson(response, 200, daily.status(player));
     }
 
     // finish, end, discard

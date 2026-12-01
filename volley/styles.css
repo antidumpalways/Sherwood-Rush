@@ -76,10 +76,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .start-actions b, .start-actions small { display: block; }
 .start-actions b { font: 700 .95rem var(--display); }
 .start-actions small { font: 500 .7rem var(--body); color: var(--muted); }
-.start-actions .trailhead { grid-column: 1 / -1; }
-.trailhead small { color: #374230; }
-.start-actions .trailhead small { color: #374230; }
-.trailhead em { margin-left: auto; padding: 4px 8px; border-radius: 4px; background: #283426; color: #ffe5ad; font: 700 .64rem var(--display); font-style: normal; }
+.start-actions .primary-button small { color: #374230; }
 .lobby-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .resume-card { display: grid; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--brass); border-radius: 8px; background: rgba(40, 52, 38, .95); }
 .resume-card + .resume-card { margin-top: 8px; }
@@ -121,6 +118,24 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .effects { display: flex; grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .effects li { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border: 1px solid var(--tone); border-radius: 99px; background: rgba(10, 20, 14, .92); color: var(--tone); font: 600 .66rem var(--display); }
 .effects .crest { width: 15px; height: 15px; }
+.level-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(560px, 100%); margin: 0; padding: 0; list-style: none; }
+.level-card { display: grid; justify-items: center; gap: 3px; width: 100%; height: 100%; padding: 9px 4px; border: 1px solid var(--brass); border-radius: 10px; background: linear-gradient(165deg, #2b3d2c, #0d1911); transition: transform .12s; }
+.level-card:not(:disabled):hover { transform: translateY(-3px); }
+.level-card:disabled { border-color: var(--line); opacity: .45; }
+.level-card b { font: 700 1.25rem var(--display); }
+.level-card small { font-size: .68rem; line-height: 1.25; }
+.level-card em { margin-top: auto; color: #ffd35c; font-style: normal; font-size: .8rem; letter-spacing: .1em; }
+.result-stars { margin: 0 0 8px; color: #ffd35c; font-size: 2rem; letter-spacing: .2em; line-height: 1; }
+.mission-list { display: grid; gap: 6px; width: min(420px, 100%); margin: 0; padding: 0; list-style: none; }
+.mission-list li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px 12px; text-align: left; font-size: .8rem; border: 1px solid var(--line); border-radius: 8px; background: #17251c; }
+.mission-list li.done { border-color: #b6f26a; }
+.mission-list li.done strong { color: #b6f26a; }
+.mission-list strong { font: 700 .75rem var(--display); }
+.mission-list progress { grid-column: 1 / -1; width: 100%; height: 5px; accent-color: var(--brass); }
+.mission-done { margin: 0 0 12px; padding: 0; list-style: none; color: #b6f26a; font: 600 .78rem var(--display); }
+#dailyScreen { justify-content: safe flex-start; }
+#dailyScreen h3 { margin: 14px 0 8px; font: 700 .8rem var(--display); letter-spacing: .12em; text-transform: uppercase; }
+.competition-list li.you { border-color: var(--brass); }
 .coin-balance, .coin-reward { margin: 0 0 12px; color: #ffd35c; font: 700 1rem var(--display); }
 .coin-reward { font-size: .85rem; }
 .talent-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; width: min(560px, 100%); margin: 0; padding: 0; list-style: none; }
@@ -169,6 +184,7 @@ dialog li b { color: var(--text); }
   .start-screen h1 { font-size: clamp(2rem, 10vw, 3rem); }
   .start-screen h1 span { display: inline; }
   .room-tier { flex: 1 0 42%; }
+  .level-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .history-head { display: none; }
   .history-row { grid-template-columns: 1fr auto; }
   .history-row span:nth-child(4)::before { content: "Wave "; }
@@ -179,7 +195,12 @@ dialog li b { color: var(--text); }
   .topbar { height: 44px; }
   .upgrade-card { gap: 4px; padding-block: 8px; }
   .upgrade-card .crest { width: 28px; height: 28px; }
-  #talentsScreen { justify-content: safe flex-start; padding-block: 10px; }
+  #talentsScreen, #campaignScreen { justify-content: safe flex-start; padding-block: 10px; }
+  #campaignScreen .studio-credit, #campaignScreen .explorer-status { display: none; }
+  #campaignScreen h2 { font-size: 1.3rem; margin: 0 0 2px; }
+  #campaignScreen .coin-balance { margin-bottom: 6px; }
+  .level-card { gap: 0; padding-block: 3px; }
+  .level-card b { font-size: 1rem; }
   #talentsScreen .studio-credit, #talentsScreen .explorer-status { display: none; }
   #talentsScreen h2 { font-size: 1.4rem; margin: 0 0 4px; }
   .talent-list li { padding-block: 7px; }
@@ -207,6 +228,24 @@ dialog li b { color: var(--text); }
   .app-shell.running .controls-bar p { max-width: 100%; padding: 4px 8px; background: var(--panel); border-radius: 6px; }
 }
 
+/* Screens ease in, the lobby has fireflies and earned stars pop into place. */
+.panel-screen:not([hidden]) { animation: arrive .32s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: scale(1.015); } }
+.start-screen:not([hidden]) .lobby-copy > * { animation: rise .45s ease-out backwards; }
+.lobby-copy > :nth-child(2) { animation-delay: .05s !important; }
+.lobby-copy > :nth-child(3) { animation-delay: .1s !important; }
+.lobby-copy > :nth-child(n+4) { animation-delay: .16s !important; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+.start-screen::before, .start-screen::after { content: ""; position: absolute; inset: 0 0 14px; pointer-events: none; }
+.start-screen::before { background: radial-gradient(circle at 62% 70%, #ffe9a0 0 1.5px, rgba(255, 220, 120, .25) 3px, transparent 8px), radial-gradient(circle at 78% 42%, #e8ffb0 0 1.5px, rgba(200, 255, 130, .22) 3px, transparent 7px), radial-gradient(circle at 91% 78%, #ffe9a0 0 1px, rgba(255, 220, 120, .2) 3px, transparent 6px), radial-gradient(circle at 55% 24%, #fff3c4 0 1px, transparent 5px); animation: drift 7s ease-in-out infinite alternate; }
+.start-screen::after { background: radial-gradient(circle at 70% 82%, #e8ffb0 0 1.5px, rgba(200, 255, 130, .2) 3px, transparent 7px), radial-gradient(circle at 85% 20%, #ffe9a0 0 1px, transparent 6px), radial-gradient(circle at 48% 88%, #ffe9a0 0 1.5px, rgba(255, 220, 120, .2) 3px, transparent 8px), radial-gradient(circle at 96% 52%, #e8ffb0 0 1px, transparent 5px); animation: drift 9s ease-in-out -4s infinite alternate-reverse; }
+@keyframes drift { 0% { opacity: .15; transform: translate(0, 10px); } 50% { opacity: 1; } 100% { opacity: .35; transform: translate(-22px, -26px); } }
+.result-stars span { display: inline-block; }
+.result-stars .earned { animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) backwards; }
+@keyframes pop { from { opacity: 0; transform: scale(2.6) rotate(-40deg); } }
+.primary-button, .secondary-button, .level-card { transition: transform .08s, background-color .15s, border-color .15s; }
+.primary-button:not(:disabled):active, .secondary-button:not(:disabled):active, .level-card:not(:disabled):active { transform: scale(.96); }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
