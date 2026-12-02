@@ -12,6 +12,7 @@
   const SOUND_KEY = "sherwood-volley-sound";
   // Coins, talents and the raiders already introduced.
   const PROGRESS_KEY = "sherwood-volley-progress";
+  const ACCESS_KEY = "sherwood-volley-color";
   const RESULT_DELAY = 1500;
   const REQUEST_LIMIT = 40 * 1000;
   const MINIMUM_LOADING = 1200;
@@ -44,12 +45,36 @@
     { id: "runs", goal: 3, text: "Finish 3 runs", measure: () => 1 },
     { id: "levels", goal: 2, text: "Win 2 campaign levels", measure: state => state.level && state.won ? 1 : 0 }
   ];
-  const TALENTS = [
-    { id: "quiver", name: "Deep Quiver", text: "Start with one more arrow per level", costs: [150, 400, 900] },
-    { id: "eye", name: "Eagle Eye", text: "The aim guide also shows the first bounce", costs: [300] },
-    { id: "plunder", name: "Plunder", text: "Earn 20% more coins per level", costs: [200, 500, 1000] },
-    { id: "headstart", name: "Head Start", text: "Pick one upgrade before wave 1", costs: [600] }
+  const BRANCHES = [
+    { id: "archer", name: "Archer", blurb: "Hit harder, see further" },
+    { id: "fortress", name: "Fortress", blurb: "Hold the gate" },
+    { id: "treasure", name: "Treasure", blurb: "Coins and choices" }
   ];
+  const ROMAN = ["I", "II", "III"];
+  // needs: [talent, level] that must be bought first. Talents already owned keep working.
+  const TALENTS = [
+    { id: "quiver", branch: "archer", name: "Deep Quiver", text: "Start with 1 more arrow per level", costs: [150, 400, 900] },
+    { id: "barb", branch: "archer", name: "Barbed Tips", text: "Your first arrow of every volley deals +1 damage per level", costs: [250, 600], needs: ["quiver", 2] },
+    { id: "eye", branch: "archer", name: "Eagle Eye", text: "The aim guide also shows the first bounce", costs: [300], needs: ["quiver", 1] },
+    { id: "guard", branch: "fortress", name: "Iron Gate", text: "Start every run with 1 Palisade per level", costs: [350, 800] },
+    { id: "headstart", branch: "fortress", name: "Head Start", text: "Pick one upgrade before wave 1", costs: [600], needs: ["guard", 1] },
+    { id: "camp", branch: "fortress", name: "Winter Camp", text: "The first volley of every run is free: raiders start frozen", costs: [700], needs: ["guard", 2] },
+    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [200, 500, 1000] },
+    { id: "scout", branch: "treasure", name: "Scout", text: "See which special raiders arrive next", costs: [300], needs: ["plunder", 1] },
+    { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Upgrade screens offer 4 cards instead of 3", costs: [900], needs: ["plunder", 2] }
+  ];
+  const SCOUT_NAMES = { keg: "Keg", shield: "Shieldbearer", armored: "Armored", shaman: "Shaman", boss: "Boss" };
+  // Who crossed the gate, and what would have helped.
+  const CAUSES = {
+    raider: ["A raider", "Plain raiders add up. Break the ones nearest the gate first."],
+    armored: ["An armored raider", "Armored raiders have double health. Giant Slayer and Broadheads break them faster."],
+    keg: ["A powder keg", "Kegs blast their neighbours when they break. Pop them early to clear a whole group."],
+    shield: ["A shieldbearer", "Shieldbearers shrug off arrows from below. Hit them from the side or above, or take Piercing Arrows."],
+    shaman: ["A shaman", "Shamans heal their neighbours after every shot. Break them first."],
+    warlord: ["The Warlord", "Bosses have huge health. Trap arrows above them so each arrow hits again and again."],
+    warden: ["The Iron Warden", "The Warden is shielded underneath. Get arrows above it so they come down on its back."],
+    chief: ["The Blood Chief", "The Chief heals itself. Trap arrows above it and take Broadheads or Giant Slayer."]
+  };
   // Shown the first time each kind of raider appears.
   const INTRODUCTIONS = {
     keg: "Powder Keg: break it to blast its neighbours",
@@ -86,7 +111,8 @@
   let pendingRoom = null;
   let savedSolo = null;
   let notice = "";
-  let progress = { coins: 0, talents: {}, seen: [], stars: {}, missions: {}, streak: {} };
+  let progress = { coins: 0, talents: {}, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
+  let colorHelp = false;
   let dailyRequest = 0;
   let introducing = "";
   let resultTimer;
@@ -98,6 +124,7 @@
   function load() {
     try {
       soundOn = localStorage.getItem(SOUND_KEY) !== "off";
+      colorHelp = localStorage.getItem(ACCESS_KEY) === "on";
       bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
       const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
       if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
@@ -106,7 +133,7 @@
         progress = {
           coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents },
           seen: Array.isArray(kept.seen) ? kept.seen : [],
-          stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }
+          stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
       }
       const solo = JSON.parse(localStorage.getItem(SOLO_KEY) || "null");
@@ -209,8 +236,58 @@
     requestAnimationFrame(() => arena.refresh());
   }
 
+  // The lesson for this moment of the tutorial, or nothing once it is over.
+  function coaching(state) {
+    if (!run?.tutorial || !arena.playing || state.phase === "upgrade") return null;
+    const shots = state.volleys;
+    const pickup = state.pickups[0];
+    if (state.phase === "flying") {
+      return shots === 1 ? { text: "Arrows bounce! Every touch takes 1 off a raider's number." } : null;
+    }
+    if (shots === 0) return { text: "Drag from your archer, then let go to shoot.", ring: { x: state.launchX / 100, y: 574, w: 76, h: 76 } };
+    if (shots === 1) return { text: "Raiders step closer after every shot. Keep them above the gate line.", ring: { x: 210, y: 540, w: 420, h: 24, band: true } };
+    if (shots === 2 && pickup) {
+      return { text: "Catch the +1 ring with a bounce to carry one more arrow.", ring: { x: (pickup.col + .5) * 60, y: (pickup.row + .5) * 60, w: 82, h: 82 } };
+    }
+    return shots <= 3 ? { text: "Clear every raider after the last wave. Fewer shots earn more stars." } : null;
+  }
+
+  function placeCoach(state) {
+    const lesson = coaching(state);
+    const ring = element("coachRing");
+    element("tip").classList.toggle("coaching", Boolean(lesson));
+    element("coachSkip").hidden = !lesson;
+    ring.hidden = !lesson?.ring;
+    if (!lesson?.ring) return;
+    const box = arena.fieldBox();
+    const { x, y, w, h, band } = lesson.ring;
+    ring.classList.toggle("band", Boolean(band));
+    Object.assign(ring.style, {
+      left: `${box.x + (x - w / 2) * box.scale}px`, top: `${box.y + (y - h / 2) * box.scale}px`,
+      width: `${w * box.scale}px`, height: `${h * box.scale}px`
+    });
+  }
+
+  // With the Scout talent, the special raiders of the next wave are listed.
+  function showScout(state) {
+    const line = element("scoutLine");
+    const ahead = state.talents?.scout && arena.playing && state.phase !== "over" && (!state.waveLimit || state.wave < state.waveLimit);
+    line.hidden = !ahead;
+    const key = `${state.seed}:${state.wave}`;
+    if (!ahead || line.dataset.key === key) return;
+    line.dataset.key = key;
+    const counts = {};
+    for (const block of sim.createWave(state.seed, state.wave + 1, state.level, state.mutator).blocks) {
+      if (block.kind !== "raider") counts[block.kind] = (counts[block.kind] || 0) + 1;
+    }
+    const parts = Object.entries(counts).map(([kind, count]) => `${count > 1 ? `${count} ` : ""}${SCOUT_NAMES[kind]}`);
+    line.textContent = `Next: ${parts.length ? parts.join(" · ") : "plain raiders"}`;
+  }
+
   function tip(state) {
     if (!arena.playing || state.phase === "upgrade") return "";
+    const lesson = coaching(state);
+    if (lesson) return lesson.text;
     if (state.phase === "flying") return state.wave === 1 ? "Every bounce takes 1 off a raider's number" : "";
     const lastWave = state.waveLimit && state.wave >= state.waveLimit;
     if (lastWave && state.level) return "No more waves. Clear every raider to win!";
@@ -245,16 +322,20 @@
     if (element("tip").textContent !== text) element("tip").textContent = text;
     element("tip").classList.toggle("warning", Boolean(notice));
     element("tip").hidden = !text;
+    placeCoach(state);
+    showScout(state);
   }
 
   function showEffects(state) {
+    const pairs = sim.SYNERGIES.filter(({ parts }) => parts.every(part => state.taken.includes(part)));
     const active = [
       ["broadhead", state.boost], ["pierce", state.pierce], ["fire", state.fire], ["frost", state.frost],
       ["palisade", state.shields], ["giant", state.giant], ["banner", state.banner]
     ].filter(([, amount]) => amount);
     const list = element("effects");
     list.hidden = !active.length;
-    const signature = active.join();
+    list.hidden = !active.length && !pairs.length;
+    const signature = active.join() + pairs.map(pair => pair.id).join();
     if (list.dataset.signature === signature) return;
     list.dataset.signature = signature;
     list.replaceChildren(...active.map(([id, amount]) => {
@@ -262,6 +343,12 @@
       item.dataset.upgrade = id;
       item.title = UPGRADES[id].name;
       item.append(icon(`icon-${id}`), amount === true ? UPGRADES[id].name : `${UPGRADES[id].name} ×${amount}`);
+      return item;
+    }), ...pairs.map(pair => {
+      const item = document.createElement("li");
+      item.className = "synergy";
+      item.title = pair.text;
+      item.append(icon("crest-talents"), pair.name);
       return item;
     }));
   }
@@ -296,7 +383,19 @@
       detail.textContent = text;
       const duration = document.createElement("em");
       duration.textContent = lasts;
-      card.append(icon(`icon-${id}`), title, detail, duration);
+      card.append(icon(`icon-${id}`), title, detail);
+      // A card that completes a pair says what the pair gives.
+      const pair = sim.completes(arena.state, id)[0];
+      if (pair) {
+        const bonus = document.createElement("small");
+        bonus.textContent = `+ ${pair.text}`;
+        const tag = document.createElement("span");
+        tag.className = "synergy-tag";
+        tag.textContent = `SYNERGY · ${pair.name}`;
+        card.classList.add("synergy");
+        card.append(bonus, tag);
+      }
+      card.append(duration);
       card.addEventListener("click", () => void pickUpgrade(id));
       return card;
     });
@@ -319,29 +418,46 @@
 
   function renderTalents() {
     element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
-    element("talentList").replaceChildren(...TALENTS.map(talent => {
-      const level = Math.min(progress.talents[talent.id] || 0, talent.costs.length);
-      const cost = talent.costs[level];
-      const item = document.createElement("li");
-      const title = document.createElement("b");
-      title.textContent = talent.name;
-      const pips = document.createElement("span");
-      pips.className = "pips";
-      pips.textContent = "●".repeat(level) + "○".repeat(talent.costs.length - level);
-      pips.setAttribute("aria-label", `Level ${level} of ${talent.costs.length}`);
-      const detail = document.createElement("small");
-      detail.textContent = talent.text;
-      const buy = roomButton(cost === undefined ? "MAXED" : `BUY · ${scoreFormat.format(cost)}`, () => {
-        if (progress.coins < cost) return;
-        progress.coins -= cost;
-        progress.talents[talent.id] = level + 1;
-        saveProgress();
-        renderTalents();
-        element("talentsTitle").focus({ preventScroll: true });
-      }, true);
-      buy.disabled = cost === undefined || progress.coins < cost;
-      item.append(title, pips, detail, buy);
-      return item;
+    element("talentTree").replaceChildren(...BRANCHES.map(branch => {
+      const section = document.createElement("section");
+      section.className = "talent-branch";
+      section.dataset.branch = branch.id;
+      const heading = document.createElement("h3");
+      heading.textContent = branch.name;
+      const blurb = document.createElement("p");
+      blurb.textContent = branch.blurb;
+      const list = document.createElement("ul");
+      list.append(...TALENTS.filter(talent => talent.branch === branch.id).map(talent => {
+        const level = Math.min(progress.talents[talent.id] || 0, talent.costs.length);
+        const cost = talent.costs[level];
+        const [needed, needLevel] = talent.needs ?? [];
+        const locked = needed && (progress.talents[needed] || 0) < needLevel;
+        const item = document.createElement("li");
+        item.classList.toggle("locked", Boolean(locked));
+        const title = document.createElement("b");
+        title.textContent = talent.name;
+        const pips = document.createElement("span");
+        pips.className = "pips";
+        pips.textContent = "●".repeat(level) + "○".repeat(talent.costs.length - level);
+        pips.setAttribute("aria-label", `Level ${level} of ${talent.costs.length}`);
+        const detail = document.createElement("small");
+        detail.textContent = talent.text;
+        const label = locked ? `NEEDS ${TALENTS.find(other => other.id === needed).name.toUpperCase()} ${ROMAN[needLevel - 1]}`
+          : cost === undefined ? "MAXED" : `BUY · ${scoreFormat.format(cost)}`;
+        const buy = roomButton(label, () => {
+          if (locked || progress.coins < cost) return;
+          progress.coins -= cost;
+          progress.talents[talent.id] = level + 1;
+          saveProgress();
+          renderTalents();
+          element("talentsTitle").focus({ preventScroll: true });
+        }, true);
+        buy.disabled = Boolean(locked) || cost === undefined || progress.coins < cost;
+        item.append(title, pips, detail, buy);
+        return item;
+      }));
+      section.append(heading, blurb, list);
+      return section;
     }));
   }
 
@@ -367,9 +483,11 @@
     setNotice("");
     arena.start(seed, options);
     const level = sim.LEVELS[arena.state.level - 1];
+    const rule = sim.MUTATORS[arena.state.mutator];
     element("runLabel").textContent = run.mode === "room" ? `Room · ${run.name}`
       : level ? `Level ${arena.state.level} · ${level.name}`
-        : run.mode === "ranked" ? "Daily · ranked" : run.mode === "daily" ? "Daily challenge" : "Practice";
+        : rule ? `Daily · ${rule.name}${run.mode === "ranked" ? " · ranked" : ""}`
+          : run.mode === "ranked" ? "Daily · ranked" : run.mode === "daily" ? "Daily challenge" : "Practice";
     setRunInterface(true);
     updateHud();
     if (arena.state.phase !== "upgrade") arena.focus();
@@ -379,12 +497,14 @@
   function startSolo(mode) {
     if (busy || arena.playing) return;
     const seed = mode === "daily" ? dailySeed() : `practice-${crypto.getRandomValues(new Uint32Array(1))[0]}`;
-    beginRun({ mode }, seed, mode === "daily" ? { waveLimit: sim.MATCH_WAVES } : { talents: progress.talents });
+    beginRun({ mode }, seed, mode === "daily"
+      ? { waveLimit: sim.MATCH_WAVES, mutator: sim.mutatorFor(today()) } : { talents: progress.talents });
   }
 
-  function startLevel(level) {
+  // The first time level 1 is played, and whenever it is asked for, the tutorial guides the player.
+  function startLevel(level, tutorial = level === 1 && !progress.tutorial) {
     if (busy || arena.playing || !unlocked(level)) return;
-    beginRun({ mode: "campaign" }, `campaign-${level}`, { level, talents: progress.talents });
+    beginRun({ mode: "campaign", tutorial }, `campaign-${level}`, { level, talents: progress.talents });
   }
 
   function continueSolo() {
@@ -473,13 +593,17 @@
     progress.coins += coins;
     const bonus = mode === "daily" || mode === "ranked" ? advanceStreak() : 0;
     const completed = advanceMissions(state);
+    if (state.level === 1) progress.tutorial = true;
     saveProgress();
 
     const level = sim.LEVELS[state.level - 1];
+    const advice = state.won ? "" : adviceFor(state);
+    element("resultAdvice").hidden = !advice;
+    element("resultAdvice").textContent = advice;
     element("resultTitle").textContent = state.won ? level ? "LEVEL CLEARED" : "THE GATE HELD" : "THE GATE HAS FALLEN";
-    element("resultReason").textContent = !state.won ? `A raider crossed the gate line on wave ${state.wave}.`
+    element("resultReason").textContent = !state.won ? `${(CAUSES[state.cause?.kind] ?? CAUSES.raider)[0]} crossed the gate line on wave ${state.wave}.`
       : level ? `Cleared in ${state.volleys} volleys.`
-        : `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(sim.VICTORY_BONUS)}.`;
+        : `You survived all ${state.waveLimit} waves. Victory bonus +${scoreFormat.format(state.bonus ?? sim.VICTORY_BONUS)}.`;
     element("resultStars").hidden = !level || !state.won;
     // Earned stars arrive one after another.
     element("resultStars").replaceChildren(...[0, 1, 2].map(index => {
@@ -529,6 +653,20 @@
     }, still ? 0 : RESULT_DELAY);
     if (isRoom) void submitRun(run.id);
     if (mode === "ranked") void showDailyRank();
+  }
+
+  // Says what crossed the gate and what would have helped.
+  function adviceFor(state) {
+    const specific = (CAUSES[state.cause?.kind] ?? CAUSES.raider)[1];
+    let general = "";
+    if (state.bestVolley < 12 && state.wave > 3) {
+      general = `Your best volley hit only ${state.bestVolley} times. Bank shots off the side walls so each arrow hits more raiders.`;
+    } else if (state.arrows < 8 + state.wave / 2) {
+      general = "Catch the +1 rings: more arrows mean more hits on every shot.";
+    } else if (!state.taken?.length && state.wave >= 6) {
+      general = "Upgrades are free every 5 waves. Pick the card that answers what is hurting you.";
+    }
+    return [specific, general].filter(Boolean).join(" ");
   }
 
   // Rolls a number up from zero. Timers keep running where frames are throttled.
@@ -614,6 +752,16 @@
     }));
   }
 
+  function showRule(id) {
+    const rule = sim.MUTATORS[id];
+    const line = element("dailyRule");
+    line.hidden = !rule;
+    if (!rule) return;
+    const name = document.createElement("b");
+    name.textContent = rule.name;
+    line.replaceChildren("Today's rule: ", name, ` · ${rule.text}`);
+  }
+
   function showStreak(count) {
     element("dailyStreak").textContent = count ? `${count}-day streak` : "No streak yet. Play today to start one.";
   }
@@ -629,6 +777,7 @@
     element("dailyDate").textContent = `DAILY CHALLENGE · ${today()}`;
     element("dailyBoard").replaceChildren();
     showStreak(streakCount());
+    showRule(sim.mutatorFor(today()));
     renderMissions();
     play.disabled = false;
     play.textContent = "PLAY TODAY'S RUN";
@@ -642,6 +791,7 @@
       const result = await explorerRequest("daily", {});
       if (request !== dailyRequest) return;
       showStreak(result.streak);
+      showRule(result.mutator?.id);
       play.disabled = result.done;
       play.textContent = result.done ? "PLAYED TODAY" : result.run ? "CONTINUE TODAY'S RUN" : "PLAY TODAY'S RUN";
       status.textContent = result.entry
@@ -872,9 +1022,12 @@
       const details = document.createElement("small");
       const fee = fees.length ? Math.min(...fees) : null;
       details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
+      const rule = sim.TIERS[tier.id];
+      const feel = document.createElement("small");
+      feel.textContent = `${rule.waves} waves${rule.hp > 1 ? " · stronger raiders" : ""} · win bonus ${scoreFormat.format(rule.bonus)}`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
-      card.append(emblem, title, details, check);
+      card.append(emblem, title, details, feel, check);
       roomChoices.append(card);
     }
     roomsTitle.focus();
@@ -1140,6 +1293,14 @@
     exitDialog.showModal();
   }
 
+  function setColorHelp(value) {
+    colorHelp = value;
+    save(ACCESS_KEY, value ? "on" : "off");
+    arena.setColorHelp(value);
+    document.body.classList.toggle("color-help", value);
+    element("colorButton").setAttribute("aria-pressed", String(value));
+  }
+
   function showSound() {
     element("soundIcon").textContent = soundOn ? "🔊" : "🔇";
     element("soundButton").setAttribute("aria-pressed", String(soundOn));
@@ -1167,6 +1328,18 @@
     element("historyTab").addEventListener("click", openHistory);
     element("viewHistoryButton").addEventListener("click", openHistory);
     element("talentsButton").addEventListener("click", openTalents);
+    element("colorButton").addEventListener("click", () => setColorHelp(!colorHelp));
+    element("coachSkip").addEventListener("click", () => {
+      run.tutorial = false;
+      progress.tutorial = true;
+      saveProgress();
+      updateHud();
+      arena.focus();
+    });
+    element("tutorialReplay").addEventListener("click", () => {
+      helpDialog.close();
+      startLevel(1, true);
+    });
     for (const id of ["brandButton", "roomsBack", "competitionBack", "campaignBack", "dailyBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
       element(id).addEventListener("click", goToLobby);
     }
@@ -1255,6 +1428,7 @@
           progress.value = 100;
           arena.setSound(soundOn);
           showSound();
+          setColorHelp(colorHelp);
           bind();
           element("appShell").inert = false;
           document.body.classList.remove("booting");

@@ -118,6 +118,23 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .effects { display: flex; grid-column: 1 / -1; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .effects li { display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 6px; border: 1px solid var(--tone); border-radius: 99px; background: rgba(10, 20, 14, .92); color: var(--tone); font: 600 .66rem var(--display); }
 .effects .crest { width: 15px; height: 15px; }
+.effects li.synergy { --tone: #ffd35c; background: linear-gradient(90deg, rgba(60, 46, 12, .95), rgba(10, 20, 14, .92)); }
+.scout { grid-column: 1 / -1; margin: 0; padding: 4px 8px; border-radius: 8px; background: rgba(10, 20, 14, .92); border: 1px solid var(--line); color: #c9d6c1; font: 600 .66rem/1.3 var(--display); text-align: center; }
+.upgrade-card.synergy { box-shadow: 0 0 0 2px #ffd35c, 0 0 26px rgba(255, 211, 92, .35); }
+.synergy-tag { position: absolute; top: -10px; padding: 2px 9px; border-radius: 99px; background: #ffd35c; color: #2a1d05; font: 700 .6rem var(--display); letter-spacing: .08em; white-space: nowrap; }
+.upgrade-card { position: relative; }
+.daily-rule { max-width: 30rem; margin: -4px 0 10px; padding: 7px 14px; border: 1px solid var(--brass); border-radius: 10px; background: rgba(40, 52, 38, .9); color: #f4ecd9; font-size: .84rem; }
+.daily-rule b { color: #ffd35c; font-family: var(--display); }
+.result-advice { max-width: 34rem; margin: -4px 0 10px; padding: 8px 14px; border-left: 3px solid #ff9a83; background: rgba(60, 20, 14, .45); color: #f4ecd9; font-size: .82rem; line-height: 1.45; text-align: left; }
+.coach-ring { position: fixed; z-index: 4; border: 3px solid #ffd35c; border-radius: 50%; box-shadow: 0 0 0 4px rgba(255, 211, 92, .25), 0 0 22px rgba(255, 211, 92, .7); pointer-events: none; animation: coach 1.1s ease-in-out infinite alternate; }
+.coach-ring.band { border-radius: 10px; }
+@keyframes coach { from { transform: scale(1); opacity: .95; } to { transform: scale(1.12); opacity: .55; } }
+.coach-skip { position: absolute; z-index: 4; left: 10px; bottom: 10px; min-height: 32px; padding: 3px 12px; font-size: .64rem; opacity: .85; }
+.tip.coaching { border-width: 2px; background: rgba(40, 30, 6, .94); }
+body.color-help .legend .easy::before { background: #3e86d9; }
+body.color-help .legend .tough::before { background: #e8c547; }
+body.color-help .legend .deadly::before { background: #cc4f99; }
+#colorButton[aria-pressed="true"] { background: var(--brass); color: #121b13; }
 .level-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(560px, 100%); margin: 0; padding: 0; list-style: none; }
 .level-card { display: grid; justify-items: center; gap: 3px; width: 100%; height: 100%; padding: 9px 4px; border: 1px solid var(--brass); border-radius: 10px; background: linear-gradient(165deg, #2b3d2c, #0d1911); transition: transform .12s; }
 .level-card:not(:disabled):hover { transform: translateY(-3px); }
@@ -138,12 +155,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .competition-list li.you { border-color: var(--brass); }
 .coin-balance, .coin-reward { margin: 0 0 12px; color: #ffd35c; font: 700 1rem var(--display); }
 .coin-reward { font-size: .85rem; }
-.talent-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; width: min(560px, 100%); margin: 0; padding: 0; list-style: none; }
-.talent-list li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: #17251c; }
-.talent-list b { font: 700 .95rem var(--display); }
-.talent-list .pips { color: #ffd35c; letter-spacing: .2em; }
-.talent-list small { grid-column: 1 / -1; color: var(--muted); font-size: .76rem; }
-.talent-list button { grid-column: 1 / -1; min-height: 36px; }
+.talent-tree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(760px, 100%); }
+.talent-branch { display: grid; align-content: start; gap: 8px; }
+.talent-branch h3 { margin: 0; color: var(--tone, #e4bf7b); font: 700 .8rem var(--display); letter-spacing: .14em; text-transform: uppercase; }
+.talent-branch > p { margin: -4px 0 0; color: var(--muted); font-size: .72rem; }
+.talent-branch ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.talent-branch[data-branch="archer"] { --tone: #6fd6ff; }
+.talent-branch[data-branch="fortress"] { --tone: #9fb8cc; }
+.talent-branch[data-branch="treasure"] { --tone: #ffd35c; }
+.talent-branch li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px; padding: 9px 10px; text-align: left; border: 1px solid var(--tone, var(--line)); border-radius: 10px; background: #17251c; }
+.talent-branch li.locked { opacity: .55; border-color: var(--line); }
+.talent-branch b { font: 700 .88rem var(--display); }
+.talent-branch .pips { color: #ffd35c; letter-spacing: .16em; font-size: .8rem; }
+.talent-branch small { grid-column: 1 / -1; color: var(--muted); font-size: .72rem; line-height: 1.3; }
+.talent-branch button { grid-column: 1 / -1; min-height: 32px; padding: 3px 10px; font-size: .7rem; }
 
 .final-score { color: var(--brass); font-size: clamp(2.6rem, 9vw, 4.5rem) !important; line-height: 1; }
 .new-best { margin: 0; color: #b6f26a; font: 700 .72rem var(--display); letter-spacing: .17em; }
@@ -179,6 +204,7 @@ dialog li b { color: var(--text); }
 .legend .deadly::before { background: #bd3f34; }
 
 @media (max-width: 600px) {
+  .talent-tree { grid-template-columns: 1fr; }
   .brand > span { display: none; }
   .start-screen { justify-content: safe end; padding: 16px; background: linear-gradient(0deg, #0b1611 4%, rgba(11, 22, 17, .98) 48%, rgba(11, 22, 17, .45) 78%, rgba(11, 22, 17, .15)), url("sherwood.svg") 72% top / auto 75% no-repeat #0b1611; }
   .start-screen h1 { font-size: clamp(2rem, 10vw, 3rem); }
@@ -203,8 +229,8 @@ dialog li b { color: var(--text); }
   .level-card b { font-size: 1rem; }
   #talentsScreen .studio-credit, #talentsScreen .explorer-status { display: none; }
   #talentsScreen h2 { font-size: 1.4rem; margin: 0 0 4px; }
-  .talent-list li { padding-block: 7px; }
-  .talent-list button { min-height: 30px; }
+  .talent-branch li { padding-block: 6px; }
+  .talent-branch button { min-height: 28px; }
   .start-actions { gap: 6px; margin-top: 8px; }
   .start-screen { justify-content: safe center; padding-block: 10px; }
   .start-screen h1 { font-size: 2rem; }

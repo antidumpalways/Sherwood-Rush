@@ -16,6 +16,13 @@
     tough: ["#eaa642", "#c9822d", "#8c5418"],
     deadly: ["#e05a49", "#bd3f34", "#7d241f"]
   };
+  // A palette that does not rely on telling green, orange and red apart. Dots count the threat.
+  const CB = {
+    easy: ["#8cc4ff", "#3e86d9", "#1f4f93"],
+    tough: ["#ffe58a", "#e8c547", "#9b7f1d"],
+    deadly: ["#ff93c8", "#cc4f99", "#7a2158"]
+  };
+  const THREAT = { easy: 1, tough: 2, deadly: 3 };
   const BOSSES = {
     warlord: ["#b4487c", "#8d2f5c", "#551a37"],
     warden: ["#6f86a6", "#4a5f80", "#2b3a52"],
@@ -239,6 +246,14 @@
     circle(paint, radius, radius, radius, fill);
   }
 
+  function pips(paint, count, width) {
+    for (let index = 0; index < count; index += 1) {
+      const x = width / 2 + (index - (count - 1) / 2) * 8;
+      circle(paint, x, HEAD + 5.5, 3.3, "rgba(20,10,5,.85)");
+      circle(paint, x, HEAD + 5.5, 2.2, "#ffffff");
+    }
+  }
+
   // Expressions are drawn over the eyes of a raider: closed for a blink, squeezed when hit.
   function expression(paint, middle, color, hurt) {
     for (const side of [-1, 1]) {
@@ -310,6 +325,10 @@
     for (const level of Object.keys(LEVELS)) {
       for (const kind of ["raider", "armored", "shield", "shaman"]) {
         list.push([`${kind}-${level}`, SIZE, SIZE + HEAD, paint => painters[kind](paint, LEVELS[level])]);
+        list.push([`${kind}-${level}-cb`, SIZE, SIZE + HEAD, paint => {
+          painters[kind](paint, CB[level]);
+          pips(paint, THREAT[level], SIZE);
+        }]);
       }
     }
     list.push(["keg", SIZE, SIZE + HEAD, painters.keg]);
@@ -323,6 +342,10 @@
     ]) {
       list.push([`blink-${group}`, width, SIZE + HEAD, paint => expression(paint, width / 2, colors[1], false)]);
       list.push([`hurt-${group}`, width, SIZE + HEAD, paint => expression(paint, width / 2, colors[1], true)]);
+    }
+    for (const level of Object.keys(CB)) {
+      list.push([`blink-${level}-cb`, SIZE, SIZE + HEAD, paint => expression(paint, SIZE / 2, CB[level][1], false)]);
+      list.push([`hurt-${level}-cb`, SIZE, SIZE + HEAD, paint => expression(paint, SIZE / 2, CB[level][1], true)]);
     }
     return list;
   }

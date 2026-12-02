@@ -62,9 +62,38 @@ Campaign, Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, Talen
 
 Armored (nyawa ganda, mulai gelombang 8), Powder Keg (meledak, mulai 6), Shaman (menyembuhkan tetangga, mulai 12), Shieldbearer (panah dari bawah memantul tanpa damage, mulai 16).
 
+## Sinergi upgrade
+
+Mengambil kedua upgrade dari satu pasangan dalam satu run membuka bonus sampai run berakhir. Kartu yang melengkapi pasangan diberi label.
+
+| Pasangan | Bonus |
+|---|---|
+| Piercing + Fire Arrows (Inferno Lance) | Keduanya bertahan 1 tembakan lebih lama |
+| Deep Frost + Palisade (Frozen Gate) | Jebolan yang ditahan Palisade juga membekukan raider 1 tembakan |
+| Broadheads + Giant Slayer (Executioner) | Broadheads bertahan 2 tembakan lebih lama |
+| Quiver + Rockfall (Avalanche) | Rockfall menghancurkan dua baris terdekat |
+
+## Aturan harian (Daily)
+
+Aturan berganti tiap hari (UTC) dan sama untuk semua pemain: Powder Night (banyak keg), Iron Day (banyak perisai), Armored Parade (banyak berbaju besi), Healer's Moon (satu shaman tiap gelombang), Bounty Day (dua cincin +1, raider lebih kuat), Glass Cannons (raider rapuh dan rapat). Dipilih dari tanggal oleh `mutatorFor` di `sim.js`.
+
 ## Talent permanen
 
-Koin didapat dari Practice dan Daily, disimpan di browser. Talent hanya berlaku di Campaign dan Practice: Deep Quiver (+1 panah, 3 level), Eagle Eye (garis bidik menunjukkan pantulan pertama), Plunder (+20% koin, 3 level), Head Start (pilih upgrade sebelum gelombang 1). Karena disimpan di browser, koin bisa diubah pemain; jangan dipakai untuk hadiah atau pembelian tanpa penyimpanan di server.
+Koin didapat dari permainan solo dan disimpan di browser. Talent berlaku di Campaign dan Practice saja, tidak di Daily dan Rooms. Talent bercabang; sebagian butuh talent lain lebih dulu.
+
+| Jalur | Talent |
+|---|---|
+| Archer | Deep Quiver (3 level, +1 panah), Barbed Tips (2, panah pertama tiap tembakan +1 damage, butuh Deep Quiver II), Eagle Eye (garis bidik menunjukkan pantulan pertama, butuh Deep Quiver I) |
+| Fortress | Iron Gate (2, mulai dengan Palisade), Head Start (pilih upgrade sebelum gelombang 1, butuh Iron Gate I), Winter Camp (tembakan pertama gratis, butuh Iron Gate II) |
+| Treasure | Plunder (3, +20% koin), Scout (lihat raider khusus gelombang berikutnya, butuh Plunder I), Lucky Draw (4 kartu upgrade, butuh Plunder II) |
+
+Karena disimpan di browser, koin bisa diubah pemain; jangan dipakai untuk hadiah atau pembelian tanpa penyimpanan di server.
+
+## Pembelajaran dan bantuan
+
+- Tutorial interaktif berjalan otomatis di Campaign level 1 (bisa dilewati atau diulang dari How to Play).
+- Tombol ◐ mengganti palet ke mode buta warna: biru, kuning, magenta, dan titik 1–3 di tiap raider.
+- Layar kalah menyebut apa yang melewati gerbang dan saran yang cocok.
 
 ## Struktur
 

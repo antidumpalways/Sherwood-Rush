@@ -70,6 +70,7 @@
       this.state = sim.createGame("preview");
       this.playing = false;
       this.fast = false;
+      this.colorHelp = false;
     }
 
     create() {
@@ -461,6 +462,13 @@
     }
 
     on_upgrade(event) {
+      for (const id of event.synergies ?? []) {
+        const { name } = sim.SYNERGIES.find(item => item.id === id);
+        this.announce(`SYNERGY!\n${name}`, HEIGHT * .5, { size: 28, color: "#ffd35c", delay: 250 });
+        this.burst("gold", this.state.launchX / UNIT, LAUNCH_Y - 30, 40);
+        this.ring(this.state.launchX / UNIT, LAUNCH_Y, 0xffd35c, 240);
+        audio.play("clear");
+      }
       if (event.upgrade === "rockfall") {
         this.announce(`ROCKFALL +${format.format(event.points)}`, HEIGHT * .4, { size: 28 });
         for (let index = 1; index < 6; index += 1) this.spray("dirt", WIDTH * index / 6, GATE_Y - 120, 12);
@@ -660,7 +668,7 @@
       const keg = block.kind === "keg";
       const level = boss ? block.variant : this.level(block);
       if (!boss && !keg) {
-        const key = `${block.kind}-${level}`;
+        const key = `${block.kind}-${level}${this.colorHelp ? "-cb" : ""}`;
         if (view.body.texture.key !== key) view.body.setTexture(key);
       }
       const label = String(block.hp);
@@ -709,7 +717,7 @@
       const expressive = !keg && !struck && (hurt || blinking);
       view.face.setVisible(expressive);
       if (expressive) {
-        view.face.setTexture(`${hurt ? "hurt" : "blink"}-${level}`);
+        view.face.setTexture(`${hurt ? "hurt" : "blink"}-${level}${this.colorHelp && !boss ? "-cb" : ""}`);
         // The shield bearer wears its eyes a little higher.
         if (block.kind === "shield") view.face.y -= 3;
       }
@@ -902,6 +910,12 @@
       focus: () => game.canvas.focus({ preventScroll: true }),
       refresh: () => game.scale.refresh(),
       setFast: value => { arena.fast = value; },
+      setColorHelp: value => { arena.colorHelp = value; },
+      // Where a point of the field is on the page, for the tutorial.
+      fieldBox() {
+        const box = game.canvas.getBoundingClientRect();
+        return { x: box.left, y: box.top, scale: box.width / WIDTH };
+      },
       setSound: value => {
         audio.setEnabled(value);
         if (value && arena.playing) audio.music(arena.act);

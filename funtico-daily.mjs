@@ -57,8 +57,10 @@ export function createDailyBoard({ store, dataDir, seedSecret, sim, log }) {
     const run = dailyRun?.date === date ? dailyRun : undefined;
     const list = ranked(date);
     const mine = list.findIndex(([key]) => key === keyFor(player.playerId));
+    const rule = sim.mutatorFor(date);
     return {
       date,
+      mutator: { id: rule, name: sim.MUTATORS[rule].name, text: sim.MUTATORS[rule].text },
       streak: streakOf(player.playerId),
       players: list.length,
       rank: mine < 0 ? null : mine + 1,
@@ -81,7 +83,7 @@ export function createDailyBoard({ store, dataDir, seedSecret, sim, log }) {
     if (dailyRun && !dailyRun.done) save(player, { ...dailyRun, ended: true });
     const run = {
       id: randomUUID(), date, roomName: 'Daily', ended: false, failed: 0, done: false,
-      state: sim.createGame(seedFor(date), { waveLimit: sim.MATCH_WAVES })
+      state: sim.createGame(seedFor(date), { waveLimit: sim.MATCH_WAVES, mutator: sim.mutatorFor(date) })
     };
     store.update(player.playerId, { dailyRun: run });
     return run;

@@ -56,6 +56,7 @@
       <nav class="top-actions" aria-label="Game navigation">
         <button class="nav-button" id="exitRunButton" type="button" hidden>Exit run</button>
         <button class="icon-button" id="fullscreenButton" type="button" aria-label="Enter fullscreen" title="Enter fullscreen" hidden><span aria-hidden="true">⛶</span></button>
+        <button class="icon-button" id="colorButton" type="button" aria-label="Color-blind help" title="Color-blind help" aria-pressed="false"><span aria-hidden="true">◐</span></button>
         <button class="icon-button" id="soundButton" type="button" aria-label="Sound" aria-pressed="true"><span aria-hidden="true" id="soundIcon">🔊</span></button>
       </nav>
     </header>
@@ -67,11 +68,14 @@
           <div><span>WAVE</span><strong id="wave">1</strong><small id="bossHint">Boss at 10</small></div>
           <div><span>ARROWS</span><strong id="arrows">5</strong><small id="upgradeHint">Upgrade after 5</small></div>
           <ul class="effects" id="effects" aria-label="Active upgrades" hidden></ul>
+          <p class="scout" id="scoutLine" hidden></p>
         </div>
 
         <div class="game-frame" id="gameFrame">
           <div class="arena-wrap"><div id="arena"></div></div>
           <p class="tip" id="tip" role="status" hidden></p>
+          <div class="coach-ring" id="coachRing" hidden></div>
+          <button class="coach-skip secondary-button" id="coachSkip" type="button" hidden>SKIP TUTORIAL</button>
 
           <div class="start-screen panel-screen" id="startScreen">
             <div class="lobby-copy">
@@ -143,6 +147,7 @@
             <p class="studio-credit" id="dailyDate">DAILY CHALLENGE</p>
             <h2 id="dailyTitle" tabindex="-1">Today's siege</h2>
             <p class="coin-balance" id="dailyStreak">No streak yet</p>
+            <p class="daily-rule" id="dailyRule"></p>
             <button class="primary-button" id="dailyPlay" type="button">PLAY TODAY'S RUN</button>
             <p class="explorer-status" id="dailyStatus" role="status"></p>
             <ul class="competition-list" id="dailyBoard"></ul>
@@ -155,7 +160,7 @@
             <p class="studio-credit">SOLO PERKS</p>
             <h2 id="talentsTitle" tabindex="-1">Talents</h2>
             <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
-            <ul class="talent-list" id="talentList"></ul>
+            <div class="talent-tree" id="talentTree"></div>
             <p class="explorer-status">Earn coins by playing solo. Talents work in Campaign and Practice only, so Daily and Rooms stay fair.</p>
             <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
@@ -166,6 +171,7 @@
             <h2 class="final-score" id="finalScore" tabindex="-1">0</h2>
             <p class="rank-label" id="resultLabel">PRACTICE SCORE</p>
             <p class="result-reason" id="resultReason"></p>
+            <p class="result-advice" id="resultAdvice" hidden></p>
             <p class="result-stars" id="resultStars" hidden></p>
             <p class="coin-reward" id="resultCoins" hidden></p>
             <ul class="mission-done" id="resultMissions" hidden></ul>
@@ -221,7 +227,10 @@
       <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
       <li><b>Every 5 waves</b> pick one of three upgrades. <b>Every 10 waves</b> a boss arrives.</li>
       <li><b>10 hits in one volley</b> raise the score multiplier, up to ×5.</li>
+      <li><b>Synergies:</b> some pairs of upgrades, such as Piercing and Fire, unlock a bonus for the rest of the run. Cards that complete a pair are marked.</li>
+      <li><b>Daily rules:</b> the Daily challenge changes its rules every day, for everyone.</li>
     </ol>
+    <p><button class="secondary-button" id="tutorialReplay" type="button">REPLAY THE TUTORIAL</button></p>
     <h3>Raiders</h3>
     <ul>
       <li><b>Armored:</b> twice the health.</li>
@@ -229,8 +238,8 @@
       <li><b>Shaman:</b> heals its neighbours after every shot.</li>
       <li><b>Shieldbearer:</b> arrows from below bounce off. Strike its side or top, or pierce it.</li>
     </ul>
-    <p class="legend"><span class="easy">Easy</span><span class="tough">Tough</span><span class="deadly">Very tough</span></p>
-    <p>Colours compare a raider's health with the arrows you carry. Keyboard: left and right arrows aim, space shoots.</p>
+    <p class="legend"><span class="easy">Easy · 1 dot</span><span class="tough">Tough · 2 dots</span><span class="deadly">Very tough · 3 dots</span></p>
+    <p>Colours compare a raider's health with the arrows you carry. The ◐ button switches to a color-blind palette that also marks each raider with dots. Keyboard: left and right arrows aim, space shoots.</p>
     <p>Music by RandomMind. Sound effects and particle sprites by Kenney (kenney.nl). All released under CC0.</p>
   </dialog>
 

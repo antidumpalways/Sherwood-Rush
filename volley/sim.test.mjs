@@ -88,9 +88,11 @@ test('upgrades do what they say', () => {
   assert.equal(state.arrows, 8);
   for (const [id, field, value] of [['broadhead', 'boost', 3], ['pierce', 'pierce', 2], ['fire', 'fire', 2],
     ['frost', 'frost', 1], ['palisade', 'shields', 1], ['giant', 'giant', true], ['banner', 'banner', true]]) {
-    assert.ok(sim.choose(offer(state, id), id));
-    assert.equal(state[field], value, id);
-    assert.deepEqual(state.offers, []);
+    const fresh = sim.createGame('upgrade');
+    assert.ok(sim.choose(offer(fresh, id), id));
+    assert.equal(fresh[field], value, id);
+    assert.deepEqual(fresh.offers, []);
+    assert.deepEqual(fresh.taken, [id]);
   }
   const health = state.blocks.reduce((sum, block) => sum + block.hp, 0);
   const events = [];
@@ -98,7 +100,8 @@ test('upgrades do what they say', () => {
   assert.equal(state.blocks.length, 0);
   assert.equal(state.score, health * 10);
   assert.equal(state.arrows, 9);
-  assert.deepEqual(events, [{ type: 'upgrade', upgrade: 'rockfall', points: health * 10 }]);
+  // Quiver and Rockfall make a pair, so this pick also unlocks Avalanche.
+  assert.deepEqual(events, [{ type: 'upgrade', upgrade: 'rockfall', points: health * 10, synergies: ['avalanche'] }]);
 });
 
 test('only an offered upgrade can be taken', () => {
@@ -321,4 +324,143 @@ test('broken raiders are counted for missions', () => {
   sim.apply(state, ['fire', 900]);
   assert.deepEqual(state.stats, { keg: 1, shaman: 1, shield: 0, boss: 0 });
   assert.equal(state.volleys, 1);
+});
+
+test('each day of the week has its own rules, the same for everyone', () => {
+  const days = Array.from({ length: 6 }, (_, index) => sim.mutatorFor(`2026-12-0${index + 1}`));
+  assert.equal(new Set(days).size, 6);
+  assert.deepEqual(days, Array.from({ length: 6 }, (_, index) => sim.mutatorFor(`2026-12-0${index + 1}`)));
+  assert.equal(sim.mutatorFor('2026-12-07'), sim.mutatorFor('2026-12-01'));
+  assert.equal(sim.mutatorFor('not a date'), '');
+});
+
+test('daily rules change the waves as they promise', () => {
+  const count = (mutator, wave, kind) => ['a', 'b', 'c', 'd', 'e', 'f'].reduce((sum, seed) =>
+    sum + sim.createWave(seed, wave, 0, mutator).blocks.filter(block => block.kind === kind).length, 0);
+  assert.equal(count('', 4, 'keg'), 0);
+  assert.ok(count('powder', 4, 'keg') >= 3);
+  assert.ok(count('powder', 4, 'keg') > count('', 4, 'keg'));
+  assert.equal(count('', 5, 'shield'), 0);
+  assert.ok(count('iron', 5, 'shield') >= 3);
+  assert.equal(count('', 4, 'armored'), 0);
+  assert.ok(count('parade', 4, 'armored') >= 4);
+  for (const seed of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    const wave = sim.createWave(seed, 6, 0, 'moon');
+    assert.equal(wave.blocks.filter(block => block.kind === 'shaman').length, 1, seed);
+  }
+  const bounty = sim.createWave('a', 8, 0, 'bounty');
+  assert.ok(bounty.bonus && bounty.bonus.col !== bounty.pickup.col);
+  assert.equal(sim.createWave('a', 8, 0, '').bonus, undefined);
+  const total = (mutator, seed) => sim.createWave(seed, 12, 0, mutator).blocks.reduce((sum, block) => sum + block.maxHp, 0);
+  assert.ok(total('bounty', 'a') > total('', 'a'));
+  assert.ok(total('glass', 'a') < total('', 'a'));
+});
+
+test('a run with daily rules plays on and keeps them when saved', () => {
+  const state = sim.createGame('rules', { mutator: 'bounty', waveLimit: 30 });
+  assert.equal(state.mutator, 'bounty');
+  assert.equal(state.pickups.length, 2);
+  assert.equal(sim.createGame('rules', { mutator: 'unknown' }).mutator, '');
+  sim.apply(state, ['fire', 900]);
+  assert.equal(sim.restore(JSON.parse(JSON.stringify(state))).mutator, 'bounty');
+  assert.deepEqual(sim.replay('rules', state.actions, { mutator: 'bounty', waveLimit: 30 }),
+    { score: state.score, wave: state.wave, over: state.phase === 'over', won: false });
+});
+
+test('pairs of upgrades unlock synergies', () => {
+  const take = (state, ...ids) => ids.map(id => sim.choose(offer(state, id), id, []) && state.taken.length);
+  const events = [];
+  const lance = sim.createGame('pair');
+  sim.choose(offer(lance, 'pierce'), 'pierce');
+  assert.deepEqual(sim.completes(lance, 'fire').map(item => item.id), ['lance']);
+  assert.deepEqual(sim.completes(lance, 'palisade'), []);
+  sim.choose(offer(lance, 'fire'), 'fire', events);
+  assert.deepEqual(events[0].synergies, ['lance']);
+  assert.equal(lance.fire, 3);
+  assert.equal(sim.createGame('pair').fire, 0);
+
+  const executioner = sim.createGame('pair');
+  take(executioner, 'giant', 'broadhead');
+  assert.equal(executioner.boost, 5);
+
+  const avalanche = field([raider(0, 2, 5), raider(1, 3, 5), raider(2, 4, 5), raider(3, 5, 5)], { taken: ['quiver'] });
+  sim.choose(offer(avalanche, 'rockfall'), 'rockfall');
+  assert.deepEqual(avalanche.blocks.map(block => block.row), [2, 3]);
+  const single = field([raider(0, 2, 5), raider(1, 3, 5), raider(2, 4, 5), raider(3, 5, 5)]);
+  sim.choose(offer(single, 'rockfall'), 'rockfall');
+  assert.equal(single.blocks.length, 3);
+
+  const gate = field([raider(0, sim.ROWS - 2, 9999)], { shields: 1, taken: ['frost', 'palisade'] });
+  sim.apply(gate, ['fire', 900]);
+  assert.equal(gate.shields, 0);
+  assert.equal(gate.frost, 1);
+  const plain = field([raider(0, sim.ROWS - 2, 9999)], { shields: 1, taken: ['palisade'] });
+  sim.apply(plain, ['fire', 900]);
+  assert.equal(plain.frost, 0);
+});
+
+test('talents do what they promise', () => {
+  const start = (talents, extra) => sim.createGame('talent', { talents, ...extra });
+  assert.equal(start({ guard: 2 }).shields, 2);
+  assert.equal(start({ guard: 9 }).shields, 2);
+  assert.equal(start({ camp: 1 }).frost, 1);
+  assert.equal(start({ draw: 1, headstart: 1 }).offers.length, 4);
+  assert.equal(start({ headstart: 1 }).offers.length, 3);
+  assert.equal(start({ quiver: 3 }).arrows, 8);
+  assert.deepEqual(Object.keys(sim.TALENTS).sort(), ['barb', 'camp', 'draw', 'eye', 'guard', 'headstart', 'plunder', 'quiver', 'scout']);
+  // Barbed Tips make only the first arrow of a volley stronger.
+  const damage = talents => {
+    const state = field([raider(3, 3, 1000)], { arrows: 3, talents: start(talents).talents });
+    sim.apply(state, ['fire', 900]);
+    return 1000 - state.blocks.find(block => block.hp > 0 && block.col === 3).hp;
+  };
+  assert.ok(damage({ barb: 2 }) > damage({}));
+  assert.ok(damage({ barb: 2 }) - damage({}) <= 2 * 3);
+  // The frozen first volley brings no new wave.
+  const camp = start({ camp: 1 });
+  sim.apply(camp, ['fire', 900]);
+  assert.equal(camp.wave, 1);
+});
+
+test('a lost run remembers what crossed the gate', () => {
+  const state = field([raider(0, sim.ROWS - 2, 9999, { kind: 'shield' })]);
+  sim.apply(state, ['fire', 900]);
+  assert.equal(state.phase, 'over');
+  assert.deepEqual(state.cause, { kind: 'shield' });
+  const boss = field([{ col: 1, span: 3, row: sim.ROWS - 2, hp: 99999, maxHp: 99999, kind: 'boss', variant: 'warden' }]);
+  sim.apply(boss, ['fire', 900]);
+  assert.deepEqual(boss.cause, { kind: 'warden' });
+  assert.equal(sim.createGame('fine').cause, null);
+});
+
+test('room tiers get harder and pay more', () => {
+  const order = [3, 0, 1, 2];
+  const hp = id => sim.createWave('tier', 20, 0, '', id).blocks.find(block => block.kind === 'raider').maxHp;
+  for (let index = 1; index < order.length; index += 1) {
+    const [easier, harder] = [sim.TIERS[order[index - 1]], sim.TIERS[order[index]]];
+    assert.ok(harder.waves >= easier.waves);
+    assert.ok(harder.bonus > easier.bonus);
+    assert.ok(hp(order[index]) >= hp(order[index - 1]));
+  }
+  assert.ok(hp(2) > hp(3));
+  const champion = sim.createGame('tier', { waveLimit: sim.MATCH_WAVES, tier: 2 });
+  assert.equal(champion.waveLimit, 42);
+  assert.equal(champion.bonus, 40000);
+  assert.equal(champion.tier, 2);
+  // A tier special raider arrives earlier.
+  const kinds = (seed, wave, tier) => new Set(sim.createWave(seed, wave, 0, '', tier).blocks.map(block => block.kind));
+  let early = false;
+  for (let seed = 0; seed < 20; seed += 1) {
+    for (let wave = 2; wave < 6; wave += 1) {
+      assert.ok(!kinds(`early${seed}`, wave, 3).has('keg'));
+      if (kinds(`early${seed}`, wave, 2).has('keg')) early = true;
+    }
+  }
+  assert.ok(early);
+  // Runs without a tier keep the old rules.
+  const plain = sim.createGame('tier', { waveLimit: sim.MATCH_WAVES });
+  assert.equal(plain.tier, null);
+  assert.equal(plain.waveLimit, 30);
+  assert.equal(sim.createGame('tier', { tier: 99 }).tier, null);
+  assert.equal(sim.restore({ seed: 'old', phase: 'aim', wave: 3 }).bonus, sim.VICTORY_BONUS);
 });

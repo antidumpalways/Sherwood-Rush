@@ -37,13 +37,37 @@
   const ONCE = ["giant", "banner"];
   const ROCKFALL_POINTS = 10;
   const ROCKFALL_ARROWS = 1;
-  // Highest level of each permanent talent. Only Practice uses them.
-  const TALENTS = { quiver: 3, eye: 1, plunder: 3, headstart: 1 };
+  // Highest level of each permanent talent. Only Campaign and Practice use them.
+  const TALENTS = { quiver: 3, eye: 1, barb: 2, guard: 2, headstart: 1, camp: 1, plunder: 3, draw: 1, scout: 1 };
+  // Taking both upgrades of a pair in one run unlocks a bonus for the rest of that run.
+  const SYNERGIES = [
+    { id: "lance", name: "Inferno Lance", parts: ["pierce", "fire"], text: "Piercing and Fire Arrows last 1 volley longer" },
+    { id: "gate", name: "Frozen Gate", parts: ["frost", "palisade"], text: "A palisade breach also freezes the raiders for 1 volley" },
+    { id: "executioner", name: "Executioner", parts: ["broadhead", "giant"], text: "Broadheads last 2 volleys longer" },
+    { id: "avalanche", name: "Avalanche", parts: ["quiver", "rockfall"], text: "Rockfall crushes the two closest rows" }
+  ];
+  // Rules that change for a whole day of the daily challenge. chances are for each raider.
+  const MUTATORS = {
+    powder: { name: "Powder Night", text: "Kegs everywhere. Chain them!", keg: .3, arrives: { keg: 2 } },
+    iron: { name: "Iron Day", text: "Shieldbearers guard the field.", shield: .3, arrives: { shield: 3 } },
+    parade: { name: "Armored Parade", text: "Most raiders wear armor.", armored: .5, arrives: { armored: 2 } },
+    moon: { name: "Healer's Moon", text: "A shaman on every wave.", shaman: 1, arrives: { shaman: 3 } },
+    bounty: { name: "Bounty Day", text: "Twice the +1 rings, tougher raiders.", pickups: 2, hp: 1.25 },
+    glass: { name: "Glass Cannons", text: "Fragile raiders, packed tight.", hp: .7, density: .78 }
+  };
   // Rooms and the daily run end here. Practice has no limit.
   const MATCH_WAVES = 30;
   const VICTORY_BONUS = 10000;
+  // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
+  // hp scales every raider, early brings special raiders that many waves sooner.
+  const TIERS = {
+    3: { name: "Explorer", waves: MATCH_WAVES, hp: 1, early: 0, bonus: VICTORY_BONUS },
+    0: { name: "Contender", waves: 35, hp: 1.1, early: 3, bonus: 15000 },
+    1: { name: "Challenger", waves: 36, hp: 1.3, early: 4, bonus: 25000 },
+    2: { name: "Champion", waves: 42, hp: 1.4, early: 6, bonus: 40000 }
+  };
   // Raise this whenever a rule changes, so an outdated page cannot keep playing.
-  const RULES = 5;
+  const RULES = 7;
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
   // tough raises the health of every raider, and boss arrives with the last wave.
   const LEVELS = [
@@ -79,14 +103,29 @@
     };
   }
 
-  // Each wave depends only on the seed, its number and the level, never on how someone played.
-  function createWave(seed, wave, levelNumber = 0) {
+  // The rules of the day, the same for everyone on a date (YYYY-MM-DD).
+  function mutatorFor(date) {
+    const ids = Object.keys(MUTATORS);
+    const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86400000);
+    return Number.isFinite(day) ? ids[((day % ids.length) + ids.length) % ids.length] : "";
+  }
+
+  // Each wave depends only on the seed, its number, the level and the daily rules,
+  // never on how someone played.
+  function createWave(seed, wave, levelNumber = 0, mutator = "", tier = null) {
     const random = createRandom(hashSeed(`${seed}:${wave}`));
     const level = LEVELS[levelNumber - 1];
-    const arrived = kind => level ? level.kinds.includes(kind) : wave >= ARRIVES[kind];
+    const rule = MUTATORS[mutator] ?? {};
+    const room = TIERS[tier] ?? {};
+    const arrived = kind => level ? level.kinds.includes(kind) : wave + (room.early ?? 0) >= (rule.arrives?.[kind] ?? ARRIVES[kind]);
     // Health tracks the arrow count early on, then climbs faster so that runs end.
     const strength = wave + (level?.tough ?? 0);
-    const hp = strength + Math.floor(Math.max(0, strength - RAMP_AFTER) ** 2 / RAMP_DIVISOR);
+    const base = strength + Math.floor(Math.max(0, strength - RAMP_AFTER) ** 2 / RAMP_DIVISOR);
+    const hp = Math.max(1, Math.round(base * (rule.hp ?? 1) * (room.hp ?? 1)));
+    // Each raider rolls once, so the chances add up along one line.
+    const kegLine = rule.keg ?? .08;
+    const shieldLine = kegLine + (rule.shield ?? .1);
+    const armoredLine = shieldLine + (rule.armored ?? .15);
     const taken = Array(COLS).fill(false);
     const blocks = [];
     const addBlock = (col, span, strength, kind, extra) => {
@@ -104,31 +143,38 @@
     const free = open();
     const pickup = { col: free[Math.floor(random() * free.length)], row: 1 };
     taken[pickup.col] = true;
+    let bonus;
+    if (rule.pickups > 1 && open().length) {
+      const spare = open();
+      bonus = { col: spare[Math.floor(random() * spare.length)], row: 1 };
+      taken[bonus.col] = true;
+    }
     for (const col of open()) {
-      if (random() >= DENSITY) continue;
+      if (random() >= (rule.density ?? DENSITY)) continue;
       const roll = random();
-      if (arrived("keg") && roll < .08) addBlock(col, 1, Math.ceil(hp / 2), "keg", { power: hp });
-      else if (arrived("shield") && roll < .18) addBlock(col, 1, hp, "shield");
-      else if (arrived("armored") && roll < .33) addBlock(col, 1, hp * 2, "armored");
+      if (arrived("keg") && roll < kegLine) addBlock(col, 1, Math.ceil(hp / 2), "keg", { power: hp });
+      else if (arrived("shield") && roll < shieldLine) addBlock(col, 1, hp, "shield");
+      else if (arrived("armored") && roll < armoredLine) addBlock(col, 1, hp * 2, "armored");
       else addBlock(col, 1, hp, "raider");
     }
     if (!blocks.length) addBlock(open()[0], 1, hp, "raider");
     // At most one shaman joins a wave.
     const plain = blocks.filter(block => block.kind === "raider");
-    if (arrived("shaman") && plain.length && random() < .35) {
+    if (arrived("shaman") && plain.length && random() < (rule.shaman ?? .35)) {
       plain[Math.floor(random() * plain.length)].kind = "shaman";
     }
-    return { blocks, pickup };
+    return { blocks, pickup, bonus };
   }
 
   function addWave(state) {
     state.wave += 1;
-    const { blocks, pickup } = createWave(state.seed, state.wave, state.level);
+    const { blocks, pickup, bonus } = createWave(state.seed, state.wave, state.level, state.mutator, state.tier);
     state.blocks.push(...blocks);
     state.pickups.push(pickup);
+    if (bonus) state.pickups.push(bonus);
   }
 
-  // The same three choices for everyone who plays this seed.
+  // The same choices for everyone who plays this seed.
   function offersFor(state, wave) {
     const random = createRandom(hashSeed(`${state.seed}:offer:${wave}`));
     const pool = [...UPGRADES];
@@ -136,8 +182,12 @@
       const other = Math.floor(random() * (index + 1));
       [pool[index], pool[other]] = [pool[other], pool[index]];
     }
-    return pool.filter(upgrade => !(ONCE.includes(upgrade) && state[upgrade])).slice(0, OFFERS);
+    return pool.filter(upgrade => !(ONCE.includes(upgrade) && state[upgrade])).slice(0, OFFERS + (state.talents?.draw ?? 0));
   }
+
+  const completes = (state, upgrade) => SYNERGIES.filter(({ parts }) =>
+    parts.includes(upgrade) && parts.every(part => part === upgrade || state.taken.includes(part)) && !state.taken.includes(upgrade));
+  const owns = (state, id) => SYNERGIES.find(item => item.id === id).parts.every(part => state.taken.includes(part));
 
   function talentLevels(talents = {}) {
     return Object.fromEntries(Object.entries(TALENTS).map(([name, highest]) =>
@@ -149,17 +199,21 @@
     return {
       waveLimit: 0, level: 0, won: false, bestVolley: 0, volleys: 0, talents: talentLevels(),
       stats: { keg: 0, shaman: 0, shield: 0, boss: 0 },
-      boost: 0, pierce: 0, fire: 0, frost: 0, shields: 0, giant: false, banner: false, offers: []
+      boost: 0, pierce: 0, fire: 0, frost: 0, shields: 0, giant: false, banner: false, offers: [],
+      taken: [], mutator: "", cause: null, tier: null, bonus: VICTORY_BONUS
     };
   }
 
-  function createGame(seed, { waveLimit = 0, talents, level = 0 } = {}) {
+  function createGame(seed, { waveLimit = 0, talents, level = 0, mutator = "", tier = null } = {}) {
+    const room = TIERS[tier];
     const levels = talentLevels(talents);
     const campaign = LEVELS[level - 1];
     const state = {
       seed: String(seed), phase: "aim", wave: 0, score: 0, ...defaults(), talents: levels,
-      level: campaign ? level : 0, waveLimit: campaign?.waves ?? waveLimit,
+      level: campaign ? level : 0, waveLimit: campaign?.waves ?? room?.waves ?? waveLimit, mutator: MUTATORS[mutator] ? mutator : "",
+      tier: room && !campaign ? tier : null, bonus: room && !campaign ? room.bonus : VICTORY_BONUS,
       arrows: (campaign?.arrows ?? START_ARROWS) + levels.quiver, launchX: WIDTH / 2, nextLaunchX: null,
+      shields: levels.guard, frost: levels.camp,
       blocks: [], pickups: [], flying: [], queued: 0, tick: 0, volleyHits: 0,
       aimX: 0, aimY: 0, actions: []
     };
@@ -249,7 +303,7 @@
       return;
     }
     const heavy = block.kind === "boss" || block.kind === "armored";
-    const power = (state.boost > 0 ? 2 : 1) * (state.giant && heavy ? 2 : 1);
+    const power = (state.boost > 0 ? 2 : 1) * (state.giant && heavy ? 2 : 1) + arrow.edge;
     const around = arrow.fire ? neighbours(state, block) : [];
     strike(state, block, power, "arrow", events);
     if (!arrow.fire) return;
@@ -314,7 +368,7 @@
   function win(state, events) {
     state.phase = "over";
     state.won = true;
-    state.score += VICTORY_BONUS;
+    state.score += state.bonus ?? VICTORY_BONUS;
     events?.push({ type: "over", won: true });
   }
 
@@ -354,11 +408,15 @@
     if (crossing.length) {
       if (!state.shields) {
         state.phase = "over";
+        const first = crossing[0];
+        state.cause = { kind: first.variant ?? first.kind };
         events?.push({ type: "over", won: false });
         return;
       }
       state.shields -= 1;
       state.blocks = state.blocks.filter(block => block.row < ROWS - 1);
+      // With Frozen Gate the breach also freezes whatever is left.
+      if (owns(state, "gate")) state.frost += 1;
       events?.push({ type: "shield", blocks: crossing });
     }
     if (state.level && state.wave >= state.waveLimit) {
@@ -382,7 +440,9 @@
     if (state.queued > 0 && state.tick % FIRE_GAP === 0) {
       state.flying.push({
         x: state.launchX, y: LAUNCH_Y, vx: state.aimX, vy: state.aimY, landed: false,
-        pierce: state.pierce > 0, fire: state.fire > 0, through: null
+        pierce: state.pierce > 0, fire: state.fire > 0, through: null,
+        // The first arrow of a volley hits harder with Barbed Tips.
+        edge: state.tick === 0 ? state.talents.barb : 0
       });
       state.queued -= 1;
       events?.push({ type: "launch" });
@@ -409,20 +469,24 @@
 
   function choose(state, upgrade, events) {
     if (state.phase !== "upgrade" || !state.offers.includes(upgrade)) return false;
+    const unlocked = completes(state, upgrade);
+    if (!state.taken.includes(upgrade)) state.taken.push(upgrade);
     if (upgrade === "quiver") state.arrows += 3;
-    if (upgrade === "broadhead") state.boost = 3;
-    if (upgrade === "pierce") state.pierce = 2;
-    if (upgrade === "fire") state.fire = 2;
+    if (upgrade === "broadhead") state.boost = 3 + (owns(state, "executioner") ? 2 : 0);
+    if (upgrade === "pierce") state.pierce = 2 + (owns(state, "lance") ? 1 : 0);
+    if (upgrade === "fire") state.fire = 2 + (owns(state, "lance") ? 1 : 0);
     if (upgrade === "frost") state.frost += 1;
     if (upgrade === "palisade") state.shields += 1;
     if (ONCE.includes(upgrade)) state[upgrade] = true;
     let crushed = 0;
     if (upgrade === "rockfall") {
       const lowest = Math.max(...state.blocks.map(block => block.row));
+      // Avalanche brings the next row down as well.
+      const reach = lowest - (owns(state, "avalanche") ? 1 : 0);
       for (const block of state.blocks) {
-        if (block.row === lowest) crushed += block.hp;
+        if (block.row >= reach) crushed += block.hp;
       }
-      state.blocks = state.blocks.filter(block => block.row < lowest);
+      state.blocks = state.blocks.filter(block => block.row < reach);
       state.score += crushed * ROCKFALL_POINTS;
       state.arrows += ROCKFALL_ARROWS;
     }
@@ -431,12 +495,12 @@
     // Rockfall can finish a level by crushing the last raiders.
     if (cleared(state)) {
       state.actions.push(["upgrade", upgrade]);
-      events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS });
+      events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS, synergies: unlocked.map(item => item.id) });
       win(state, events);
       return true;
     }
     state.actions.push(["upgrade", upgrade]);
-    events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS });
+    events?.push({ type: "upgrade", upgrade, points: crushed * ROCKFALL_POINTS, synergies: unlocked.map(item => item.id) });
     return true;
   }
 
@@ -460,8 +524,8 @@
 
   globalThis.VolleySim = Object.freeze({
     CELL, COLS, ROWS, WIDTH, HEIGHT, RADIUS, PAD, PICKUP_RADIUS, LAUNCH_Y,
-    MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, LEVELS, MATCH_WAVES, VICTORY_BONUS, RULES,
-    createGame, createWave, offersFor, restore, stars, velocity, blockAt, multiplierFor,
+    MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, LEVELS, SYNERGIES, MUTATORS, MATCH_WAVES, VICTORY_BONUS, TIERS, RULES,
+    createGame, createWave, mutatorFor, completes, offersFor, restore, stars, velocity, blockAt, multiplierFor,
     fire, step, choose, apply, replay
   });
 })();

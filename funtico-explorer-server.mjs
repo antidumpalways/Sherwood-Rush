@@ -218,7 +218,7 @@ export function createExplorerServer(sdk, playerId, {
       const run = {
         id: randomUUID(), roomName: room.name, ended: false, failed: 0,
         session: { EventId: session.EventId, SessionOrMatchId: session.SessionOrMatchId },
-        state: sim.createGame(roomSeed(session.EventId), { waveLimit: sim.MATCH_WAVES })
+        state: sim.createGame(roomSeed(session.EventId), { waveLimit: sim.MATCH_WAVES, tier: room.tier })
       };
       store.update(playerId, { activeRun: run, hold: undefined });
       sendJson(response, 200, runView(run));

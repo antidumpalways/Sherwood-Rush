@@ -127,10 +127,13 @@ test('lagu dan efek suara disajikan, juga per bagian', async () => {
   }
 });
 
-test('room memakai batas 30 gelombang', async () => {
+test('room memakai batas gelombang dan bonus sesuai tingkatnya', async () => {
   const t = await setup();
   const { body } = await t.join(t.key);
-  assert.equal(body.state.waveLimit, 30);
+  const rule = sim.TIERS[body.state.tier];
+  assert.ok(rule);
+  assert.equal(body.state.waveLimit, rule.waves);
+  assert.equal(body.state.bonus, rule.bonus);
   assert.equal(body.rules, sim.RULES);
 });
 
@@ -383,6 +386,10 @@ test('daily: satu run per hari, sama untuk semua, masuk papan peringkat', async 
   assert.equal((await t.call('daily-start', { rules: sim.RULES }, other)).body.state.seed, first.body.state.seed);
   assert.notEqual(first.body.state.seed, `daily-${new Date(clock).toISOString().slice(0, 10)}`);
   assert.equal(first.body.state.waveLimit, 30);
+  // Todays rules come from the date, so every player gets the same ones.
+  const rule = sim.mutatorFor(new Date(clock).toISOString().slice(0, 10));
+  assert.equal(first.body.state.mutator, rule);
+  assert.equal((await dailyOf(t, other)).mutator.name, sim.MUTATORS[rule].name);
   assert.equal((await t.call('daily-start', { rules: sim.RULES }, key)).body.runId, first.body.runId);
   const { state, runId } = await playDaily(t, key);
   const status = await dailyOf(t, key);
