@@ -1,4 +1,4 @@
-// Every picture is drawn in code, so the game loads without any image files.
+// Every picture can be drawn in code. Illustrated figures from assets/art replace them when they load.
 (() => {
   "use strict";
 
@@ -28,10 +28,12 @@
     warden: ["#6f86a6", "#4a5f80", "#2b3a52"],
     chief: ["#d14a3a", "#8f1f2a", "#4d0d17"]
   };
+  // The field is an old map on parchment; each act stains it differently.
+  // paper: the sheet, edge: its scorched rim, ink: the drawing, wash: a tint over the top.
   const THEMES = [
-    { sky: ["#244f37", "#0d1d14"], moon: "rgba(240,224,160,.20)", trees: ["#183524", "#12291b"], mist: "rgba(180,230,190,.05)", star: 0 },
-    { sky: ["#1d2f5c", "#0a1022"], moon: "rgba(205,225,255,.34)", trees: ["#15264a", "#0e1a33"], mist: "rgba(150,190,255,.07)", star: 55 },
-    { sky: ["#4d1620", "#160709"], moon: "rgba(255,90,70,.55)", trees: ["#33101a", "#220a11"], mist: "rgba(255,120,90,.07)", star: 25 }
+    { paper: "#f1dcab", edge: "#a8814b", ink: "#3b2a17", wash: "rgba(70,125,60,.08)", moon: null, castle: false },
+    { paper: "#b4b6c4", edge: "#2c2f45", ink: "#1b1d30", wash: "rgba(30,40,110,.26)", moon: "#f4ecd2", castle: false },
+    { paper: "#e9c9a8", edge: "#7d2f22", ink: "#3a1410", wash: "rgba(160,30,20,.16)", moon: "#c8402c", castle: true }
   ];
 
   function path(paint, points) {
@@ -75,47 +77,130 @@
     return fill;
   }
 
-  function backdrop(paint, theme) {
-    paint.fillStyle = gradient(paint, 0, HEIGHT, theme.sky);
-    paint.fillRect(0, 0, WIDTH, HEIGHT);
-    // Fixed pseudo-random stars keep the picture identical on every load.
-    for (let index = 0; index < theme.star; index += 1) {
-      circle(paint, (index * 97 + 13) % WIDTH, (index * 61 + 7) % 300, index % 7 ? .8 : 1.5, "rgba(255,244,214,.55)");
-    }
-    for (const radius of [64, 48]) circle(paint, WIDTH - 78, 78, radius, "rgba(255,230,180,.035)");
-    circle(paint, WIDTH - 78, 78, 32, theme.moon);
-    for (const [base, height, color] of [[390, 120, theme.trees[0]], [485, 150, theme.trees[1]]]) {
-      for (let index = 0; index < 12; index += 1) {
-        const x = index * 40 + (base % 37) - 24;
-        const top = base - height + (index * 53 % 67);
-        for (let tier = 0; tier < 3; tier += 1) {
-          const y = top + tier * 24;
-          shape(paint, [[x, y], [x + 18 + tier * 7, y + 46], [x - 18 - tier * 7, y + 46]], color);
-        }
+  // A repeatable sequence, so the parchment looks the same on every load.
+  function noise(seed) {
+    let value = seed;
+    return () => {
+      value = (value * 16807) % 2147483647;
+      return value / 2147483647;
+    };
+  }
+
+  // A little woodcut tree: a trunk and three hatched tiers.
+  function inkTree(paint, x, y, size, ink) {
+    line(paint, [[x, y], [x, y - size * .35]], ink, size * .09);
+    for (let tier = 0; tier < 3; tier += 1) {
+      const top = y - size * (.3 + tier * .24) - size * .34;
+      const half = size * (.36 - tier * .08);
+      const bottom = top + size * .42;
+      path(paint, [[x, top], [x + half, bottom], [x - half, bottom]]);
+      paint.fillStyle = "rgba(0,0,0,0)";
+      paint.strokeStyle = ink;
+      paint.lineWidth = size * .05;
+      paint.stroke();
+      for (let hatch = 1; hatch < 4; hatch += 1) {
+        const at = top + (bottom - top) * hatch / 4;
+        const reach = half * hatch / 4;
+        line(paint, [[x - reach * .2, at], [x + reach * .9, at + 1.5]], ink, size * .025);
       }
-      paint.fillStyle = color;
-      paint.fillRect(0, base - 28, WIDTH, HEIGHT - base + 28);
-      paint.fillStyle = gradient(paint, base - 70, base + 20, ["rgba(0,0,0,0)", theme.mist, "rgba(0,0,0,0)"]);
-      paint.fillRect(0, base - 70, WIDTH, 90);
     }
-    // Palisade with torches.
-    paint.fillStyle = "#24180f";
-    paint.fillRect(0, GATE_Y + 8, WIDTH, HEIGHT - GATE_Y);
-    for (let x = 0; x < WIDTH; x += 21) {
-      shape(paint, [[x + 1, HEIGHT], [x + 1, GATE_Y + 16], [x + 10.5, GATE_Y + 4], [x + 20, GATE_Y + 16], [x + 20, HEIGHT]],
-        x % 42 ? "#5a3d22" : "#664729");
-      paint.fillStyle = "rgba(255,220,160,.14)";
-      paint.fillRect(x + 4, GATE_Y + 18, 3, HEIGHT - GATE_Y);
+  }
+
+  function backdrop(paint, theme) {
+    const random = noise(7);
+    const { paper, ink } = theme;
+    paint.fillStyle = paper;
+    paint.fillRect(0, 0, WIDTH, HEIGHT);
+    // Fibres and blotches of old paper.
+    for (let index = 0; index < 60; index += 1) {
+      const blot = paint.createRadialGradient(0, 0, 0, 0, 0, 1);
+      blot.addColorStop(0, random() > .5 ? "rgba(120,80,30,.07)" : "rgba(255,255,240,.10)");
+      blot.addColorStop(1, "rgba(0,0,0,0)");
+      paint.save();
+      paint.translate(random() * WIDTH, random() * HEIGHT);
+      paint.scale(20 + random() * 50, 14 + random() * 30);
+      circle(paint, 0, 0, 1, blot);
+      paint.restore();
     }
-    paint.fillStyle = "#33220f";
-    paint.fillRect(0, GATE_Y + 28, WIDTH, 8);
-    for (const x of [12, 53, 117, 180, 243, 306, 369, 408]) circle(paint, x, GATE_Y + 32, 1.6, "#c9a15e");
-    for (const x of [8, WIDTH - 8]) {
-      const glow = paint.createRadialGradient(x, GATE_Y + 6, 0, x, GATE_Y + 6, 52);
+    for (let index = 0; index < 700; index += 1) {
+      const x = random() * WIDTH;
+      const y = random() * HEIGHT;
+      line(paint, [[x, y], [x + random() * 5 - 2.5, y + random() * 2 - 1]], "rgba(70,45,20,.10)", .5);
+    }
+    // The act's tint washes down from the top.
+    paint.fillStyle = gradient(paint, 0, GATE_Y, [theme.wash, "rgba(0,0,0,0)"]);
+    paint.fillRect(0, 0, WIDTH, GATE_Y);
+    // Faint ruled columns, like a surveyor's map. They help judge an angle without shouting.
+    paint.globalAlpha = .1;
+    for (let column = 1; column < sim.COLS; column += 1) {
+      for (let y = 4; y < GATE_Y - 4; y += 9) line(paint, [[column * CELL, y], [column * CELL, y + 3]], ink, 1);
+    }
+    paint.globalAlpha = 1;
+    // Sherwood's edge drawn along the top, quiet enough for raiders to stand on.
+    paint.globalAlpha = .26;
+    for (let x = 6; x < WIDTH; x += 15 + random() * 10) inkTree(paint, x, 30 + random() * 14, 26 + random() * 12, ink);
+    paint.globalAlpha = 1;
+    if (theme.moon) {
+      circle(paint, WIDTH - 46, 46, 17, theme.moon);
+      paint.strokeStyle = ink;
+      paint.lineWidth = 1.2;
+      paint.beginPath();
+      paint.arc(WIDTH - 46, 46, 17, 0, Math.PI * 2);
+      paint.stroke();
+    }
+    if (theme.castle) {
+      // Nottingham on its hill, a small silhouette in the corner.
+      paint.globalAlpha = .5;
+      shape(paint, [[18, 62], [18, 40], [24, 40], [24, 34], [30, 34], [30, 40], [40, 40], [40, 28], [46, 28], [46, 22], [52, 22], [52, 28], [58, 28], [58, 40], [66, 40], [66, 62]], ink);
+      paint.globalAlpha = 1;
+    }
+    // Scorched rim and a double ruled border, as on an old chart.
+    const rim = paint.createRadialGradient(WIDTH / 2, HEIGHT * .45, HEIGHT * .32, WIDTH / 2, HEIGHT * .45, HEIGHT * .72);
+    rim.addColorStop(0, "rgba(0,0,0,0)");
+    rim.addColorStop(1, theme.edge);
+    paint.fillStyle = rim;
+    paint.fillRect(0, 0, WIDTH, HEIGHT);
+    paint.strokeStyle = ink;
+    paint.globalAlpha = .55;
+    paint.lineWidth = 1.4;
+    paint.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+    paint.lineWidth = .6;
+    paint.strokeRect(7, 7, WIDTH - 14, HEIGHT - 14);
+    paint.globalAlpha = 1;
+
+    // The palisade: stakes cut from card, each with an ink edge and a shadow behind it.
+    const top = GATE_Y + 6;
+    paint.fillStyle = "rgba(40,25,10,.28)";
+    paint.fillRect(0, top + 12, WIDTH, HEIGHT - top);
+    for (let x = -4; x < WIDTH; x += 21) {
+      const lean = (random() - .5) * 2;
+      const height = random() * 5;
+      const stake = [[x + 2, HEIGHT], [x + 2 + lean, top + 14 - height], [x + 11 + lean, top + 2 - height], [x + 20 + lean, top + 14 - height], [x + 20, HEIGHT]];
+      shape(paint, stake.map(([px, py]) => [px + 2.5, py + 3]), "rgba(30,18,8,.35)");
+      shape(paint, stake, x % 42 ? "#9a6a38" : "#a8773f");
+      paint.strokeStyle = ink;
+      paint.lineWidth = 1.3;
+      path(paint, stake);
+      paint.stroke();
+      // Woodcut hatching down the shaded side of each stake.
+      for (let y = top + 20; y < HEIGHT; y += 5) line(paint, [[x + 14 + lean * .5, y], [x + 19, y + 2.5]], "rgba(40,22,8,.55)", .7);
+      line(paint, [[x + 6, top + 18], [x + 6, HEIGHT]], "rgba(255,230,180,.25)", 1.2);
+    }
+    for (const y of [top + 26, top + 44]) {
+      rounded(paint, 0, y, WIDTH, 6, 2, "#6b4421");
+      line(paint, [[0, y], [WIDTH, y]], ink, 1);
+      line(paint, [[0, y + 6], [WIDTH, y + 6]], ink, 1);
+    }
+    for (const x of [12, 53, 117, 180, 243, 306, 369, 408]) circle(paint, x, top + 29, 1.6, "#2a1a0c");
+    // Torches at both ends.
+    for (const x of [10, WIDTH - 10]) {
+      const glow = paint.createRadialGradient(x, top, 0, x, top, 44);
       glow.addColorStop(0, "rgba(255,170,60,.45)");
       glow.addColorStop(1, "rgba(255,170,60,0)");
-      circle(paint, x, GATE_Y + 6, 52, glow);
-      shape(paint, [[x - 4, GATE_Y + 8], [x, GATE_Y - 8], [x + 4, GATE_Y + 8]], "#ffb347");
+      circle(paint, x, top, 44, glow);
+      line(paint, [[x, top + 22], [x, top + 2]], "#4a2c12", 3);
+      shape(paint, [[x - 5, top + 3], [x, top - 13], [x + 5, top + 3]], "#ff9a2e");
+      shape(paint, [[x - 2.5, top + 2], [x, top - 6], [x + 2.5, top + 2]], "#ffe08a");
     }
   }
 
@@ -278,15 +363,88 @@
     }
   }
 
-  // Each entry is [key, width, height, paint].
-  function textures() {
+  // Illustrated figures: a drawn plate under the feet shows the threat, then the picture.
+  const RAIDER_ART = { easy: "soldier-1", tough: "soldier-2", deadly: "soldier-3" };
+  const ARCHER_POSES = ["idle", "draw", "release", "cheer", "hurt", "fall"];
+  const BOSS_ART = { warlord: "boss-sheriff", warden: "boss-knight", chief: "boss-guy" };
+
+  // Paper border around a cut-out figure, and the shadow it casts on the map.
+  const BORDER = 1.7;
+  const PAPER = "#fbf3df";
+  const INK = "#2a1a0c";
+
+  // The figure's outline grown by BORDER, filled with one colour.
+  function silhouette(image, w, h, color) {
+    const sharp = 3;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil((w + BORDER * 2 + 2) * sharp);
+    canvas.height = Math.ceil((h + BORDER * 2 + 2) * sharp);
+    const paint = canvas.getContext("2d");
+    paint.scale(sharp, sharp);
+    for (let step = 0; step < 16; step += 1) {
+      const angle = step / 16 * Math.PI * 2;
+      paint.drawImage(image, BORDER + 1 + Math.cos(angle) * BORDER, BORDER + 1 + Math.sin(angle) * BORDER, w, h);
+    }
+    paint.globalCompositeOperation = "source-in";
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
+  // Draws a picture as a paper standee: shadow, white card edge, then the picture.
+  function standee(paint, image, x, y, w, h) {
+    const outer = [x - BORDER - 1, y - BORDER - 1, w + BORDER * 2 + 2, h + BORDER * 2 + 2];
+    paint.imageSmoothingQuality = "high";
+    paint.save();
+    paint.globalAlpha = .32;
+    paint.drawImage(silhouette(image, w, h, INK), outer[0] + 1.8, outer[1] + 1.4, outer[2], outer[3]);
+    paint.restore();
+    paint.drawImage(silhouette(image, w, h, PAPER), ...outer);
+    paint.drawImage(image, x, y, w, h);
+  }
+
+  function figure(paint, image, width, height, tall = 1, at = .5) {
+    const room = (height - 5 - BORDER * 2) * tall;
+    const scale = Math.min((width - 2 - BORDER * 2) / image.width, room / image.height);
+    const w = image.width * scale;
+    const h = image.height * scale;
+    standee(paint, image, BORDER + (width - BORDER * 2 - w) * at, height - 3 - BORDER - h, w, h);
+  }
+
+  // The wooden stand under a standee, painted in the colour of its threat.
+  function stand(paint, width, height, colors, count) {
+    const x = width / 2;
+    const y = height - 5;
+    const half = Math.min(width / 2 - 2, 23);
+    paint.fillStyle = "rgba(40,22,8,.3)";
+    paint.beginPath();
+    paint.ellipse(x + 1.5, y + 2.5, half + 2, 4.5, 0, 0, Math.PI * 2);
+    paint.fill();
+    rounded(paint, x - half, y - 3.5, half * 2, 7.5, 2.5, colors[1]);
+    rounded(paint, x - half + 1.5, y - 2.5, half * 2 - 3, 2.2, 1, colors[0]);
+    paint.strokeStyle = INK;
+    paint.lineWidth = 1.1;
+    paint.beginPath();
+    paint.roundRect(x - half, y - 3.5, half * 2, 7.5, 2.5);
+    paint.stroke();
+    for (let index = 0; index < count; index += 1) {
+      const dot = x + (index - (count - 1) / 2) * 7;
+      circle(paint, dot, y + .5, 2.4, INK);
+      circle(paint, dot, y + .5, 1.6, "#ffffff");
+    }
+  }
+
+  // Each entry is [key, width, height, paint]. images maps a picture name to a loaded image.
+  function textures(images = {}) {
     const list = THEMES.map((theme, act) => [`backdrop-${act}`, WIDTH, HEIGHT, paint => backdrop(paint, theme)]);
     list.push(
       ["arrow", 48, 12, paint => arrow(paint, "#f6ecd2", "rgba(246,236,210,.2)", "#e0664b")],
       ["arrow-gold", 48, 12, paint => arrow(paint, "#ffd35c", "rgba(255,200,70,.45)", "#ffefb0")],
       ["arrow-fire", 48, 12, paint => arrow(paint, "#ff9a3d", "rgba(255,100,30,.6)", "#ffd35c")],
       ["arrow-pierce", 48, 12, paint => arrow(paint, "#9ceeff", "rgba(90,200,255,.55)", "#ffffff")],
-      ["archer", 30, 44, paint => {
+      ["archer", 40, 58, paint => {
+        if (images["archer-idle"]) return figure(paint, images["archer-idle"], 40, 61);
+        paint.translate(5, 14);
         shape(paint, [[0, 44], [6, 20], [24, 20], [30, 44]], "#285c33");
         shape(paint, [[10, 28], [20, 28], [19, 44], [11, 44]], "#6e4a26");
         circle(paint, 15, 22, 9, "#e8b98c");
@@ -297,11 +455,16 @@
       }],
       ["crack", SIZE, SIZE + HEAD, cracks],
       ["pickup", 48, 48, paint => {
-        glow(paint, 24, "rgba(182,242,106,.55)");
-        paint.strokeStyle = "#c8ff80";
-        paint.lineWidth = 3;
+        // A green wax seal on the map.
+        const radius = sim.PICKUP_RADIUS / UNIT;
+        glow(paint, 24, "rgba(120,200,70,.45)");
+        circle(paint, 25.5, 25.5, radius + 1, "rgba(40,22,8,.3)");
+        circle(paint, 24, 24, radius + 1, INK);
+        circle(paint, 24, 24, radius, "#3f8a34");
+        paint.strokeStyle = "#a9e07a";
+        paint.lineWidth = 1.4;
         paint.beginPath();
-        paint.arc(24, 24, sim.PICKUP_RADIUS / UNIT, 0, Math.PI * 2);
+        paint.arc(24, 24, radius - 3, 0, Math.PI * 2);
         paint.stroke();
       }],
       ["finger", 42, 42, paint => {
@@ -322,19 +485,57 @@
         paint.fillRect(0, 0, WIDTH, 130);
       }]
     );
+    // One picture per archer pose, each in the same box so the feet stay put.
+    for (const pose of ARCHER_POSES) {
+      const image = images[`archer-${pose}`];
+      if (image) list.push([`archer-${pose}`, 76, 62, paint => figure(paint, image, 76, 65)]);
+    }
     for (const level of Object.keys(LEVELS)) {
       for (const kind of ["raider", "armored", "shield", "shaman"]) {
-        list.push([`${kind}-${level}`, SIZE, SIZE + HEAD, paint => painters[kind](paint, LEVELS[level])]);
-        list.push([`${kind}-${level}-cb`, SIZE, SIZE + HEAD, paint => {
-          painters[kind](paint, CB[level]);
-          pips(paint, THREAT[level], SIZE);
-        }]);
+        const name = { raider: RAIDER_ART[level], armored: "soldier-3", shield: "shield", shaman: "physician" }[kind];
+        const image = images[name];
+        const h = SIZE + HEAD;
+        // The plate is its own picture, so the figure can sway while the plate stays on the ground.
+        list.push([`${kind}-${level}`, SIZE, h, image
+          ? paint => figure(paint, image, SIZE, h, kind === "armored" ? 1 : .97)
+          : paint => painters[kind](paint, LEVELS[level])]);
+        list.push([`${kind}-${level}-cb`, SIZE, h, image
+          ? paint => figure(paint, image, SIZE, h, kind === "armored" ? 1 : .97)
+          : paint => {
+            painters[kind](paint, CB[level]);
+            pips(paint, THREAT[level], SIZE);
+          }]);
       }
     }
-    list.push(["keg", SIZE, SIZE + HEAD, painters.keg]);
+    for (const level of Object.keys(LEVELS)) {
+      list.push([`plate-${level}`, SIZE, SIZE + HEAD, paint => stand(paint, SIZE, SIZE + HEAD, LEVELS[level], 0)]);
+      list.push([`plate-${level}-cb`, SIZE, SIZE + HEAD, paint => stand(paint, SIZE, SIZE + HEAD, CB[level], THREAT[level])]);
+    }
+    list.push(["keg", SIZE, SIZE + HEAD, images.cart
+      ? paint => figure(paint, images.cart, SIZE, SIZE + HEAD, .8)
+      : painters.keg]);
     const wide = 3 * CELL - sim.PAD * 2 / UNIT;
     for (const variant of Object.keys(BOSSES)) {
-      list.push([`boss-${variant}`, wide, SIZE + HEAD, paint => boss(paint, wide, variant)]);
+      const image = images[BOSS_ART[variant]];
+      list.push([`boss-${variant}`, wide, SIZE + HEAD, image
+        ? paint => {
+          const h = SIZE + HEAD;
+          // The leader stands in the middle with two guards at the sides.
+          if (images["soldier-1"]) figure(paint, images["soldier-1"], wide / 3, h, .62, .7);
+          if (images["soldier-2"]) {
+            paint.save();
+            paint.translate(wide, 0);
+            paint.scale(-1, 1);
+            figure(paint, images["soldier-2"], wide / 3, h, .62, .7);
+            paint.restore();
+          }
+          stand(paint, wide, h, BOSSES[variant], 0);
+          paint.save();
+          paint.translate(wide / 4, 0);
+          figure(paint, image, wide * .5, h, 1.06, .5);
+          paint.restore();
+        }
+        : paint => boss(paint, wide, variant)]);
     }
     for (const [group, colors, width] of [
       ...Object.entries(LEVELS).map(([level, shades]) => [level, shades, SIZE]),
@@ -350,5 +551,5 @@
     return list;
   }
 
-  globalThis.VolleyArt = Object.freeze({ textures, HEAD, SIZE, LEVELS, BOSSES });
+  globalThis.VolleyArt = Object.freeze({ textures, HEAD, SIZE, LEVELS, BOSSES, ARCHER_POSES });
 })();

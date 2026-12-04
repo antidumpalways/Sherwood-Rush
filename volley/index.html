@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0a130f">
+  <meta name="theme-color" content="#1b120a">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Sherwood Volley is a turn-based archery game: aim once, let your arrows bounce, and hold the gate.">
   <title>Sherwood Volley — Bounce Archery</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230a130f'/%3E%3Cpath d='M13 5q10 7 0 14M13 5l-3 7 3 7M4 12h15m-3-3 3 3-3 3' fill='none' stroke='%23e4bf7b' stroke-width='1.6'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=IM+Fell+English+SC&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="booting">
@@ -255,8 +255,12 @@
   <script src="vendor/phaser.min.js"></script>
   <script src="sim.js"></script>
   <script src="art.js"></script>
+  <script src="rig.js"></script>
   <script src="audio.js"></script>
   <script src="arena.js"></script>
-  <script src="app.js"></script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  <!-- The 3D arena replaces the 2D one when WebGL works; if three.js fails to load, arena.js stays in charge. -->
+  <script type="module" src="arena3d.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

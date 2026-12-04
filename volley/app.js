@@ -71,9 +71,9 @@
     keg: ["A powder keg", "Kegs blast their neighbours when they break. Pop them early to clear a whole group."],
     shield: ["A shieldbearer", "Shieldbearers shrug off arrows from below. Hit them from the side or above, or take Piercing Arrows."],
     shaman: ["A shaman", "Shamans heal their neighbours after every shot. Break them first."],
-    warlord: ["The Warlord", "Bosses have huge health. Trap arrows above them so each arrow hits again and again."],
-    warden: ["The Iron Warden", "The Warden is shielded underneath. Get arrows above it so they come down on its back."],
-    chief: ["The Blood Chief", "The Chief heals itself. Trap arrows above it and take Broadheads or Giant Slayer."]
+    warlord: ["The Sheriff", "Bosses have huge health. Trap arrows above them so each arrow hits again and again."],
+    warden: ["Black Knight", "The Black Knight is shielded underneath. Get arrows above it so they come down on its back."],
+    chief: ["Sir Guy", "Sir Guy heals itself. Trap arrows above it and take Broadheads or Giant Slayer."]
   };
   // Shown the first time each kind of raider appears.
   const INTRODUCTIONS = {
@@ -82,8 +82,8 @@
     shaman: "Shaman heals its neighbours. Break it first!",
     shield: "Shieldbearer: hit its side or top, not below",
     warlord: "Boss! Trap your arrows above it",
-    warden: "Iron Warden is shielded below. Get behind it!",
-    chief: "Blood Chief heals itself. Hit it hard!"
+    warden: "Black Knight is shielded below. Get behind it!",
+    chief: "Sir Guy heals itself. Hit it hard!"
   };
   const gameFrame = element("gameFrame");
   const roomChoices = element("roomChoices");
@@ -259,9 +259,15 @@
     element("coachSkip").hidden = !lesson;
     ring.hidden = !lesson?.ring;
     if (!lesson?.ring) return;
-    const box = arena.fieldBox();
     const { x, y, w, h, band } = lesson.ring;
     ring.classList.toggle("band", Boolean(band));
+    // The 3D arena is seen in perspective, so it projects the field rectangle itself.
+    if (arena.fieldRect) {
+      const rect = arena.fieldRect(x, y, w, h);
+      Object.assign(ring.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      return;
+    }
+    const box = arena.fieldBox();
     Object.assign(ring.style, {
       left: `${box.x + (x - w / 2) * box.scale}px`, top: `${box.y + (y - h / 2) * box.scale}px`,
       width: `${w * box.scale}px`, height: `${h * box.scale}px`

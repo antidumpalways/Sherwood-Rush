@@ -41,7 +41,7 @@ Campaign, Practice, Daily, Rooms, Tournaments (daftar saja), Hall of Fame, Talen
 - Keyboard: panah kiri/kanan membidik (Shift lebih cepat), Space menembak.
 - Angka pada penyerbu adalah sisa kekuatannya. Ambil `+1` untuk tambah panah.
 - Tiap 5 gelombang pilih satu dari 3 upgrade. Pilihannya sama untuk semua pemain pada seed yang sama.
-- Tiap 10 gelombang muncul boss: Warlord (10), Iron Warden berperisai (20), Blood Chief penyembuh (30).
+- Tiap 10 gelombang muncul boss: Sheriff (10), Black Knight berperisai (20), Sir Guy penyembuh (30).
 - Setiap 10 pantulan kena dalam satu tembakan menaikkan pengali skor sampai ×5.
 
 ## Upgrade run

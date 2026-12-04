@@ -92,7 +92,7 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
 
 test('semua file game disajikan', async () => {
   const t = await setup();
-  for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js']) {
+  for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js', '/arena3d.js', '/vendor/three.module.js']) {
     const response = await fetch(`${t.origin}${path}`, { headers: { Connection: 'close' } });
     assert.equal(response.status, 200, path);
     assert.ok((await response.arrayBuffer()).byteLength > 100, path);
@@ -120,6 +120,15 @@ test('lagu dan efek suara disajikan, juga per bagian', async () => {
   const sprite = await get('/assets/fx/smoke.png');
   assert.equal(sprite.headers.get('content-type'), 'image/png');
   await sprite.arrayBuffer();
+  const figure = await get('/assets/art/soldier-1.png');
+  assert.equal(figure.headers.get('content-type'), 'image/png');
+  await figure.arrayBuffer();
+  assert.equal((await get('/assets/art/src/enemies.jpg')).status, 404);
+  assert.equal((await get('/assets/art/rig/archer-bow.png')).status, 200);
+  const lobby = await get('/assets/art/lobby.jpg');
+  assert.equal(lobby.headers.get('content-type'), 'image/jpeg');
+  await lobby.arrayBuffer();
+  assert.equal((await get('/rig.js')).status, 200);
   for (const path of ['/assets/CREDITS.md', '/assets/music/../../funtico-daily.mjs', '/assets/sfx/none.ogg']) {
     const response = await get(path);
     assert.notEqual(response.status, 200, path);

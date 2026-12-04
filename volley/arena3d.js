@@ -1,0 +1,1318 @@
+// The arena drawn in 3D with three.js. All rules live in sim.js; this file only draws and takes input.
+// It offers the same boot() as arena.js. When WebGL is missing it leaves the 2D arena in place.
+import * as THREE from "three";
+
+const sim = globalThis.VolleySim;
+const audio = globalThis.VolleyAudio;
+const UNIT = 100;
+const CELL = sim.CELL / UNIT;
+const { COLS, ROWS } = sim;
+const FIELD_W = sim.WIDTH / UNIT;
+const FIELD_H = sim.HEIGHT / UNIT;
+const LAUNCH_Y = sim.LAUNCH_Y / UNIT;
+const GATE_Y = (ROWS - 1) * CELL;
+const TICK = 1000 / 60;
+const FAST = 3;
+const AUTO_FAST_AFTER = 60 * 5;
+const AUTO_FASTEST_AFTER = 60 * 10;
+const INK = 0x1a0f06;
+const THREAT = { easy: 0x5c9a3c, tough: 0xd08a2a, deadly: 0xb83a2c };
+// Colours that do not rely on telling green, orange and red apart. The label adds dots.
+const THREAT_CB = { easy: 0x3e86d9, tough: 0xe8c547, deadly: 0xcc4f99 };
+const DOTS = { easy: 1, tough: 2, deadly: 3 };
+const BOSS_NAMES = { warlord: "THE SHERIFF", warden: "THE BLACK KNIGHT", chief: "SIR GUY" };
+const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
+// Sky, fog, light from above, light from below, sun colour and strength for each act.
+const ACTS = [
+  { sky: 0x9cc6d8, hemi: [0xfff4dc, 0x4a5a2a, 1.6], sun: [0xffe6b8, 2.4], grass: 0xffffff },
+  { sky: 0x1b2440, hemi: [0x8fa6e8, 0x1a2030, 1.1], sun: [0xbcd0ff, 1.3], grass: 0x8a9ab8 },
+  { sky: 0x3c1414, hemi: [0xffb09a, 0x3a1010, 1.15], sun: [0xff6a4a, 1.8], grass: 0xc89a88 }
+];
+const UPGRADE_CALLS = {
+  quiver: ["+3 ARROWS", 0xffd35c], broadhead: ["BROADHEADS!", 0xffd35c], pierce: ["PIERCING ARROWS!", 0x7fd4ff],
+  fire: ["FIRE ARROWS!", 0xff8a2a], frost: ["DEEP FROST!", 0xbdeaff], palisade: ["PALISADE RAISED!", 0xdbe6ee],
+  giant: ["GIANT SLAYER!", 0xd65a97], banner: ["WAR BANNER!", 0xffd35c]
+};
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const format = new Intl.NumberFormat("en-US");
+
+const worldX = px => px / CELL - COLS / 2;
+const worldZ = py => py / CELL - ROWS;
+const actFor = state => Math.max(0, Math.min(2, Math.floor(state.level ? (state.level - 1) / 4 : (state.wave - 1) / 10)));
+const centre = block => [(block.col + block.span / 2) * CELL, (block.row + .5) * CELL];
+const random = (low, high) => low + Math.random() * (high - low);
+
+// ---------- Painted textures: one hand for everything ----------
+function canvasTexture(width, height, paint) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas.getContext("2d"), width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function crate(base, dark, band) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = dark;
+    g.lineWidth = 3;
+    for (let y = 32; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+    for (let i = 0; i < 160; i += 1) {
+      g.fillStyle = `rgba(40,20,5,${Math.random() * .12})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 10 + Math.random() * 24, 1.5);
+    }
+    g.lineWidth = 12;
+    g.strokeStyle = band ?? dark;
+    g.strokeRect(6, 6, w - 12, h - 12);
+    g.lineWidth = 10;
+    g.beginPath(); g.moveTo(12, h - 12); g.lineTo(w - 12, 12); g.stroke();
+    g.fillStyle = "#2a1a0c";
+    for (const [x, y] of [[14, 14], [w - 14, 14], [14, h - 14], [w - 14, h - 14]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+    g.lineWidth = 3;
+    g.strokeStyle = "#1a0f06";
+    g.strokeRect(1.5, 1.5, w - 3, h - 3);
+  });
+}
+
+function stone(tint) {
+  return canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = tint;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(20,12,6,.75)";
+    g.lineWidth = 3;
+    for (let row = 0; row < 4; row += 1) {
+      const y = row * 32;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      for (let x = (row % 2) * 32; x < w; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); }
+    }
+    for (let i = 0; i < 260; i += 1) {
+      g.fillStyle = `rgba(${Math.random() > .5 ? "255,255,240" : "0,0,0"},${Math.random() * .1})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 3, 3);
+    }
+  });
+}
+
+function grassTexture() {
+  return canvasTexture(COLS * 64, ROWS * 64 + 90, (g, w, h) => {
+    for (let row = 0; row * 64 < h; row += 1) {
+      for (let col = 0; col < COLS; col += 1) {
+        g.fillStyle = (row + col) % 2 ? "#7c9a45" : "#759340";
+        g.fillRect(col * 64, row * 64, 64, 64);
+      }
+    }
+    for (let i = 0; i < 2600; i += 1) {
+      g.strokeStyle = `rgba(${Math.random() > .5 ? "40,70,20" : "190,210,120"},.35)`;
+      g.lineWidth = 1.2;
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.random() * 3 - 1.5, y - 4 - Math.random() * 4); g.stroke();
+    }
+    g.fillStyle = "rgba(170,130,70,.22)";
+    g.beginPath(); g.ellipse(w / 2, h * .6, 70, h * .55, 0, 0, 7); g.fill();
+  });
+}
+
+// The number over a raider: ink on a parchment tag, with dots in colour-blind mode.
+function labelTexture(text, dots) {
+  return canvasTexture(128, 72, (g, w) => {
+    const h = dots ? 70 : 58;
+    g.fillStyle = "#f6e6be";
+    g.strokeStyle = "#2a1a0c";
+    g.lineWidth = 5;
+    g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 14); g.fill(); g.stroke();
+    g.fillStyle = "#2a1a0c";
+    g.font = "800 38px Cinzel, Georgia, serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(text, w / 2, dots ? 28 : 31);
+    for (let index = 0; index < dots; index += 1) {
+      g.beginPath();
+      g.arc(w / 2 + (index - (dots - 1) / 2) * 14, 52, 4.5, 0, 7);
+      g.fill();
+    }
+  });
+}
+
+// ---------- Materials ----------
+const steps = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+steps.minFilter = steps.magFilter = THREE.NearestFilter;
+steps.needsUpdate = true;
+const toon = options => new THREE.MeshToonMaterial({ gradientMap: steps, ...options });
+const outlineMaterial = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const flashOutline = new THREE.MeshBasicMaterial({ color: 0xfff4d6, side: THREE.BackSide });
+
+// The same shape, slightly larger and drawn inside out, makes an ink outline.
+function outlineGeometry(geometry, grow) {
+  geometry.computeBoundingBox();
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  const middle = geometry.boundingBox.getCenter(new THREE.Vector3());
+  return geometry.clone().translate(-middle.x, -middle.y, -middle.z)
+    .scale(1 + grow / Math.max(size.x, .01), 1 + grow / Math.max(size.y, .01), 1 + grow / Math.max(size.z, .01))
+    .translate(middle.x, middle.y, middle.z);
+}
+
+function inked(mesh, grow = .05) {
+  const line = new THREE.Mesh(outlineGeometry(mesh.geometry, grow), outlineMaterial);
+  line.name = "outline";
+  mesh.add(line);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// Many copies of one inked shape in two draw calls.
+function crowd(geometry, material, matrices, grow = .05, shadows = true) {
+  const group = new THREE.Group();
+  const body = new THREE.InstancedMesh(geometry, material, matrices.length);
+  const line = new THREE.InstancedMesh(outlineGeometry(geometry, grow), outlineMaterial, matrices.length);
+  matrices.forEach((matrix, index) => { body.setMatrixAt(index, matrix); line.setMatrixAt(index, matrix); });
+  body.castShadow = shadows;
+  body.receiveShadow = true;
+  group.add(body, line);
+  return group;
+}
+
+const LOOKS = {
+  raider: [crate("#b07a43", "#7a4f24"), null],
+  armored: [crate("#9c7448", "#5d4128", "#8a949c"), null],
+  shield: [crate("#a86f3c", "#6e4520"), null],
+  shaman: [crate("#6f8f52", "#3f5a2c"), null],
+  keg: [crate("#8c3b26", "#5a2114", "#3a3f45"), null],
+  warlord: [stone("#9a5a7a"), null],
+  warden: [stone("#6f7f96"), null],
+  chief: [stone("#a04a3a"), null]
+};
+
+class Arena3D {
+  constructor(parent, hooks) {
+    this.hooks = hooks;
+    this.parent = typeof parent === "string" ? document.getElementById(parent) : parent;
+    this.state = sim.createGame("preview");
+    this.playing = false;
+    this.fast = false;
+    this.colorHelp = false;
+    this.views = new Map();
+    this.pickupViews = new Map();
+    this.arrowViews = new Map();
+    this.debris = [];
+    this.rings = [];
+    this.beams = [];
+    this.previous = new Map();
+    this.buildRenderer();
+    this.buildWorld();
+    this.buildOverlay();
+    this.bindInput();
+    this.reset();
+    this.last = performance.now();
+    this.renderer.setAnimationLoop(now => this.frame(now));
+    hooks.onProgress?.(1);
+    requestAnimationFrame(() => hooks.onReady?.());
+  }
+
+  // ---------- Setting up ----------
+  buildRenderer() {
+    this.parent.style.position = "relative";
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.tabIndex = 0;
+    renderer.domElement.setAttribute("aria-label", "Game field. Drag to aim and release to shoot. Keyboard: left and right arrows aim, space shoots.");
+    Object.assign(renderer.domElement.style, { display: "block", width: "100%", height: "100%", touchAction: "none", cursor: "crosshair", borderRadius: "10px" });
+    this.parent.appendChild(renderer.domElement);
+    this.renderer = renderer;
+    this.canvas = renderer.domElement;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(ACTS[0].sky);
+    this.scene.fog = new THREE.Fog(ACTS[0].sky, 16, 30);
+    this.camera = new THREE.PerspectiveCamera(40, 1, .1, 120);
+    this.look = new THREE.Vector3(0, 0, -4.2);
+    this.view = new THREE.Vector3(0, 11, 4.4);
+    this.hemi = new THREE.HemisphereLight(...ACTS[0].hemi);
+    this.sun = new THREE.DirectionalLight(...ACTS[0].sun);
+    this.sun.position.set(-5, 11, 4);
+    this.sun.target.position.set(0, 0, -5);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(this.sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 });
+    this.sun.shadow.bias = -.0006;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.refresh();
+  }
+
+  buildWorld() {
+    const { scene } = this;
+    this.grass = toon({ map: grassTexture() });
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(COLS, ROWS + 1.4), this.grass);
+    field.rotation.x = -Math.PI / 2;
+    field.position.set(0, 0, -ROWS / 2 + .7);
+    field.receiveShadow = true;
+    this.meadowLook = toon({ color: 0x5f7d34 });
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), this.meadowLook);
+    meadow.rotation.x = -Math.PI / 2;
+    meadow.position.y = -.02;
+    meadow.receiveShadow = true;
+    scene.add(field, meadow);
+
+    // Stone walls on three sides: the arrows bounce off them.
+    const wallLook = toon({ map: stone("#b3a58a") });
+    for (const [x, z, width, depth] of [[-COLS / 2 - .18, -ROWS / 2 + .4, .36, ROWS + 1.6], [COLS / 2 + .18, -ROWS / 2 + .4, .36, ROWS + 1.6], [0, -ROWS - .18, COLS + .72, .36]]) {
+      const wall = inked(new THREE.Mesh(new THREE.BoxGeometry(width, .5, depth), wallLook), .04);
+      wall.position.set(x, .25, z);
+      scene.add(wall);
+    }
+
+    // Sherwood all around, drawn as a few instanced shapes.
+    const trunks = [];
+    const tiers = [[], [], []];
+    const place = (x, z, size) => {
+      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6);
+      trunks.push(new THREE.Matrix4().compose(new THREE.Vector3(x, .3 * size, z), turn, new THREE.Vector3(size, size, size)));
+      tiers.forEach((list, tier) => list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, (.75 + tier * .42) * size, z), turn, new THREE.Vector3(size, size, size))));
+    };
+    for (let i = 0; i < 46; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      place(side * (COLS / 2 + .9 + Math.random() * 6), 3 - Math.random() * 17, .9 + Math.random() * .8);
+    }
+    for (let x = -COLS / 2 - 1; x <= COLS / 2 + 1; x += .9) place(x + Math.random() * .3, -ROWS - 1 - Math.random() * 1.5, 1 + Math.random() * .7);
+    this.leaves = toon({ color: 0x2f5a2a });
+    scene.add(crowd(new THREE.CylinderGeometry(.08, .12, .6, 6), toon({ color: 0x5a3a1c }), trunks, .03));
+    tiers.forEach((list, tier) => scene.add(crowd(new THREE.ConeGeometry(.6 - tier * .14, .8, 7), this.leaves, list, .05)));
+
+    // A low fence behind the archer, and torches at both ends of the gate.
+    const stakes = [];
+    for (let x = -COLS / 2 + .12; x < COLS / 2; x += .3) stakes.push(new THREE.Matrix4().makeTranslation(x, .21, 1.05));
+    const fenceLook = toon({ color: 0x9a6a38 });
+    scene.add(crowd(new THREE.CylinderGeometry(.07, .07, .42, 5), fenceLook, stakes, .03));
+    scene.add(crowd(new THREE.ConeGeometry(.07, .14, 5), fenceLook, stakes.map(matrix => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, .28, 0))), .03));
+    this.torches = [];
+    for (const x of [-COLS / 2 - .2, COLS / 2 + .2]) {
+      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .9, 6), toon({ color: 0x4a2c12 })), .03);
+      pole.position.set(x, .45, -.6);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(.1, .26, 6), new THREE.MeshBasicMaterial({ color: 0xffa940 }));
+      flame.position.y = .55;
+      pole.add(flame);
+      const light = new THREE.PointLight(0xff9a40, 0, 5, 1.6);
+      light.position.set(x, 1.1, -.6);
+      scene.add(pole, light);
+      this.torches.push({ flame, light });
+    }
+
+    // The gate line: raiders must stay above it.
+    this.gateLook = new THREE.MeshBasicMaterial({ color: 0x7a1d10, transparent: true, opacity: .8 });
+    const dash = new THREE.PlaneGeometry(.22, .05);
+    for (let x = -COLS / 2 + .15; x < COLS / 2; x += .4) {
+      const piece = new THREE.Mesh(dash, this.gateLook);
+      piece.rotation.x = -Math.PI / 2;
+      piece.position.set(x + .11, .012, worldZ(GATE_Y));
+      scene.add(piece);
+    }
+    // One glowing bar for every palisade standing.
+    this.bars = [0, 1, 2].map(index => {
+      const bar = new THREE.Mesh(new THREE.PlaneGeometry(COLS, .07), new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: .85 }));
+      bar.rotation.x = -Math.PI / 2;
+      bar.position.set(0, .015, worldZ(GATE_Y) + .14 + index * .12);
+      bar.visible = false;
+      scene.add(bar);
+      return bar;
+    });
+
+    this.buildArcher();
+    this.buildGuide();
+    this.chip = new THREE.BoxGeometry(1, 1, 1);
+    this.shaft = { arrow: toon({ color: 0xd8c39a }), "arrow-gold": toon({ color: 0xffd35c, emissive: 0x6a4a00 }), "arrow-fire": toon({ color: 0xff8a2a, emissive: 0x7a2a00 }), "arrow-pierce": toon({ color: 0x9ceeff, emissive: 0x104a6a }) };
+    this.head = toon({ color: 0x8a949c });
+    this.feather = toon({ color: 0xc0392b });
+    this.sparkLook = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
+    this.flameLook = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
+    this.goldLook = new THREE.MeshBasicMaterial({ color: 0xffd35c });
+    this.steelLook = toon({ color: 0xc3ced6 });
+    this.healLook = new THREE.MeshBasicMaterial({ color: 0x8dffc4 });
+    this.seal = toon({ color: 0x3f8a34 });
+    this.pickupGeometry = new THREE.CylinderGeometry(.22, .22, .07, 16);
+    this.ringGeometry = new THREE.RingGeometry(.8, 1, 32);
+  }
+
+  buildArcher() {
+    const archer = new THREE.Group();
+    const body = new THREE.Group();
+    archer.add(body);
+    const green = toon({ color: 0x3f7a34 });
+    const brown = toon({ color: 0x6b4421 });
+    const skin = toon({ color: 0xe2b48a });
+    const part = (geometry, material, x, y, z) => {
+      const mesh = inked(new THREE.Mesh(geometry, material), .035);
+      mesh.position.set(x, y, z);
+      body.add(mesh);
+      return mesh;
+    };
+    part(new THREE.BoxGeometry(.11, .3, .12), brown, -.08, .15, 0);
+    part(new THREE.BoxGeometry(.11, .3, .12), brown, .08, .15, 0);
+    part(new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, .48, 0);
+    part(new THREE.CylinderGeometry(.215, .215, .05, 8), brown, 0, .34, 0);
+    part(new THREE.SphereGeometry(.13, 10, 8), skin, 0, .78, -.02);
+    const hood = part(new THREE.ConeGeometry(.17, .34, 8), green, 0, .9, .04);
+    hood.rotation.x = -.35;
+    const cape = part(new THREE.BoxGeometry(.32, .38, .03), toon({ color: 0x8c2a1c }), 0, .52, .19);
+    cape.rotation.x = .12;
+    const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .17);
+    quiver.rotation.z = -.4;
+    part(new THREE.BoxGeometry(.08, .08, .34), green, .06, .62, -.2);
+    const drawArm = part(new THREE.BoxGeometry(.08, .08, .26), green, -.06, .62, -.1);
+    const bow = inked(new THREE.Mesh(new THREE.TorusGeometry(.34, .022, 6, 18, Math.PI), brown), .02);
+    bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    bow.position.set(0, .62, -.42);
+    body.add(bow);
+    const stringGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
+    body.add(new THREE.Line(stringGeometry, new THREE.LineBasicMaterial({ color: 0xf6ecd2 })));
+    const nocked = new THREE.Group();
+    const nockShaft = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .5, 5), toon({ color: 0xd8c39a }));
+    nockShaft.rotation.x = Math.PI / 2;
+    nocked.add(nockShaft);
+    nocked.position.set(0, .62, -.3);
+    body.add(nocked);
+    archer.scale.setScalar(1.5);
+    this.scene.add(archer);
+    this.archer = { root: archer, body, drawArm, stringGeometry, cape, nocked };
+  }
+
+  buildGuide() {
+    this.dotLook = new THREE.MeshBasicMaterial({ color: 0x2a1a0c, transparent: true });
+    this.afterLook = new THREE.MeshBasicMaterial({ color: 0x1f6fa8, transparent: true });
+    const dot = new THREE.CircleGeometry(.045, 10);
+    this.dots = Array.from({ length: 48 }, () => {
+      const mesh = new THREE.Mesh(dot, this.dotLook);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      return mesh;
+    });
+    this.target = new THREE.Mesh(new THREE.RingGeometry(.12, .17, 20), new THREE.MeshBasicMaterial({ color: 0x2a1a0c }));
+    this.target.rotation.x = -Math.PI / 2;
+    this.scene.add(this.target);
+  }
+
+  // Words over the field live in HTML, so they stay sharp at any size.
+  buildOverlay() {
+    const layer = document.createElement("div");
+    layer.className = "arena-layer";
+    this.parent.appendChild(layer);
+    const make = className => {
+      const element = document.createElement("div");
+      element.className = className;
+      layer.appendChild(element);
+      return element;
+    };
+    this.layer = layer;
+    this.quiverText = make("arena-quiver");
+    this.speedText = make("arena-speed");
+    this.comboText = make("arena-combo");
+    this.finger = make("arena-finger");
+    this.veil = make("arena-veil");
+    this.danger = make("arena-danger");
+    this.popups = Array.from({ length: 36 }, () => ({ element: make("arena-popup"), life: 0, at: new THREE.Vector3() }));
+  }
+
+  bindInput() {
+    const canvas = this.canvas;
+    canvas.addEventListener("pointerdown", event => {
+      if (!this.canAim()) return;
+      audio.unlock();
+      this.aiming = true;
+      canvas.setPointerCapture?.(event.pointerId);
+      this.aimAt(event);
+    });
+    canvas.addEventListener("pointermove", event => { if (this.aiming) this.aimAt(event); });
+    const release = event => {
+      if (!this.aiming) return;
+      this.aiming = false;
+      if (this.aimAt(event)) this.shoot();
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", () => { this.aiming = false; });
+  }
+
+  // ---------- The same controls as the 2D arena ----------
+  reset() {
+    for (const views of [this.views, this.pickupViews, this.arrowViews]) {
+      views.forEach(view => this.scene.remove(view.group ?? view));
+      views.clear();
+    }
+    for (const list of [this.debris, this.rings, this.beams]) {
+      list.forEach(item => this.scene.remove(item.mesh));
+      list.length = 0;
+    }
+    this.layer?.querySelectorAll(".arena-call").forEach(element => element.remove());
+    this.popups?.forEach(popup => { popup.life = 0; popup.element.style.opacity = 0; });
+    Object.assign(this, {
+      angle: 900, aiming: false, pending: 0, clock: 0, speed: 1, fired: 0, waiting: false, waitingSince: 0,
+      recoil: 0, pull: 0, slow: 0, cheer: 0, hurt: 0, fall: 0, shake: 0, lastBoom: -1000, shownHits: 0, flash: 0
+    });
+    this.previous = new Map();
+    this.act = actFor(this.state);
+    this.paintAct(this.act, 1);
+    this.finalShown = this.state.level > 0 && this.state.wave >= this.state.waveLimit;
+  }
+
+  start(seed, { state, ...options } = {}) {
+    audio.unlock();
+    this.state = state ? sim.restore(structuredClone(state)) : sim.createGame(seed, options);
+    this.reset();
+    this.playing = true;
+    audio.music(this.act);
+    this.hooks.onChange();
+    if (this.state.phase === "upgrade") this.hooks.onUpgrade();
+  }
+
+  stop() {
+    this.playing = false;
+    this.state = sim.createGame("preview");
+    this.reset();
+    audio.stopMusic();
+  }
+
+  canAim() {
+    return this.playing && !this.waiting && this.state.phase === "aim";
+  }
+
+  aimBy(tenths) {
+    if (this.canAim()) this.angle = Math.max(sim.MIN_ANGLE, Math.min(sim.MAX_ANGLE, this.angle + tenths));
+  }
+
+  // The pointer is traced onto the ground, then turned into the same angle the 2D arena uses.
+  aimAt(event) {
+    const box = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((event.clientX - box.left) / box.width * 2 - 1, -(event.clientY - box.top) / box.height * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!hit) return false;
+    const x = (hit.x + COLS / 2) * CELL;
+    const y = (hit.z + ROWS) * CELL;
+    // Releasing below the archer cancels the shot.
+    if (y > LAUNCH_Y - 12) return false;
+    const tenths = Math.round(Math.atan2(LAUNCH_Y - y, x - this.state.launchX / UNIT) * 1800 / Math.PI);
+    this.angle = Math.max(sim.MIN_ANGLE, Math.min(sim.MAX_ANGLE, tenths));
+    return true;
+  }
+
+  async commit(action) {
+    const { state } = this;
+    this.waiting = true;
+    this.waitingSince = this.clock;
+    const allowed = await this.hooks.onCommit(action);
+    if (this.state !== state) return false;
+    this.waiting = false;
+    return allowed && this.playing;
+  }
+
+  async shoot() {
+    if (!this.canAim()) return;
+    const { state, angle } = this;
+    this.aiming = false;
+    if (!await this.commit(["fire", angle])) return;
+    const arrows = state.arrows;
+    if (!sim.fire(state, angle)) return;
+    this.fired = arrows;
+    this.shownHits = 0;
+    this.hooks.onChange();
+  }
+
+  async choose(upgrade) {
+    if (!this.playing || this.waiting || this.state.phase !== "upgrade") return false;
+    if (!await this.commit(["upgrade", upgrade])) return false;
+    const events = [];
+    if (!sim.choose(this.state, upgrade, events)) return false;
+    events.forEach(event => this.handle(event));
+    this.hooks.onChange();
+    this.hooks.onSettled();
+    return true;
+  }
+
+  refresh() {
+    const width = Math.max(1, this.parent.clientWidth);
+    const height = Math.max(1, this.parent.clientHeight);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // Where a rectangle of the field (2D field pixels) is on the page, for the tutorial.
+  fieldRect(x, y, w, h) {
+    const box = this.canvas.getBoundingClientRect();
+    const corners = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x - w / 2, y + h / 2], [x + w / 2, y + h / 2]]
+      .map(([px, py]) => this.toScreen(new THREE.Vector3(worldX(px), 0, worldZ(py))));
+    const xs = corners.map(point => point.x);
+    const ys = corners.map(point => point.y);
+    return { left: box.left + Math.min(...xs), top: box.top + Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
+  }
+
+  // A point in the world to pixels inside the canvas.
+  toScreen(point) {
+    const projected = point.clone().project(this.camera);
+    return { x: (projected.x + 1) / 2 * this.canvas.clientWidth, y: (1 - projected.y) / 2 * this.canvas.clientHeight };
+  }
+
+  // ---------- Effects ----------
+  level(block) {
+    if (block.hp <= this.state.arrows) return "easy";
+    return block.hp <= this.state.arrows * 2 ? "tough" : "deadly";
+  }
+
+  announce(text, y = FIELD_H / 2, { x = FIELD_W / 2, color = "#fff4d6", size = 22, delay = 0 } = {}) {
+    const element = document.createElement("div");
+    element.className = "arena-call";
+    element.textContent = text;
+    // Field coordinates become a place on the ground, then a place on screen.
+    const at = this.toScreen(new THREE.Vector3(worldX(x), .6, worldZ(y)));
+    Object.assign(element.style, { left: `${at.x}px`, top: `${at.y}px`, color, fontSize: `${size * .9}px`, animationDelay: `${delay}ms` });
+    this.layer.appendChild(element);
+    setTimeout(() => element.remove(), 1700 + delay);
+  }
+
+  popup(x, y, text, color) {
+    const popup = this.popups.find(item => item.life <= 0);
+    if (!popup) return;
+    popup.life = 520;
+    popup.at.set(worldX(x) + random(-.25, .25), 1.3, worldZ(y));
+    popup.element.textContent = text;
+    popup.element.style.color = color;
+  }
+
+  // Splinters, sparks and flames are all small boxes thrown with gravity (or against it).
+  burst(x, z, material, count, { power = 1, height = .4, rise = false, size = [.06, .18] } = {}) {
+    if (reducedMotion.matches) count = Math.min(count, 4);
+    for (let i = 0; i < count; i += 1) {
+      const scale = random(...size);
+      const mesh = new THREE.Mesh(this.chip, material);
+      mesh.scale.setScalar(scale);
+      mesh.position.set(x + random(-.25, .25), height + Math.random() * .3, z + random(-.25, .25));
+      mesh.castShadow = !rise;
+      this.scene.add(mesh);
+      const angle = Math.random() * Math.PI * 2;
+      const speed = random(1.2, 3.8) * power;
+      this.debris.push({
+        mesh, scale, rise, life: rise ? random(.4, .8) : random(1.2, 1.9),
+        velocity: new THREE.Vector3(Math.cos(angle) * speed, rise ? random(1, 2.5) : random(2.5, 5.5) * Math.sqrt(power), Math.sin(angle) * speed),
+        spin: new THREE.Vector3(random(0, 12), random(0, 12), random(0, 12))
+      });
+    }
+  }
+
+  ring(x, z, color, size) {
+    if (reducedMotion.matches) return;
+    const mesh = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9, depthWrite: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, .03, z);
+    mesh.scale.setScalar(.1);
+    this.scene.add(mesh);
+    this.rings.push({ mesh, life: 0, size });
+  }
+
+  flashScreen(color, alpha, duration = 300) {
+    if (reducedMotion.matches) return;
+    this.veil.style.transition = "none";
+    this.veil.style.background = color;
+    this.veil.style.opacity = alpha;
+    requestAnimationFrame(() => {
+      this.veil.style.transition = `opacity ${duration}ms ease-out`;
+      this.veil.style.opacity = 0;
+    });
+  }
+
+  shakeBy(strength) {
+    if (!reducedMotion.matches) this.shake = Math.max(this.shake, strength);
+  }
+
+  savour(duration) {
+    if (!reducedMotion.matches) this.slow = duration;
+  }
+
+  // ---------- Rule events ----------
+  handle(event) {
+    this[`on_${event.type}`]?.(event);
+  }
+
+  on_launch() {
+    this.recoil = 1;
+    audio.play("launch");
+  }
+
+  on_hit(event) {
+    const { block, source } = event;
+    const [x, y] = centre(block);
+    const view = this.views.get(block);
+    if (view) {
+      view.punch = 1;
+      if (this.clock > view.flashUntil + 110) view.flashUntil = this.clock + 70;
+    }
+    this.popup(x, y, `-${event.amount}`, source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
+    if (source !== "arrow") return;
+    if (view && Math.random() < .5) this.burst(worldX(x), worldZ(y), view.body.material, 1, { power: .5, height: .5 });
+    audio.play("hit", event.hits);
+  }
+
+  on_break(event) {
+    this.on_hit(event);
+    const { block } = event;
+    const [x, y] = centre(block);
+    const boss = block.kind === "boss";
+    const view = this.views.get(block);
+    const material = view?.body.material ?? this.steelLook;
+    this.burst(worldX(x), worldZ(y), material, boss ? 70 : 18, { power: boss ? 1.7 : 1, height: .3, size: boss ? [.1, .3] : [.06, .18] });
+    if (view) this.burst(worldX(x), worldZ(y), view.cap.material, boss ? 12 : 4, { height: .8 });
+    this.ring(worldX(x), worldZ(y), 0xfff0c0, boss ? 2.6 : .9);
+    this.shakeBy(boss ? .5 : .07);
+    audio.play("break");
+    if (boss) this.savour(900);
+    else if (!this.state.blocks.length) this.savour(550);
+    if (!boss) return;
+    this.flashScreen("#ffe6b0", .5, 420);
+    this.burst(worldX(x), worldZ(y), this.goldLook, 40, { power: 1.4, size: [.05, .1] });
+    this.announce("BOSS DOWN!", FIELD_H * .42, { size: 34 });
+    audio.play("clear");
+  }
+
+  on_blocked({ block }) {
+    const [x, y] = centre(block);
+    this.burst(worldX(x), worldZ(y) + .45, this.sparkLook, 4, { power: .6, height: .4, size: [.03, .06] });
+    audio.play("blocked");
+  }
+
+  on_burn({ block }) {
+    const [x, y] = centre(block);
+    this.burst(worldX(x), worldZ(y), this.flameLook, 14, { rise: true, height: .6, size: [.06, .14] });
+    this.ring(worldX(x), worldZ(y), 0xff7a20, 1.3);
+    audio.play("burn");
+  }
+
+  on_explode({ block }) {
+    const [x, y] = centre(block);
+    this.burst(worldX(x), worldZ(y), this.flameLook, 24, { rise: true, height: .4, size: [.1, .22] });
+    this.burst(worldX(x), worldZ(y), this.views.get(block)?.body.material ?? this.flameLook, 22, { power: 1.8 });
+    this.ring(worldX(x), worldZ(y), 0xffa030, 2.2);
+    this.flashScreen("#ffa040", .22);
+    this.shakeBy(.3);
+    if (this.clock - this.lastBoom > 400) {
+      this.lastBoom = this.clock;
+      this.announce("BOOM!", y - 18, { x: Math.max(50, Math.min(FIELD_W - 50, x)), size: 24, color: "#ffb347" });
+    }
+    audio.play("explode");
+  }
+
+  on_heal({ block, healer, amount }) {
+    const [x, y] = centre(block);
+    const caster = this.views.get(healer);
+    if (caster) caster.cast = 1;
+    this.popup(x, y, `+${amount}`, "#8dffc4");
+    this.burst(worldX(x), worldZ(y), this.healLook, 4, { rise: true, height: .7, size: [.04, .08] });
+    if (block !== healer && !reducedMotion.matches) {
+      const [fromX, fromY] = centre(healer);
+      const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(worldX(fromX), .7, worldZ(fromY)), new THREE.Vector3(worldX(x), .7, worldZ(y))]);
+      const mesh = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x8dffc4, transparent: true }));
+      this.scene.add(mesh);
+      this.beams.push({ mesh, life: 450 });
+    }
+    audio.play("heal");
+  }
+
+  on_pickup(event) {
+    const x = event.x / UNIT;
+    const y = event.y / UNIT;
+    this.announce("+1 ARROW", y, { x: Math.max(60, Math.min(FIELD_W - 60, x)), size: 18, color: "#c8ff80" });
+    this.burst(worldX(x), worldZ(y), this.seal, 10, { power: .8, size: [.04, .09] });
+    this.ring(worldX(x), worldZ(y), 0xc8ff80, .8);
+    audio.play("pickup");
+  }
+
+  on_clear() {
+    this.announce("FIELD CLEARED +500", FIELD_H * .42, { size: 26 });
+    for (let index = 1; index < 6; index += 1) this.burst(worldX(FIELD_W * index / 6), worldZ(FIELD_H * .4), this.goldLook, 10, { size: [.04, .08] });
+    audio.play("clear");
+    this.cheer = Math.max(this.cheer, 1100);
+  }
+
+  on_shield({ blocks }) {
+    this.hurt = 700;
+    for (const block of blocks) {
+      const [x, y] = centre(block);
+      this.burst(worldX(x), worldZ(y), this.steelLook, 16);
+    }
+    this.ring(0, worldZ(GATE_Y), 0x9fd8ff, 5);
+    this.flashScreen("#9fd8ff", .4, 420);
+    this.shakeBy(.45);
+    this.announce("PALISADE HELD!", GATE_Y - 60, { size: 28, color: "#bde8ff" });
+    audio.play("shield");
+  }
+
+  on_upgrade(event) {
+    const x = worldX(this.state.launchX / UNIT);
+    const z = worldZ(LAUNCH_Y);
+    for (const id of event.synergies ?? []) {
+      const { name } = sim.SYNERGIES.find(item => item.id === id);
+      this.announce(`SYNERGY!\n${name}`, FIELD_H * .5, { size: 28, color: "#ffd35c", delay: 250 });
+      this.burst(x, z, this.goldLook, 30, { size: [.04, .09] });
+      this.ring(x, z, 0xffd35c, 2.4);
+      audio.play("clear");
+    }
+    if (event.upgrade === "rockfall") {
+      this.announce(`ROCKFALL +${format.format(event.points)}`, FIELD_H * .4, { size: 28 });
+      for (let index = 1; index < 6; index += 1) this.burst(worldX(FIELD_W * index / 6), worldZ(GATE_Y - 120), this.steelLook, 10, { power: 1.2 });
+      this.shakeBy(.45);
+      audio.play("explode");
+      return;
+    }
+    const [text, color] = UPGRADE_CALLS[event.upgrade];
+    this.announce(text, FIELD_H * .58, { size: 24 });
+    this.ring(x, z, color, 1.8);
+    this.burst(x, z, new THREE.MeshBasicMaterial({ color }), 24, { size: [.04, .09] });
+    audio.play(event.upgrade === "frost" ? "frost" : "upgrade");
+  }
+
+  on_wave(event) {
+    this.announce(`${this.fired} arrows → ${this.state.volleyHits} hits`, FIELD_H * .68, { size: 18 });
+    if (event.frozen) {
+      this.announce("FROZEN IN PLACE!", FIELD_H * .45, { size: 26, color: "#bde8ff" });
+      this.flashScreen("#7fd4ff", .28, 1400);
+      audio.play("frost");
+    } else {
+      this.changeAct();
+      const boss = this.state.blocks.find(block => block.kind === "boss" && block.row === 1);
+      if (boss) {
+        this.announce(`${BOSS_NAMES[boss.variant]}\nAPPROACHES`, FIELD_H * .36, { size: 28, color: "#ff9a83", delay: 200 });
+        this.flashScreen("#ff3b25", .25, 600);
+        this.shakeBy(.25);
+        audio.play("boss");
+      }
+    }
+    const { level, wave, waveLimit } = this.state;
+    if (level && wave >= waveLimit && !this.finalShown) {
+      this.finalShown = true;
+      this.announce("FINAL WAVE\nCLEAR THE FIELD", FIELD_H * .56, { size: 26, color: "#ffffff", delay: 400 });
+    }
+    this.hooks.onSettled();
+    if (event.phase === "upgrade") this.hooks.onUpgrade();
+  }
+
+  on_over(event) {
+    this.playing = false;
+    audio.stopMusic();
+    if (event.won) {
+      this.announce("THE GATE HELD!", FIELD_H * .42, { size: 36 });
+      for (let index = 1; index < 8; index += 1) this.burst(worldX(FIELD_W * index / 8), worldZ(FIELD_H * .3), this.goldLook, 16, { size: [.04, .09] });
+      this.flashScreen("#ffe6b0", .45, 600);
+      this.cheer = 2600;
+      audio.play("victory");
+    } else {
+      this.flashScreen("#ff2a1a", .55, 700);
+      this.shakeBy(.6);
+      for (let index = 1; index < 6; index += 1) this.burst(worldX(FIELD_W * index / 6), worldZ(GATE_Y), this.steelLook, 8);
+      this.fall = .001;
+      audio.play("defeat");
+    }
+    this.hooks.onOver();
+  }
+
+  // ---------- Acts: day, night and the blood moon ----------
+  changeAct() {
+    const act = actFor(this.state);
+    if (act === this.act) return;
+    this.act = act;
+    this.actFrom = this.actNow ?? 0;
+    this.actBlend = 0;
+    this.announce(ACT_NAMES[act], FIELD_H * .24, { size: 30, color: "#ffffff" });
+    audio.music(act);
+  }
+
+  paintAct(act, blend) {
+    const from = ACTS[this.actFrom ?? act];
+    const to = ACTS[act];
+    const mix = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), blend);
+    this.scene.background.copy(mix(from.sky, to.sky));
+    this.scene.fog.color.copy(this.scene.background);
+    this.hemi.color.copy(mix(from.hemi[0], to.hemi[0]));
+    this.hemi.groundColor.copy(mix(from.hemi[1], to.hemi[1]));
+    this.hemi.intensity = from.hemi[2] + (to.hemi[2] - from.hemi[2]) * blend;
+    this.sun.color.copy(mix(from.sun[0], to.sun[0]));
+    this.sun.intensity = from.sun[1] + (to.sun[1] - from.sun[1]) * blend;
+    this.grass.color.copy(mix(from.grass, to.grass));
+    this.meadowLook.color.copy(mix(0x5f7d34, 0x5f7d34).multiply(new THREE.Color(mix(from.grass, to.grass))));
+    // Torches matter at night.
+    const glow = (act ? 1 : 0) * blend + ((this.actFrom ?? act) ? 1 : 0) * (1 - blend);
+    this.torches.forEach(torch => { torch.light.intensity = glow * 6; });
+    this.actNow = blend >= 1 ? act : this.actNow;
+  }
+
+  // ---------- Views of the rule objects ----------
+  makeBlock(block) {
+    const boss = block.kind === "boss";
+    const width = block.span - .14;
+    const height = boss ? 1.5 : block.kind === "keg" ? .7 : .82;
+    const group = new THREE.Group();
+    const [map] = LOOKS[boss ? block.variant : block.kind] ?? LOOKS.raider;
+    const material = toon({ map });
+    const round = block.kind === "keg" || block.kind === "shaman";
+    const body = inked(new THREE.Mesh(round ? new THREE.CylinderGeometry(width * .4, width * .44, height, 12) : new THREE.BoxGeometry(width, height, .86), material), .05);
+    body.position.y = height / 2;
+    group.add(body);
+    // A painted cloth over the top shows the threat, as the coloured stand does in 2D.
+    const cap = inked(new THREE.Mesh(new THREE.BoxGeometry(width * (round ? .7 : .9), .08, round ? .6 : .78), toon({ color: THREAT.easy })), .03);
+    cap.position.y = height + .04;
+    group.add(cap);
+    if (block.kind === "shield") {
+      const plate = inked(new THREE.Mesh(new THREE.BoxGeometry(width * .8, height * .8, .08), toon({ color: 0x8a2a1c })), .03);
+      plate.position.set(0, height / 2, .47);
+      const stud = inked(new THREE.Mesh(new THREE.SphereGeometry(.1, 8, 6), toon({ color: 0xd8b04a })), .02);
+      stud.position.z = .05;
+      plate.add(stud);
+      group.add(plate);
+    }
+    if (block.kind === "armored") {
+      const helm = inked(new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon({ color: 0x9aa4ac })), .03);
+      helm.position.y = height + .08;
+      group.add(helm);
+    }
+    let fuse;
+    if (block.kind === "keg") {
+      fuse = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+      fuse.position.set(.08, height + .14, 0);
+      group.add(fuse);
+    }
+    if (boss) {
+      for (const side of [-1, 1]) {
+        const tower = inked(new THREE.Mesh(new THREE.CylinderGeometry(.3, .34, height + .5, 8), material), .04);
+        tower.position.set(side * (width / 2 - .2), (height + .5) / 2, 0);
+        const roof = inked(new THREE.Mesh(new THREE.ConeGeometry(.38, .5, 8), toon({ color: 0x7a1d10 })), .03);
+        roof.position.y = (height + .5) / 2 + .25;
+        tower.add(roof);
+        group.add(tower);
+      }
+    }
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(String(block.hp), 0), depthTest: false }));
+    label.scale.set(.95, .54, 1);
+    label.position.set(0, height + .5, .2);
+    label.renderOrder = 10;
+    group.add(label);
+    const [x, y] = centre(block);
+    group.position.set(worldX(x), 0, worldZ(y));
+    this.scene.add(group);
+    const view = { group, body, cap, label, fuse, height, shown: "", row: block.row, punch: 0, flashUntil: 0, cast: 0, spit: 0, drop: reducedMotion.matches ? 0 : 1, boss, wait: 0, phase: Math.random() * 6 };
+    return view;
+  }
+
+  syncBlocks(delta) {
+    const present = new Set(this.state.blocks);
+    for (const [block, view] of this.views) {
+      if (present.has(block)) continue;
+      this.scene.remove(view.group);
+      this.views.delete(block);
+    }
+    const still = reducedMotion.matches;
+    const frozen = this.state.frost > 0;
+    for (const block of this.state.blocks) {
+      let view = this.views.get(block);
+      if (!view) this.views.set(block, view = this.makeBlock(block));
+      // Raiders march in a ripple from left to right.
+      if (view.row !== block.row) {
+        view.row = block.row;
+        view.wait = still ? 0 : block.col * 28;
+        view.hop = 1;
+      }
+      if (view.wait > 0) view.wait -= delta;
+      else {
+        const target = worldZ((block.row + .5) * CELL);
+        view.group.position.z += (target - view.group.position.z) * (still ? 1 : Math.min(1, delta / 110));
+        view.hop = Math.max(0, (view.hop ?? 0) - delta / 300);
+      }
+      const level = block.kind === "boss" ? null : this.level(block);
+      const dots = this.colorHelp && level ? DOTS[level] : 0;
+      const label = `${block.hp}:${dots}`;
+      if (view.shown !== label) {
+        view.shown = label;
+        view.label.material.map.dispose();
+        view.label.material.map = labelTexture(String(block.hp), dots);
+        view.label.scale.set(.95, dots ? .54 : .45, 1);
+      }
+      view.cap.material.color.setHex(level ? (this.colorHelp ? THREAT_CB : THREAT)[level] : 0xd8b04a);
+      // Arrivals drop in; a boss lands hard.
+      if (view.drop > 0) {
+        view.drop = Math.max(0, view.drop - delta / (view.boss ? 700 : 340));
+        const fall = view.drop ** 2 * (view.boss ? 6 : 3);
+        view.group.position.y = fall;
+        if (view.drop === 0 && view.boss && this.playing) this.shakeBy(.3);
+      } else {
+        view.group.position.y = view.hop > 0 ? Math.sin((1 - view.hop) * Math.PI) * .25 : 0;
+      }
+      view.punch = Math.max(0, view.punch - delta / 170);
+      view.cast = Math.max(0, view.cast - delta / 520);
+      const squash = Math.sin(view.punch * Math.PI) * .16;
+      const breathe = still || frozen ? 0 : Math.sin(this.clock / 330 + view.phase) * .02;
+      view.body.scale.set(1 + squash * .5, 1 - squash + breathe + view.cast * .12, 1 + squash * .5);
+      view.body.position.y = view.height / 2 * view.body.scale.y;
+      // A nearly broken keg trembles and spits sparks from its fuse.
+      const failing = block.kind === "keg" && block.hp <= block.maxHp * .6;
+      view.group.rotation.z = failing && !still && !frozen ? Math.sin(this.clock / 38 + view.phase) * .05 : 0;
+      if (failing && !frozen && this.clock > view.spit && view.fuse) {
+        view.spit = this.clock + 190;
+        this.burst(view.group.position.x + .08, view.group.position.z, this.flameLook, 1, { rise: true, height: view.height + .15, size: [.03, .06] });
+      }
+      const struck = this.clock < view.flashUntil;
+      view.body.children.find(child => child.name === "outline").material = struck ? flashOutline : outlineMaterial;
+      // Damage darkens the wood; frost tints it.
+      const health = block.hp / block.maxHp;
+      view.body.material.color.setRGB(1, 1, 1).multiplyScalar(.75 + .25 * health);
+      view.body.material.emissive.setHex(struck ? 0x806040 : frozen ? 0x1d4a66 : view.cast ? 0x1d5a2a : 0);
+      view.body.material.emissiveIntensity = struck ? 1 : frozen ? .9 : view.cast;
+    }
+  }
+
+  syncPickups(delta) {
+    const present = new Set(this.state.pickups);
+    for (const [pickup, mesh] of this.pickupViews) {
+      if (present.has(pickup)) continue;
+      this.scene.remove(mesh);
+      this.pickupViews.delete(pickup);
+    }
+    for (const pickup of this.state.pickups) {
+      let mesh = this.pickupViews.get(pickup);
+      const z = worldZ((pickup.row + .5) * CELL);
+      if (!mesh) {
+        mesh = inked(new THREE.Mesh(this.pickupGeometry, this.seal), .03);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.position.set(worldX((pickup.col + .5) * CELL), .45, z);
+        this.scene.add(mesh);
+        this.pickupViews.set(pickup, mesh);
+      }
+      mesh.position.z += (z - mesh.position.z) * Math.min(1, delta / 110);
+      mesh.position.y = .45 + (reducedMotion.matches ? 0 : Math.sin(this.clock / 300) * .06);
+      mesh.rotation.z = reducedMotion.matches ? 0 : this.clock / 400;
+    }
+  }
+
+  arrowKey(arrow) {
+    if (arrow?.fire ?? this.state.fire > 0) return "arrow-fire";
+    if (arrow?.pierce ?? this.state.pierce > 0) return "arrow-pierce";
+    return this.state.boost > 0 ? "arrow-gold" : "arrow";
+  }
+
+  makeArrow(key) {
+    const group = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.024, .024, .5, 5), this.shaft[key]);
+    shaft.rotation.z = Math.PI / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(.055, .13, 5), this.head);
+    head.rotation.z = -Math.PI / 2;
+    head.position.x = .3;
+    const feather = new THREE.Mesh(new THREE.BoxGeometry(.12, .09, .012), this.feather);
+    feather.position.x = -.2;
+    for (const mesh of [shaft, head, feather]) { mesh.castShadow = true; group.add(mesh); }
+    group.userData.key = key;
+    group.userData.shaft = shaft;
+    this.scene.add(group);
+    return group;
+  }
+
+  syncArrows() {
+    const blend = this.pending / TICK;
+    const present = new Set(this.state.flying);
+    for (const [arrow, mesh] of this.arrowViews) {
+      if (present.has(arrow)) continue;
+      this.scene.remove(mesh);
+      this.arrowViews.delete(arrow);
+    }
+    for (const arrow of this.state.flying) {
+      const key = this.arrowKey(arrow);
+      let mesh = this.arrowViews.get(arrow);
+      if (!mesh) {
+        this.arrowViews.set(arrow, mesh = this.makeArrow(key));
+        mesh.userData.born = this.clock;
+      }
+      if (mesh.userData.key !== key) {
+        mesh.userData.key = key;
+        mesh.userData.shaft.material = this.shaft[key];
+      }
+      const [fromX, fromY] = this.previous.get(arrow) ?? [arrow.x, arrow.y];
+      const x = (fromX + (arrow.x - fromX) * blend) / UNIT;
+      const y = (fromY + (arrow.y - fromY) * blend) / UNIT;
+      // New arrows rise from the bow and settle onto their true path.
+      const lead = Math.max(0, 1 - (this.clock - mesh.userData.born) / 200);
+      mesh.position.set(worldX(x), .38 + lead * .55, worldZ(y));
+      mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
+    }
+  }
+
+  drawGuide() {
+    this.dots.forEach(dot => { dot.visible = false; });
+    this.target.visible = false;
+    if (!this.canAim()) return;
+    let { vx, vy } = sim.velocity(this.angle);
+    let x = this.state.launchX;
+    let y = sim.LAUNCH_Y;
+    let bouncesLeft = this.state.talents.eye ? 1 : 0;
+    let after = 0;
+    let shown = 0;
+    const drift = reducedMotion.matches ? 0 : Math.floor(this.clock / 80) % 4;
+    for (let index = 1; index <= 170 && shown < this.dots.length; index += 1) {
+      let struck;
+      if (x + vx < sim.RADIUS || x + vx > sim.WIDTH - sim.RADIUS) vx = -vx;
+      else if ((struck = sim.blockAt(this.state, x + vx, y))) vx = -vx;
+      else x += vx;
+      if (y + vy < sim.RADIUS) vy = -vy;
+      else {
+        const below = sim.blockAt(this.state, x, y + vy);
+        if (below) vy = -vy;
+        else y += vy;
+        struck ||= below;
+      }
+      if (struck) {
+        this.target.visible = true;
+        this.target.position.set(worldX(x / UNIT), .02, worldZ(y / UNIT));
+        if (!bouncesLeft) break;
+        bouncesLeft -= 1;
+        after = index;
+      }
+      if (y > sim.LAUNCH_Y || (after && index - after > 40)) break;
+      if (index % 4 !== drift || index < 8) continue;
+      const dot = this.dots[shown++];
+      dot.visible = true;
+      dot.material = after ? this.afterLook : this.dotLook;
+      dot.material.opacity = this.aiming ? 1 : .6;
+      dot.scale.setScalar(this.aiming ? 1.15 : 1);
+      dot.position.set(worldX(x / UNIT), .02, worldZ(y / UNIT));
+    }
+  }
+
+  drawArcher(delta) {
+    const { state } = this;
+    const still = reducedMotion.matches;
+    const { root, body, drawArm, stringGeometry, cape, nocked } = this.archer;
+    this.recoil = Math.max(0, this.recoil - delta / 110);
+    const target = this.aiming ? 1 : state.phase === "flying" && state.queued ? .8 * (1 - this.recoil) : state.phase === "aim" ? .2 : 0;
+    this.pull += (target - this.pull) * Math.min(1, delta / (target < this.pull ? 35 : 90));
+    this.cheer = Math.max(0, this.cheer - delta);
+    this.hurt = Math.max(0, this.hurt - delta);
+    if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
+    const x = worldX(state.launchX / UNIT);
+    root.position.x += (x - root.position.x) * Math.min(1, delta / 120);
+    root.position.z = worldZ(LAUNCH_Y) + .15;
+    const aim = state.phase === "flying" ? Math.atan2(-state.aimY, state.aimX) : this.angle * Math.PI / 1800;
+    // The model faces -z; turning it by aim - 90 degrees faces the shot.
+    root.rotation.y = aim - Math.PI / 2;
+    const jump = this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0;
+    root.position.y = jump;
+    body.rotation.x = this.hurt / 700 * .35 + this.fall * 1.4 - this.recoil * .08;
+    body.position.z = this.fall * .25;
+    const back = .08 + this.pull * .22;
+    const points = stringGeometry.attributes.position;
+    points.setXYZ(0, 0, .96, -.42);
+    points.setXYZ(1, 0, .62, -.42 + back);
+    points.setXYZ(2, 0, .28, -.42);
+    points.needsUpdate = true;
+    drawArm.position.z = -.1 + this.pull * .14;
+    nocked.visible = state.phase === "aim" && this.playing;
+    nocked.position.z = -.3 + this.pull * .2;
+    cape.rotation.x = .12 + (still ? 0 : Math.sin(this.clock / 300) * .06) + this.recoil * .2;
+  }
+
+  // ---------- Every frame ----------
+  frame(now) {
+    const delta = Math.min(100, now - this.last);
+    this.last = now;
+    this.clock += delta;
+    const { state } = this;
+    if (this.playing && state.phase === "flying") {
+      const automatic = state.tick > AUTO_FASTEST_AFTER ? FAST : state.tick > AUTO_FAST_AFTER ? 2 : 1;
+      this.speed = Math.max(this.fast ? FAST : 1, automatic);
+      this.pending += delta * (this.slow > 0 ? .28 : this.speed);
+      const events = [];
+      while (this.pending >= TICK && state.phase === "flying") {
+        this.previous = new Map(state.flying.map(arrow => [arrow, [arrow.x, arrow.y]]));
+        sim.step(state, events);
+        this.pending -= TICK;
+      }
+      events.forEach(event => this.handle(event));
+      this.hooks.onChange();
+    } else {
+      this.pending = 0;
+    }
+    this.slow = Math.max(0, this.slow - delta);
+    if (this.actBlend !== undefined && this.actBlend < 1) {
+      this.actBlend = Math.min(1, this.actBlend + delta / 1200);
+      this.paintAct(this.act, this.actBlend);
+    }
+
+    this.syncBlocks(delta);
+    this.syncPickups(delta);
+    this.syncArrows();
+    this.updateEffects(delta);
+    this.drawGuide();
+    this.drawArcher(delta);
+    this.drawOverlay(delta);
+
+    // The camera stands behind the archer. Tall screens step back so the field fits.
+    const back = Math.max(1, .9 / this.camera.aspect);
+    const look = this.look.clone().setZ(this.look.z - (back - 1) * 1.6);
+    this.camera.position.copy(look).add(this.view.clone().sub(this.look).multiplyScalar(back));
+    this.scene.fog.near = 15 * back;
+    this.scene.fog.far = 32 * back;
+    this.camera.lookAt(look);
+    // Slow motion leans the camera in a little.
+    if (this.slow > 0) this.camera.zoom = 1 + Math.min(this.slow, 400) / 400 * .05;
+    else this.camera.zoom += (1 - this.camera.zoom) * .1;
+    this.camera.updateProjectionMatrix();
+    this.shake = Math.max(0, this.shake - delta / 600);
+    if (this.shake) {
+      this.camera.position.x += random(-.5, .5) * this.shake * .4;
+      this.camera.position.y += random(-.5, .5) * this.shake * .4;
+    }
+    for (const torch of this.torches) torch.flame.scale.y = 1 + Math.sin(this.clock / 90 + torch.light.position.x) * .15;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  updateEffects(delta) {
+    const seconds = delta / 1000;
+    for (let i = this.debris.length - 1; i >= 0; i -= 1) {
+      const chip = this.debris[i];
+      chip.life -= seconds;
+      chip.velocity.y -= (chip.rise ? -2 : 14) * seconds;
+      chip.mesh.position.addScaledVector(chip.velocity, seconds);
+      if (!chip.rise && chip.mesh.position.y < chip.scale / 2) {
+        chip.mesh.position.y = chip.scale / 2;
+        chip.velocity.multiplyScalar(.45);
+        chip.velocity.y = Math.abs(chip.velocity.y) * .3;
+        chip.spin.multiplyScalar(.5);
+      }
+      chip.mesh.rotation.x += chip.spin.x * seconds;
+      chip.mesh.rotation.z += chip.spin.z * seconds;
+      if (chip.life < .3) chip.mesh.scale.setScalar(chip.scale * Math.max(0, chip.life / .3));
+      if (chip.life <= 0) {
+        this.scene.remove(chip.mesh);
+        this.debris.splice(i, 1);
+      }
+    }
+    for (let i = this.rings.length - 1; i >= 0; i -= 1) {
+      const ring = this.rings[i];
+      ring.life += delta / 380;
+      const ease = 1 - (1 - Math.min(1, ring.life)) ** 3;
+      ring.mesh.scale.setScalar(.1 + ring.size * ease);
+      ring.mesh.material.opacity = .9 * (1 - ring.life);
+      if (ring.life >= 1) {
+        this.scene.remove(ring.mesh);
+        ring.mesh.material.dispose();
+        this.rings.splice(i, 1);
+      }
+    }
+    for (let i = this.beams.length - 1; i >= 0; i -= 1) {
+      const beam = this.beams[i];
+      beam.life -= delta;
+      beam.mesh.material.opacity = Math.max(0, beam.life / 450);
+      if (beam.life <= 0) {
+        this.scene.remove(beam.mesh);
+        this.beams.splice(i, 1);
+      }
+    }
+  }
+
+  drawOverlay(delta) {
+    const { state } = this;
+    const danger = this.playing && state.blocks.some(block => block.row >= ROWS - 3);
+    const pulse = reducedMotion.matches ? 0 : Math.sin(this.clock / 125);
+    this.gateLook.color.setHex(danger ? 0xd8321f : 0x7a1d10);
+    this.gateLook.opacity = danger ? .85 + pulse * .15 : .7;
+    this.danger.style.opacity = danger ? .35 + pulse * .12 : 0;
+    this.bars.forEach((bar, index) => {
+      bar.visible = index < Math.min(state.shields, 3);
+      bar.material.opacity = .75 + pulse * .15;
+    });
+
+    // The arrow count rides beside the archer.
+    const archer = this.toScreen(this.archer.root.position.clone().setY(0));
+    const side = state.launchX / UNIT > FIELD_W - 70 ? -1 : 1;
+    this.quiverText.textContent = `×${state.phase === "flying" ? state.queued : state.arrows}`;
+    this.quiverText.style.transform = `translate(${archer.x + side * 34}px, ${archer.y - 10}px) translate(-50%, -50%)`;
+    this.quiverText.hidden = !this.playing && state.phase !== "over";
+    const saving = this.waiting && this.clock - this.waitingSince > 300;
+    this.speedText.textContent = saving ? "SAVING…" : this.speed > 1 && state.phase === "flying" ? `▶▶ ×${this.speed}` : "";
+
+    // The running hit count.
+    const hits = state.volleyHits;
+    if (state.phase === "flying" && hits >= 5) {
+      if (hits !== this.shownHits) {
+        this.shownHits = hits;
+        const multiplier = sim.multiplierFor(hits, state.banner);
+        this.comboText.textContent = `${hits} HITS ×${multiplier}`;
+        this.comboText.style.color = ["#fff4d6", "#ffe29a", "#ffc65c", "#ff9a3d", "#ff6a4d"][multiplier - 1];
+        this.comboPop = reducedMotion.matches ? 0 : 1;
+      }
+      this.comboPop = Math.max(0, (this.comboPop ?? 0) - delta / 300);
+      this.comboText.style.opacity = .92;
+      this.comboText.style.transform = `translate(-50%, -50%) scale(${1 + this.comboPop * .25})`;
+    } else {
+      this.comboText.style.opacity = Math.max(0, Number(this.comboText.style.opacity || 0) - delta / 500);
+    }
+
+    // A finger shows the first drag of a run.
+    const teaching = this.canAim() && state.wave === 1 && !this.aiming;
+    this.finger.style.opacity = teaching ? 1 : 0;
+    if (teaching) {
+      const progress = (this.clock % 1800) / 1800;
+      const sweep = Math.min(1, progress * 1.4);
+      const point = this.toScreen(new THREE.Vector3(worldX(state.launchX / UNIT) - 1.6 * sweep, 0, worldZ(LAUNCH_Y) - 1.2 - 1.6 * sweep));
+      this.finger.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+      this.finger.style.opacity = progress > .85 ? (1 - progress) / .15 : 1;
+    }
+
+    for (const popup of this.popups) {
+      if (popup.life <= 0) continue;
+      popup.life -= delta;
+      popup.at.y += delta * .0012;
+      const point = this.toScreen(popup.at);
+      popup.element.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+      popup.element.style.opacity = Math.min(1, popup.life / 200);
+    }
+  }
+}
+
+function webgl() {
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2"));
+  } catch {
+    return false;
+  }
+}
+
+// Same entry point as arena.js. Without WebGL the 2D arena stays in charge.
+if (webgl() && !new URLSearchParams(location.search).has("2d")) {
+  globalThis.VolleyArena = Object.freeze({
+    boot(parent, hooks) {
+      const arena = new Arena3D(parent, hooks);
+      return {
+        get state() { return arena.state; },
+        get playing() { return arena.playing; },
+        start: (seed, options) => arena.start(seed, options),
+        stop: () => arena.stop(),
+        shoot: () => arena.shoot(),
+        aimBy: tenths => arena.aimBy(tenths),
+        choose: upgrade => arena.choose(upgrade),
+        focus: () => arena.canvas.focus({ preventScroll: true }),
+        refresh: () => arena.refresh(),
+        setFast: value => { arena.fast = value; },
+        setColorHelp: value => { arena.colorHelp = value; },
+        fieldBox() {
+          const box = arena.canvas.getBoundingClientRect();
+          return { x: box.left, y: box.top, scale: box.width / FIELD_W };
+        },
+        fieldRect: (x, y, w, h) => arena.fieldRect(x, y, w, h),
+        setSound: value => {
+          audio.setEnabled(value);
+          if (value && arena.playing) audio.music(arena.act);
+        }
+      };
+    }
+  });
+}

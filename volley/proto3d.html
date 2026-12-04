@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sherwood Volley · 3D prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b120a; color: #2a1a0c; font-family: Cinzel, Georgia, serif; }
+    #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+    canvas { display: block; touch-action: none; cursor: crosshair; }
+    .hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+    .hud div { min-width: 78px; padding: 4px 10px; text-align: center; border: 1px solid #6b4a26; border-radius: 8px; background: radial-gradient(ellipse at 50% 40%, #f6e6be, #ecd6a4 62%, #d9b981); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+    .hud span { display: block; font-size: 10px; letter-spacing: .15em; color: #6b5233; }
+    .hud strong { font-size: 20px; }
+    .toast { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border: 1px solid #6b4a26; border-radius: 99px; background: #f1deb0; font-weight: 800; letter-spacing: .06em; opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; }
+    .toast.show { opacity: 1; }
+    .tag { position: fixed; left: 10px; bottom: 10px; color: #cdb994; font: 700 11px Cinzel, serif; letter-spacing: .12em; opacity: .8; }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div class="hud"><div><span>WAVE</span><strong id="wave">1</strong></div><div><span>SCORE</span><strong id="score">0</strong></div><div><span>ARROWS</span><strong id="arrows">0</strong></div></div>
+  <div class="toast" id="toast"></div>
+  <div class="tag">3D PROTOTYPE · SAME RULES AS THE GAME</div>
+  <script src="sim.js"></script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  <script type="module" src="proto3d.js"></script>
+</body>
+</html>

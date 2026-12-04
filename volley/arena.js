@@ -5,6 +5,10 @@
   const sim = globalThis.VolleySim;
   const art = globalThis.VolleyArt;
   const audio = globalThis.VolleyAudio;
+  const rig = globalThis.VolleyRig;
+  // Sheet pixels of the puppet archer per field unit, and where its hips stand.
+  const RIG_SCALE = .06;
+  const RIG_HIP_Y = 31;
   const UNIT = 100;
   const WIDTH = sim.WIDTH / UNIT;
   const HEIGHT = sim.HEIGHT / UNIT;
@@ -21,11 +25,13 @@
   const FONT = "system-ui, sans-serif";
   const PARTICLES = {
     easy: 0x6dbb54, tough: 0xeaa642, deadly: 0xe05a49, boss: 0xd65a97, wood: 0xa86b35,
-    pickup: 0xc8ff80, fire: 0xff8a2a, frost: 0xbdeaff, gold: 0xffd35c, steel: 0xdbe6ee, heal: 0x8dffc4
+    pickup: 0xc8ff80, fire: 0xff8a2a, frost: 0xbdeaff, gold: 0xffd35c, steel: 0xdbe6ee, heal: 0x8dffc4, paper: 0xfbf3df
   };
   // Particle sprites loaded from files. The drawn glow replaces any that fail to load.
   const SPRITES = ["smoke", "fire", "flame", "spark", "ring", "dirt", "star"];
-  const BOSS_NAMES = { warlord: "THE WARLORD", warden: "THE IRON WARDEN", chief: "THE BLOOD CHIEF" };
+  // Illustrated figures. The drawn ones stand in for any that fail to load.
+  const FIGURES = ["archer-idle", "archer-draw", "archer-release", "archer-cheer", "archer-hurt", "archer-fall", "soldier-1", "soldier-2", "soldier-3", "shield", "physician", "cart", "boss-sheriff", "boss-knight", "boss-guy"];
+  const BOSS_NAMES = { warlord: "THE SHERIFF", warden: "THE BLACK KNIGHT", chief: "SIR GUY" };
   const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
   const UPGRADE_CALLS = {
     quiver: ["+3 ARROWS", "gold"], broadhead: ["BROADHEADS!", "gold"], pierce: ["PIERCING ARROWS!", "frost"],
@@ -47,10 +53,17 @@
 
     preload() {
       for (const name of SPRITES) this.load.image(`fx-${name}`, `assets/fx/${name}.png`);
+      for (const name of FIGURES) this.load.image(`art-${name}`, `assets/art/${name}.png`);
+      if (rig) for (const name of rig.NAMES) this.load.image(`rig-${name}`, `assets/art/rig/archer-${name}.png`);
     }
 
     create() {
-      const list = art.textures();
+      const images = {};
+      for (const name of FIGURES) {
+        if (this.textures.exists(`art-${name}`)) images[name] = this.textures.get(`art-${name}`).getSourceImage();
+      }
+      this.registry.set("illustrated", Boolean(images["soldier-1"]));
+      const list = art.textures(images);
       list.forEach(([key, width, height, paint], index) => {
         const texture = this.textures.createCanvas(key, width * DETAIL, height * DETAIL);
         const context = texture.getContext();
@@ -83,8 +96,9 @@
       this.lines = this.add.graphics().setDepth(1);
       this.gateText = this.words(WIDTH / 2, GATE_Y - 8, "KEEP RAIDERS ABOVE THIS LINE", 10, "#c9ad76").setDepth(1);
       this.guide = this.add.graphics().setDepth(4);
-      this.trails = this.add.graphics().setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
-      this.archer = this.picture(WIDTH / 2, HEIGHT - 22, "archer").setDepth(5);
+      this.trails = this.add.graphics().setDepth(5);
+      this.archer = this.picture(WIDTH / 2, HEIGHT - 36, "archer").setDepth(5);
+      this.puppet = this.buildPuppet();
       // The bow is drawn every frame so that its string can be pulled.
       this.bow = this.add.graphics().setDepth(6);
       this.nocked = this.picture(WIDTH / 2, LAUNCH_Y - 12, "arrow").setDepth(7);
@@ -177,6 +191,7 @@
       this.pull = 0;
       this.slow = 0;
       this.cheer = 0;
+      this.hurt = 0;
       this.fall = 0;
       this.lastBoom = -1000;
       this.cameras.main.setZoom(DETAIL);
@@ -340,6 +355,7 @@
 
     on_launch() {
       this.recoil = 1;
+      this.kick = 1;
       audio.play("launch");
     }
 
@@ -367,15 +383,22 @@
       const boss = block.kind === "boss";
       const view = this.blockViews.get(block);
       if (view && !reducedMotion.matches) {
-        // A copy of the raider swells and tumbles away.
-        const ghost = this.add.image(view.root.x, view.root.y, view.body.texture.key)
-          .setOrigin(view.body.originX, view.body.originY).setScale(1 / DETAIL).setDepth(7).setTintFill(0xfff0c0);
-        this.effect(ghost, {
-          scale: 1.5 / DETAIL, alpha: 0, angle: Phaser.Math.Between(-35, 35), y: ghost.y - 18,
-          duration: boss ? 520 : 260, ease: "Cubic.easeOut"
-        });
+        // The paper standee tears in two and both halves flutter down.
+        const { body } = view;
+        const { width, height } = body.frame;
+        for (const side of [-1, 1]) {
+          const half = this.add.image(view.root.x + body.x, view.root.y + body.y, body.texture.key)
+            .setOrigin(body.originX, body.originY).setScale(1 / DETAIL).setRotation(body.rotation).setDepth(7)
+            .setCrop(side < 0 ? 0 : width / 2, 0, width / 2, height);
+          this.effect(half, {
+            x: half.x + side * (boss ? 46 : 14), y: half.y + (boss ? 40 : 22),
+            angle: side * Phaser.Math.Between(25, 70), alpha: 0,
+            duration: boss ? 900 : 560, ease: "Quad.easeIn"
+          });
+        }
       }
-      this.burst(boss ? "boss" : block.kind === "keg" ? "wood" : this.level({ hp: block.maxHp }), x, y, boss ? 60 : 18);
+      this.burst("paper", x, y, boss ? 40 : 12);
+      this.burst(boss ? "boss" : block.kind === "keg" ? "wood" : this.level({ hp: block.maxHp }), x, y, boss ? 40 : 10);
       this.ring(x, y, 0xfff0c0, boss ? 260 : 90);
       this.spray("smoke", x, y, boss ? 18 : 4);
       this.shake(boss ? .018 : .003, boss ? 420 : 120);
@@ -446,9 +469,11 @@
       this.announce("FIELD CLEARED +500", HEIGHT * .42, { size: 26 });
       for (let index = 1; index < 6; index += 1) this.burst("gold", WIDTH * index / 6, HEIGHT * .4, 14);
       audio.play("clear");
+      this.cheer = Math.max(this.cheer, 1100);
     }
 
     on_shield({ blocks }) {
+      this.hurt = 700;
       for (const block of blocks) {
         const [x, y] = centre(block);
         this.burst("steel", x, y, 22);
@@ -642,6 +667,12 @@
         const face = layer("blink-easy").setVisible(false);
         const health = this.words(0, 12, "", boss ? 20 : 18, "#fff8e6");
         const parts = [body, crack, face, health];
+        // Illustrated raiders stand on a threat plate that stays put while they march.
+        let ground;
+        if (this.registry.get("illustrated") && !boss && !keg) {
+          ground = layer("plate-easy");
+          parts.unshift(ground);
+        }
         let aura;
         if (block.kind === "shaman" || block.variant === "chief") {
           aura = this.add.image(0, 0, "spark").setScale(block.span * 3.4, 3.4).setTint(PARTICLES.heal).setAlpha(.3).setBlendMode(Phaser.BlendModes.ADD);
@@ -651,7 +682,7 @@
         const root = this.add.container(x, y, parts).setDepth(2);
         this.appear(root, boss);
         return {
-          root, body, crack, face, health, aura, row: block.row, shown: "",
+          root, body, crack, face, health, aura, ground, row: block.row, shown: "",
           flashUntil: 0, hurtUntil: -1000, knock: 0, hop: 0, wait: 0, cast: 0, spit: 0,
           phase: (block.col * 1.7 + block.row * .9 + this.state.wave) % 6
         };
@@ -670,6 +701,8 @@
       if (!boss && !keg) {
         const key = `${block.kind}-${level}${this.colorHelp ? "-cb" : ""}`;
         if (view.body.texture.key !== key) view.body.setTexture(key);
+        const plate = `plate-${level}${this.colorHelp ? "-cb" : ""}`;
+        if (view.ground && view.ground.texture.key !== plate) view.ground.setTexture(plate);
       }
       const label = String(block.hp);
       if (view.shown !== label) {
@@ -699,9 +732,29 @@
         this.spray("flame", view.root.x + 19, view.root.y - 27, 1);
       }
       const y = bob * 1.3 - lift;
-      for (const image of [view.body, view.crack, view.face]) {
-        image.setPosition(recoil, y).setAngle(tremble + recoil * 1.5)
-          .setScale(shrink * (1 + squash * .7) / DETAIL, (shrink - squash + bob * .014) / DETAIL);
+      if (this.registry.get("illustrated")) {
+        // A march in place: the figure rocks from foot to foot around its feet, bounces
+        // between steps and squashes a little as each foot lands. A hit throws it back.
+        const pace = boss ? 380 : keg ? 160 : 240;
+        const stride = still || frozen ? 0 : this.clock / pace + view.phase * 1.3;
+        const rock = Math.sin(stride);
+        const air = Math.abs(rock);
+        const reach = boss ? 2.5 : keg ? 1.5 : block.kind === "shield" ? 3 : 5.5;
+        const angle = (rock * reach + tremble + recoil * 4.5) * Math.PI / 180;
+        const land = still || frozen ? 0 : (1 - air) ** 6 * .08;
+        const feet = art.SIZE / 2 - 3;
+        const shiftX = recoil + Math.sin(angle) * feet;
+        const shiftY = y - air * (boss ? 2 : 3.2) + feet * (1 - Math.cos(angle));
+        for (const image of [view.body, view.crack, view.face]) {
+          image.setPosition(shiftX, shiftY).setRotation(angle)
+            .setScale(shrink * (1 + squash * .7 + land * .6) / DETAIL, (shrink - squash - land + bob * .01) / DETAIL);
+        }
+        view.ground?.setPosition(recoil * .3, 0).setScale((1 + land * 1.5 - lift * .01) / DETAIL, 1 / DETAIL);
+      } else {
+        for (const image of [view.body, view.crack, view.face]) {
+          image.setPosition(recoil, y).setAngle(tremble + recoil * 1.5)
+            .setScale(shrink * (1 + squash * .7) / DETAIL, (shrink - squash + bob * .014) / DETAIL);
+        }
       }
       view.health.setPosition(recoil * .5, 12 + y);
 
@@ -715,7 +768,7 @@
       const hurt = this.clock < view.hurtUntil;
       const blinking = !still && !frozen && (this.clock + view.phase * 900) % 3600 < 140;
       const expressive = !keg && !struck && (hurt || blinking);
-      view.face.setVisible(expressive);
+      view.face.setVisible(expressive && !this.registry.get("illustrated"));
       if (expressive) {
         view.face.setTexture(`${hurt ? "hurt" : "blink"}-${level}${this.colorHelp && !boss ? "-cb" : ""}`);
         // The shield bearer wears its eyes a little higher.
@@ -749,18 +802,22 @@
       this.syncViews(this.arrowViews, this.state.flying, arrow => {
         // The picture pivots near its head, which is where the arrow collides.
         const root = this.add.image(0, 0, this.arrowKey(arrow)).setScale(1 / DETAIL).setOrigin(.8, .5).setDepth(6);
-        return { root, trail: [] };
+        // The puppet's bow stands above the launch point, so a new arrow starts at the bow
+        // and joins its true path within a moment.
+        const from = this.gripAt ? [this.gripAt[0] - arrow.x / UNIT, this.gripAt[1] - arrow.y / UNIT] : [0, 0];
+        return { root, trail: [], from, born: this.clock };
       }, (arrow, view) => {
         const [fromX, fromY] = this.previous.get(arrow) ?? [arrow.x, arrow.y];
-        const x = (fromX + (arrow.x - fromX) * blend) / UNIT;
-        const y = (fromY + (arrow.y - fromY) * blend) / UNIT;
+        const lead = Math.max(0, 1 - (this.clock - view.born) / 200) ** 2;
+        const x = (fromX + (arrow.x - fromX) * blend) / UNIT + view.from[0] * lead;
+        const y = (fromY + (arrow.y - fromY) * blend) / UNIT + view.from[1] * lead;
         const key = this.arrowKey(arrow);
         if (view.root.texture.key !== key) view.root.setTexture(key);
         view.root.setPosition(x, y).setRotation(Math.atan2(arrow.vy, arrow.vx));
         if (reducedMotion.matches) return;
         view.trail.unshift([x, y]);
         if (view.trail.length > 9) view.trail.pop();
-        const color = { "arrow-fire": 0xff6a1a, "arrow-pierce": 0x4fc8ff, "arrow-gold": 0xffc233, arrow: 0x9a8f72 }[key];
+        const color = { "arrow-fire": 0xd9480f, "arrow-pierce": 0x1f7fb8, "arrow-gold": 0xc98a00, arrow: 0x5a4126 }[key];
         for (let index = 1; index < view.trail.length; index += 1) {
           const fade = 1 - index / view.trail.length;
           this.trails.lineStyle(1 + 3 * fade, color, .55 * fade)
@@ -773,13 +830,15 @@
       const { state } = this;
       const danger = this.playing && state.blocks.some(block => block.row >= sim.ROWS - 3);
       const pulse = reducedMotion.matches ? 0 : Math.sin(this.clock / 125);
-      this.lines.clear().lineStyle(danger ? 3 + pulse : 1.5, danger ? 0xff6a4d : 0xe8c27a, danger ? 1 : .55);
+      this.lines.clear().lineStyle(danger ? 3 + pulse : 1.5, danger ? 0xc0321f : 0x3b2a17, danger ? 1 : .55);
       for (let x = 0; x < WIDTH; x += 18) this.lines.lineBetween(x, GATE_Y, Math.min(WIDTH, x + 10), GATE_Y);
       // One glowing bar for every palisade standing.
       for (let index = 0; index < Math.min(state.shields, 3); index += 1) {
-        this.lines.lineStyle(4, 0x9fd8ff, .85 + pulse * .15).lineBetween(0, GATE_Y + 3 + index * 6, WIDTH, GATE_Y + 3 + index * 6);
+        this.lines.lineStyle(4, 0x2f7fb8, .85 + pulse * .15).lineBetween(0, GATE_Y + 3 + index * 6, WIDTH, GATE_Y + 3 + index * 6);
       }
       this.gateText.setColor(danger ? "#ff9a83" : "#c9ad76");
+      // The warning stays on the side away from the archer, so neither hides the other.
+      this.gateText.x = state.launchX / UNIT < WIDTH / 2 ? WIDTH * .72 : WIDTH * .28;
       this.vignette.setAlpha(danger ? .22 + pulse * .1 : 0);
 
       const x = state.launchX / UNIT;
@@ -801,6 +860,60 @@
       }
     }
 
+    // The puppet archer, when all its parts loaded. Each part turns around its own joint.
+    buildPuppet() {
+      if (!rig || !rig.NAMES.every(name => this.textures.exists(`rig-${name}`))) return null;
+      const parts = {};
+      const children = [];
+      const string = this.add.graphics();
+      for (const name of rig.ORDER) {
+        const { box, size, pivot } = rig.PARTS[name];
+        const image = this.add.image(0, 0, `rig-${name}`)
+          .setOrigin((pivot[0] - box[0]) / size[0], (pivot[1] - box[1]) / size[1])
+          .setScale(RIG_SCALE / rig.SAVED);
+        parts[name] = image;
+        if (name === "arrow") children.push(string);
+        children.push(image);
+      }
+      const root = this.add.container(WIDTH / 2, HEIGHT - RIG_HIP_Y, children).setDepth(5);
+      // A card edge and a shadow, so the archer is a paper cut-out like the raiders.
+      // Effects need WebGL; on a canvas renderer the archer simply has no edge.
+      if (root.postFX) {
+        root.postFX.addGlow(0xfbf3df, 3.2, 0, false, .1, 10);
+        root.postFX.addShadow(.6, .8, .06, 1.1, 0x2a1a0c, 6, .45);
+      }
+      return { root, parts, string, kick: 0 };
+    }
+
+    posePuppet(x, facing, delta) {
+      const { state } = this;
+      const puppet = this.puppet;
+      this.kick = Math.max(0, (this.kick ?? 0) - delta / 260);
+      // The parts are drawn facing right. Aiming left mirrors the whole archer.
+      const side = Math.cos(facing) < -.05 ? -1 : 1;
+      const aim = side < 0 ? Math.atan2(Math.sin(facing), -Math.cos(facing)) : facing;
+      const cheer = this.cheer > 0 ? Math.max(.001, (this.cheer % 900) / 900) : 0;
+      const shape = rig.pose({
+        aim, pull: state.phase === "over" ? 0 : this.pull, kick: this.kick, cheer,
+        hurt: this.hurt / 700, fall: this.fall, clock: this.clock, still: reducedMotion.matches
+      });
+      if (!this.fall && !this.cheer) puppet.side = side;
+      const facingSide = puppet.side ?? 1;
+      puppet.root.setPosition(x, HEIGHT - RIG_HIP_Y).setScale(facingSide, 1);
+      for (const [name, image] of Object.entries(puppet.parts)) {
+        const part = shape.parts[name];
+        image.setPosition(part.at[0] * RIG_SCALE, part.at[1] * RIG_SCALE).setRotation(part.angle);
+      }
+      puppet.parts.arrow.setVisible(shape.nocked && state.phase === "aim");
+      puppet.string.clear().lineStyle(1.1 / RIG_SCALE * RIG_SCALE, 0xf6ecd2, .95).beginPath();
+      shape.string.forEach(([px, py], index) => index
+        ? puppet.string.lineTo(px * RIG_SCALE, py * RIG_SCALE)
+        : puppet.string.moveTo(px * RIG_SCALE, py * RIG_SCALE));
+      puppet.string.strokePath();
+      // Where the bow is, so new arrows seem to leave it.
+      this.gripAt = [x + facingSide * shape.grip[0] * RIG_SCALE, HEIGHT - RIG_HIP_Y + shape.grip[1] * RIG_SCALE];
+    }
+
     drawArcher(x, facing, delta) {
       const { state } = this;
       const still = reducedMotion.matches;
@@ -809,12 +922,50 @@
       const target = this.aiming ? 1 : state.phase === "flying" && state.queued ? .8 * (1 - this.recoil) : state.phase === "aim" ? .2 : 0;
       this.pull += (target - this.pull) * Math.min(1, delta / (target < this.pull ? 35 : 90));
       this.cheer = Math.max(0, this.cheer - delta);
+      this.hurt = Math.max(0, this.hurt - delta);
       if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
       const jump = this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * 14 : 0;
       const breath = still || this.fall ? 0 : Math.sin(this.clock / 520) * .02;
       const lean = (facing + Math.PI / 2) * .22;
       const kick = this.recoil * 2.5;
-      this.archer.setPosition(x - Math.cos(facing) * kick, HEIGHT - 22 - jump + this.fall * 9)
+      // Illustrated poses replace the drawn archer, bow and nocked arrow.
+      if (this.puppet) {
+        this.posePuppet(x, facing, delta);
+        this.archer.setVisible(false);
+        this.bow.clear();
+        this.nocked.setVisible(false);
+        return;
+      }
+      const posed = this.textures.exists("archer-draw");
+      if (posed) {
+        const pose = this.fall ? "fall" : this.cheer ? "cheer" : this.hurt ? "hurt"
+          : this.recoil > .12 || (state.phase === "flying" && state.queued && this.pull < .5) ? "release"
+            : this.aiming || this.pull > .45 ? "draw" : "idle";
+        const key = this.textures.exists(`archer-${pose}`) ? `archer-${pose}` : "archer-idle";
+        // Each change of pose pops: a quick stretch that settles, so poses do not just swap.
+        if (this.archer.texture.key !== key) {
+          this.archer.setTexture(key);
+          this.pop = still ? 0 : 1;
+        }
+        this.pop = Math.max(0, (this.pop ?? 0) - delta / 160);
+        // The pictures face right. Aiming left mirrors them.
+        if (!this.fall && !this.cheer) this.archer.setFlipX(Math.cos(facing) < -.05);
+        const side = this.archer.flipX ? -1 : 1;
+        const sway = still ? 0 : pose === "idle" ? Math.sin(this.clock / 700) * .045
+          : pose === "draw" ? Math.sin(this.clock / 33) * .012 * this.pull : 0;
+        const tilt = (pose === "draw" ? (facing + Math.PI / 2) * .12 : pose === "release" ? -.1 * side : pose === "hurt" ? -.14 * side : 0) + sway;
+        const pop = Math.sin(this.pop * Math.PI) * .12;
+        // Turning around the feet keeps them on the ground.
+        const feet = 27;
+        this.archer.setPosition(x - Math.cos(facing) * kick + Math.sin(tilt) * feet, HEIGHT - 36 - jump + this.fall * 6 + feet * (1 - Math.cos(tilt)))
+          .setRotation(tilt)
+          .setScale((1 - breath + pop * .6) / DETAIL, (1 + breath - pop * .4 + pop) / DETAIL)
+          .setAlpha(1);
+        this.bow.clear();
+        this.nocked.setVisible(false);
+        return;
+      }
+      this.archer.setPosition(x - Math.cos(facing) * kick, HEIGHT - 36 - jump + this.fall * 9)
         .setRotation(lean * (1 - this.fall) + this.fall * 1.35)
         .setScale((1 - breath) / DETAIL, (1 + breath) / DETAIL)
         .setAlpha(1 - this.fall * .35);
@@ -873,14 +1024,14 @@
           struck ||= below;
         }
         if (struck) {
-          this.guide.lineStyle(2, 0xfff4d6, 1).strokeCircle(x / UNIT, y / UNIT, 6);
+          this.guide.lineStyle(2, 0x2a1a0c, 1).strokeCircle(x / UNIT, y / UNIT, 6);
           if (!bouncesLeft) break;
           bouncesLeft -= 1;
           after = index;
         }
         if (y > sim.LAUNCH_Y || (after && index - after > 40)) break;
         if (index % 4 !== drift || index < 8) continue;
-        this.guide.fillStyle(after ? 0x9fd8ff : 0xfff4d6, (this.aiming ? 1 : .55) * (1 - index / 200));
+        this.guide.fillStyle(after ? 0x1f6fa8 : 0x2a1a0c, (this.aiming ? 1 : .55) * (1 - index / 200));
         this.guide.fillCircle(x / UNIT, y / UNIT, this.aiming ? 3 : 2.5);
       }
     }

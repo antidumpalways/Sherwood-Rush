@@ -74,14 +74,14 @@
     { name: "First Watch", waves: 4, arrows: 5, kinds: [] },
     { name: "Keg Cellar", waves: 6, arrows: 6, kinds: ["keg"] },
     { name: "Iron Helms", waves: 7, arrows: 6, kinds: ["armored"] },
-    { name: "The Warlord", waves: 8, arrows: 7, kinds: ["keg", "armored"], boss: "warlord", tough: 2 },
+    { name: "The Sheriff", waves: 8, arrows: 7, kinds: ["keg", "armored"], boss: "warlord", tough: 2 },
     { name: "Green Mist", waves: 9, arrows: 8, kinds: ["shaman"], tough: 1 },
     { name: "Powder Trail", waves: 10, arrows: 8, kinds: ["keg", "shaman"], tough: 2 },
     { name: "Shield Wall", waves: 10, arrows: 9, kinds: ["shield"], tough: 1 },
-    { name: "The Iron Warden", waves: 12, arrows: 9, kinds: ["armored", "shield"], boss: "warden", tough: 2 },
+    { name: "Black Knight", waves: 12, arrows: 9, kinds: ["armored", "shield"], boss: "warden", tough: 2 },
     { name: "Blood March", waves: 14, arrows: 10, kinds: ["keg", "armored", "shaman"], tough: 2 },
     { name: "Siege Night", waves: 16, arrows: 12, kinds: ["keg", "armored", "shaman", "shield"], tough: 1 },
-    { name: "The Blood Chief", waves: 18, arrows: 13, kinds: ["keg", "armored", "shaman", "shield"], boss: "chief" },
+    { name: "Sir Guy", waves: 18, arrows: 13, kinds: ["keg", "armored", "shaman", "shield"], boss: "chief" },
     { name: "Last Stand", waves: 20, arrows: 13, kinds: ["keg", "armored", "shaman", "shield"], boss: "chief", tough: 2 }
   ];
 
@@ -349,7 +349,7 @@
     }
   }
 
-  // Shamans mend their neighbours. The Blood Chief also mends itself.
+  // Shamans mend their neighbours. Sir Guy also mends itself.
   function heal(state, events) {
     for (const healer of state.blocks) {
       if (healer.kind !== "shaman" && healer.variant !== "chief") continue;

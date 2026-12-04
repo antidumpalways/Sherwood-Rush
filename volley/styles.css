@@ -275,3 +275,134 @@ dialog li b { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Paper theatre: the game is a map and its cut-outs on a dark wooden table.
+   Panels are parchment with ink, the table around them stays dark. */
+:root {
+  --bg: #1b120a;
+  --panel: #f1deb0;
+  --line: #6b4a26;
+  --text: #f4e6c8;
+  --muted: #cdb994;
+  --brass: #e4bf7b;
+  --ink: #2a1a0c;
+  --ink-soft: #6b5233;
+  --seal: #8c2a1c;
+  --gold-ink: #8a6200;
+  --green-ink: #2f6b1f;
+  --paper: radial-gradient(ellipse at 50% 40%, #f6e6be 0%, #ecd6a4 62%, #d9b981 100%);
+  --display: "Cinzel", "Palatino Linotype", Georgia, serif;
+  --title: "IM Fell English SC", "Palatino Linotype", Georgia, serif;
+}
+body { background: #1b120a repeating-linear-gradient(92deg, rgba(255, 220, 170, .025) 0 2px, transparent 2px 9px, rgba(0, 0, 0, .06) 9px 11px, transparent 11px 23px); }
+.topbar { border-bottom-color: rgba(228, 191, 123, .22); }
+
+/* Buttons: a wax seal for the main action, dark wood elsewhere. */
+.primary-button { background: var(--seal); border-color: #5a170e; color: #fbecd0; box-shadow: inset 0 1px 0 rgba(255, 200, 170, .25), 0 2px 0 #4a120a; }
+.primary-button:hover { background: #a3331f; }
+.start-actions .primary-button small { color: #f1c9b0; }
+.secondary-button { background: #2b1c10; border-color: #6b4a26; }
+.secondary-button:not(:disabled):hover { background: #3c2816; border-color: #a07a46; }
+#colorButton[aria-pressed="true"], .controls-bar button[aria-pressed="true"] { background: var(--brass); color: var(--ink); }
+
+/* Parchment surfaces. */
+.hud div, .resume-card, .room-tier, .competition-list li, .upgrade-card, .effects li, .scout, .daily-rule,
+.level-card, .mission-list li, .talent-branch li, .result-grid, .history-card, dialog, .tip, .panel-screen {
+  background: var(--paper); color: var(--ink); border-color: var(--line);
+}
+.hud div { box-shadow: 0 2px 0 rgba(0, 0, 0, .35), inset 0 0 0 2px rgba(255, 248, 225, .35); }
+.hud span { color: var(--ink-soft); font-weight: 700; }
+.hud small { color: var(--gold-ink); font-weight: 700; }
+.tip { border-color: var(--line); box-shadow: 0 3px 10px rgba(0, 0, 0, .35); }
+.tip.warning { border-color: #a3301f; color: #7a1d10; }
+.tip.coaching { background: var(--paper); border-color: var(--gold-ink); }
+.app-shell.running .controls-bar p { background: var(--paper); color: var(--ink); }
+.app-shell.running .top-actions button { background: #2b1c10; border-color: #6b4a26; }
+
+/* Full screens are one big sheet with a ruled border. */
+.panel-screen { box-shadow: inset 0 0 0 6px rgba(255, 248, 225, .25), inset 0 0 0 7px rgba(42, 26, 12, .45), inset 0 0 60px rgba(120, 70, 20, .35); }
+.panel-screen h2, .history-heading h2, dialog h2 { font-family: var(--title); font-weight: 400; color: var(--ink); }
+.panel-screen .secondary-button, dialog .secondary-button, .resume-card .secondary-button, .talent-branch .secondary-button {
+  background: rgba(107, 74, 38, .1); border-color: var(--line); color: var(--ink);
+}
+.panel-screen .secondary-button:not(:disabled):hover, dialog .secondary-button:not(:disabled):hover { background: rgba(107, 74, 38, .22); border-color: var(--ink); }
+.panel-screen .nav-button { color: var(--seal); }
+.panel-screen .studio-credit { color: var(--seal); }
+.lead, .result-reason, .explorer-status, .history-heading p, .rank-label, .talent-branch > p, .talent-branch small,
+.result-grid span, .history-head, .history-empty, .level-card small, .room-tier small, .start-actions small, .upgrade-card em { color: var(--ink-soft); }
+.upgrade-card small, .daily-rule, .result-advice, .mission-list li, .competition-list li { color: var(--ink); }
+.upgrade-card em, .tier-crest { background: rgba(107, 74, 38, .12); }
+.history-row { border-bottom-color: rgba(42, 26, 12, .15); }
+dialog p, dialog li { color: #4a3620; }
+dialog li b { color: var(--ink); }
+dialog::backdrop { background: rgba(20, 12, 6, .8); }
+.result-advice { border-left-color: #a3301f; background: rgba(163, 48, 31, .08); }
+.daily-rule { border-color: var(--gold-ink); }
+.daily-rule b, .coin-balance, .coin-reward, .level-card em, .talent-branch .pips { color: var(--gold-ink); }
+.result-stars { color: #d49a00; text-shadow: 0 1px 0 #5a3d1f; }
+.final-score { color: var(--seal); }
+.new-best, .mission-done, .mission-list li.done strong { color: var(--green-ink); }
+.mission-list li.done { border-color: var(--green-ink); }
+.competition-list li.you { border-color: var(--seal); box-shadow: inset 3px 0 0 var(--seal); }
+.level-card { border-color: var(--line); }
+.level-card:disabled { border-color: rgba(107, 74, 38, .4); }
+
+/* Colours that must read on parchment: the same hues, inked darker. */
+.room-tier { --tier-color: #2f6b1f; }
+.room-tier[data-tier="contender"] { --tier-color: #1f5f8f; }
+.room-tier[data-tier="challenger"] { --tier-color: #5f3596; }
+.room-tier[data-tier="champion"] { --tier-color: #9a6200; }
+.room-tier { border-width: 2px; }
+[data-upgrade] { --tone: #8a5a12; }
+[data-upgrade="pierce"] { --tone: #1f6f9f; }
+[data-upgrade="fire"] { --tone: #c2410c; }
+[data-upgrade="frost"] { --tone: #2a7fa8; }
+[data-upgrade="palisade"] { --tone: #4a6478; }
+[data-upgrade="rockfall"] { --tone: #7a4a22; }
+[data-upgrade="giant"] { --tone: #a83a72; }
+[data-upgrade="banner"] { --tone: #3f7a1f; }
+.upgrade-card { background: var(--paper); border-width: 2px; box-shadow: 0 4px 0 rgba(42, 26, 12, .25); }
+.upgrade-card b { font-weight: 800; }
+.effects li { background: var(--paper); }
+.effects li.synergy { background: linear-gradient(90deg, #f7d77a, #f1deb0); }
+.talent-branch[data-branch="archer"] { --tone: #1f6f9f; }
+.talent-branch[data-branch="fortress"] { --tone: #4a6478; }
+.talent-branch[data-branch="treasure"] { --tone: #8a6200; }
+
+/* The lobby: the key art on parchment, the menu written on the left. */
+.start-screen { color: var(--ink); background: linear-gradient(90deg, #f1deb0 0%, rgba(241, 222, 176, .97) 34%, rgba(241, 222, 176, .6) 50%, rgba(241, 222, 176, 0) 68%), url("assets/art/lobby.jpg") right center / cover, #f1deb0; }
+.start-screen::before, .start-screen::after { display: none; }
+.loading-screen h1, .start-screen h1 { font-family: var(--title); font-weight: 400; letter-spacing: -.01em; text-shadow: none; }
+.start-screen h1 { color: var(--ink); }
+.start-screen h1 span { color: var(--seal); }
+.start-actions .secondary-button { background: rgba(255, 248, 225, .55); border-color: var(--line); color: var(--ink); }
+.start-actions .secondary-button:not(:disabled):hover { background: rgba(255, 248, 225, .85); }
+.start-actions .crest { color: var(--seal); }
+.resume-card { border-color: var(--seal); }
+.loading-screen { background: linear-gradient(rgba(27, 18, 10, .72), #1b120a), url("assets/art/lobby.jpg") center / cover; }
+.game-frame { background: #24180d; border-color: #5a3d1f; }
+#arena canvas { box-shadow: 0 0 0 1px #5a3d1f, 0 14px 40px rgba(0, 0, 0, .6); }
+
+@media (max-width: 600px) {
+  .start-screen { background: linear-gradient(0deg, #f1deb0 4%, rgba(241, 222, 176, .98) 50%, rgba(241, 222, 176, .35) 74%, rgba(241, 222, 176, 0)), url("assets/art/lobby.jpg") 88% top / auto 60% no-repeat, #f1deb0; }
+}
+/* Headings take focus only so screen readers announce a new screen. */
+[tabindex="-1"]:focus { outline: none; }
+.controls-bar p { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); }
+.controls-bar p:empty { display: none; }
+
+/* ---------- 3D arena overlay: words over the field stay crisp HTML ---------- */
+.arena-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: 10px; font-family: var(--display, Cinzel), Georgia, serif; }
+.arena-layer > div { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.arena-call { transform: translate(-50%, -50%); white-space: pre-line; text-align: center; font-weight: 800; letter-spacing: .04em; line-height: 1.05;
+  -webkit-text-stroke: 5px #1a0f06; paint-order: stroke fill; text-shadow: 0 3px 0 rgba(0,0,0,.35); opacity: 0; animation: arena-call 1.6s ease-out both; }
+@keyframes arena-call { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+.arena-popup { font-weight: 800; font-size: 17px; -webkit-text-stroke: 4px #1a0f06; paint-order: stroke fill; opacity: 0; }
+.arena-quiver { padding: 1px 8px; border: 2px solid #2a1a0c; border-radius: 99px; background: #f6e6be; color: #2a1a0c; font-weight: 800; font-size: 15px; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.arena-quiver[hidden] { display: none; }
+.arena-speed { left: auto !important; right: 10px; top: 10px !important; color: #fff4d6; font-weight: 800; font-size: 13px; -webkit-text-stroke: 3px #1a0f06; paint-order: stroke fill; }
+.arena-combo { left: 50% !important; top: 30% !important; font-weight: 800; font-size: 30px; -webkit-text-stroke: 6px #1a0f06; paint-order: stroke fill; opacity: 0; white-space: nowrap; }
+.arena-finger { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff4d6; background: rgba(255,244,214,.35); box-shadow: 0 0 0 3px #1a0f06; opacity: 0; transition: opacity .2s; }
+.arena-veil { inset: 0; width: 100%; height: 100%; opacity: 0; }
+.arena-danger { inset: 0; width: 100%; height: 100%; opacity: 0; box-shadow: inset 0 -70px 60px -30px rgba(200, 30, 15, .9); }
