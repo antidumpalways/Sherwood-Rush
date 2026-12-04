@@ -54,30 +54,6 @@ function canvasTexture(width, height, paint) {
   return texture;
 }
 
-function crate(base, dark, band) {
-  return canvasTexture(128, 128, (g, w, h) => {
-    g.fillStyle = base;
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = dark;
-    g.lineWidth = 3;
-    for (let y = 32; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    for (let i = 0; i < 160; i += 1) {
-      g.fillStyle = `rgba(40,20,5,${Math.random() * .12})`;
-      g.fillRect(Math.random() * w, Math.random() * h, 10 + Math.random() * 24, 1.5);
-    }
-    g.lineWidth = 12;
-    g.strokeStyle = band ?? dark;
-    g.strokeRect(6, 6, w - 12, h - 12);
-    g.lineWidth = 10;
-    g.beginPath(); g.moveTo(12, h - 12); g.lineTo(w - 12, 12); g.stroke();
-    g.fillStyle = "#2a1a0c";
-    for (const [x, y] of [[14, 14], [w - 14, 14], [14, h - 14], [w - 14, h - 14]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
-    g.lineWidth = 3;
-    g.strokeStyle = "#1a0f06";
-    g.strokeRect(1.5, 1.5, w - 3, h - 3);
-  });
-}
-
 function stone(tint) {
   return canvasTexture(128, 128, (g, w, h) => {
     g.fillStyle = tint;
@@ -176,16 +152,205 @@ function crowd(geometry, material, matrices, grow = .05, shadows = true) {
   return group;
 }
 
-const LOOKS = {
-  raider: [crate("#b07a43", "#7a4f24"), null],
-  armored: [crate("#9c7448", "#5d4128", "#8a949c"), null],
-  shield: [crate("#a86f3c", "#6e4520"), null],
-  shaman: [crate("#6f8f52", "#3f5a2c"), null],
-  keg: [crate("#8c3b26", "#5a2114", "#3a3f45"), null],
-  warlord: [stone("#9a5a7a"), null],
-  warden: [stone("#6f7f96"), null],
-  chief: [stone("#a04a3a"), null]
+// ---------- The Sheriff's men, built from simple inked shapes like the archer ----------
+// Geometry and most materials are shared; each raider owns only its cloth and threat colours.
+const outlineCache = new Map();
+function part(geometry, material, x = 0, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(geometry, material);
+  if (!outlineCache.has(geometry)) outlineCache.set(geometry, outlineGeometry(geometry, .03));
+  const line = new THREE.Mesh(outlineCache.get(geometry), outlineMaterial);
+  line.name = "outline";
+  mesh.add(line);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+let kit;
+function soldierKit() {
+  if (kit) return kit;
+  const half = new THREE.SphereGeometry(.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  kit = {
+    leg: new THREE.BoxGeometry(.13, .34, .14).translate(0, -.17, 0),
+    arm: new THREE.BoxGeometry(.08, .3, .08).translate(0, -.15, 0),
+    torso: new THREE.CylinderGeometry(.17, .21, .38, 8),
+    belt: new THREE.CylinderGeometry(.215, .215, .05, 8),
+    tabard: new THREE.BoxGeometry(.2, .3, .03),
+    head: new THREE.SphereGeometry(.12, 10, 8),
+    brim: new THREE.CylinderGeometry(.21, .21, .03, 12),
+    dome: half,
+    greatHelm: new THREE.CylinderGeometry(.14, .14, .24, 8),
+    slit: new THREE.BoxGeometry(.2, .03, .02),
+    pauldron: new THREE.SphereGeometry(.09, 8, 6),
+    plume: new THREE.ConeGeometry(.05, .2, 6),
+    spear: new THREE.CylinderGeometry(.018, .018, 1.0, 5),
+    spearHead: new THREE.ConeGeometry(.04, .14, 5),
+    blade: new THREE.BoxGeometry(.045, .42, .015),
+    guard: new THREE.BoxGeometry(.16, .03, .03),
+    kite: new THREE.BoxGeometry(.36, .46, .05),
+    stud: new THREE.SphereGeometry(.05, 8, 6),
+    robe: new THREE.ConeGeometry(.27, .66, 8),
+    hood: new THREE.ConeGeometry(.15, .3, 8),
+    staff: new THREE.CylinderGeometry(.02, .02, .9, 5),
+    lantern: new THREE.SphereGeometry(.07, 8, 6),
+    keg: new THREE.CylinderGeometry(.17, .17, .26, 10),
+    band: new THREE.CylinderGeometry(.175, .175, .03, 10),
+    fuse: new THREE.SphereGeometry(.05, 6, 6),
+    cap: new THREE.SphereGeometry(.125, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+    base: new THREE.CylinderGeometry(.3, .32, .05, 18),
+    hatCrown: new THREE.CylinderGeometry(.1, .12, .14, 10),
+    feather: new THREE.ConeGeometry(.035, .32, 5),
+    chain: new THREE.TorusGeometry(.12, .018, 5, 14),
+    spike: new THREE.ConeGeometry(.03, .12, 5),
+    cape: new THREE.BoxGeometry(.34, .5, .03),
+    mace: new THREE.SphereGeometry(.07, 8, 6),
+    skin: toon({ color: 0xe2b48a }),
+    steel: toon({ color: 0xa9b4bc }),
+    darkSteel: toon({ color: 0x3a3f48 }),
+    leather: toon({ color: 0x5a3a1c }),
+    wood: toon({ color: 0x8a5a2c }),
+    trousers: toon({ color: 0x3d3328 }),
+    gold: toon({ color: 0xe0b040, emissive: 0x3a2800 }),
+    black: toon({ color: 0x1c1c22 }),
+    red: toon({ color: 0x9a2418 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0x8dffc4 }),
+    spark: new THREE.MeshBasicMaterial({ color: 0xffb347 })
+  };
+  return kit;
+}
+
+// The uniform of each raider; bosses have their own.
+const UNIFORMS = {
+  raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x7a6650, keg: 0x6b4a2a,
+  warlord: 0x2e2238, warden: 0x26282e, chief: 0x8a1f18
 };
+
+function soldier(block) {
+  const k = soldierKit();
+  const type = block.kind === "boss" ? block.variant : block.kind;
+  const cloth = toon({ color: UNIFORMS[type] ?? UNIFORMS.raider });
+  const threat = toon({ color: THREAT.easy });
+  const figure = new THREE.Group();
+  const outlines = [];
+  const add = (mesh, parent = figure) => {
+    parent.add(mesh);
+    return mesh;
+  };
+  const robed = type === "shaman";
+  // Legs and arms hang from pivots so they can swing.
+  const legs = [-1, 1].map(side => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .08, .34, 0);
+    if (!robed) pivot.add(part(k.leg, k.trousers));
+    figure.add(pivot);
+    return pivot;
+  });
+  const arms = [-1, 1].map(side => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * .22, .68, 0);
+    pivot.add(part(k.arm, cloth));
+    figure.add(pivot);
+    return pivot;
+  });
+  const torso = add(robed ? part(k.robe, cloth, 0, .36, 0) : part(k.torso, cloth, 0, .53, 0));
+  if (!robed) add(part(k.belt, k.leather, 0, .36, 0));
+  const tabard = add(part(k.tabard, threat, 0, .52, .19));
+  if (robed) tabard.position.set(0, .45, .2);
+  add(part(k.head, k.skin, 0, .82, 0));
+  let top = 1;
+  const plume = (y, material = threat) => {
+    const mesh = add(part(k.plume, material, 0, y, -.02));
+    mesh.rotation.x = -.25;
+  };
+  const kettle = () => {
+    add(part(k.brim, k.steel, 0, .89, 0));
+    add(part(k.dome, k.steel, 0, .89, 0));
+    plume(1.04);
+  };
+  const greatHelm = (material = k.steel) => {
+    add(part(k.greatHelm, material, 0, .86, 0));
+    add(part(k.slit, k.black, 0, .88, .14));
+    plume(1.06);
+  };
+  const sword = (pivot, length = 1) => {
+    const blade = part(k.blade, k.steel, 0, -.42, .12);
+    blade.scale.y = length;
+    blade.rotation.x = .5;
+    pivot.add(blade, part(k.guard, k.gold, 0, -.24, .05));
+  };
+  const spear = pivot => {
+    const shaft = part(k.spear, k.wood, 0, -.05, .06);
+    shaft.add(part(k.spearHead, k.steel, 0, .56, 0));
+    pivot.add(shaft);
+  };
+  let fuse = null;
+  let lantern = null;
+  if (type === "raider") {
+    kettle();
+    spear(arms[1]);
+  } else if (type === "armored") {
+    greatHelm();
+    for (const side of [-1, 1]) add(part(k.pauldron, k.steel, side * .2, .7, 0));
+    sword(arms[1]);
+  } else if (type === "shield") {
+    kettle();
+    // The kite shield faces the archer: it stops arrows from below.
+    const shield = add(part(k.kite, k.red, -.04, .5, .26));
+    shield.add(part(k.stud, k.gold, 0, .04, .04));
+    sword(arms[1], .7);
+  } else if (type === "shaman") {
+    add(part(k.hood, cloth, 0, .94, -.02));
+    const staff = part(k.staff, k.wood, 0, -.1, .08);
+    lantern = part(k.lantern, k.glow, 0, .5, 0);
+    staff.add(lantern);
+    arms[1].add(staff);
+    top = 1.1;
+  } else if (type === "keg") {
+    add(part(k.cap, k.leather, 0, .86, 0));
+    // The powder keg is carried in both arms, fuse up.
+    const keg = add(part(k.keg, k.wood, 0, .5, .22));
+    keg.rotation.x = Math.PI / 2;
+    for (const y of [-.08, .08]) keg.add(part(k.band, k.darkSteel, 0, y, 0));
+    fuse = add(part(k.fuse, k.spark, 0, .66, .3));
+    arms.forEach(arm => { arm.rotation.x = -.9; });
+  } else if (type === "warlord") {
+    // The Sheriff: feathered hat and a gold chain of office.
+    add(part(k.brim, k.black, 0, .9, 0));
+    add(part(k.hatCrown, k.black, 0, .98, 0));
+    const feather = add(part(k.feather, k.red, .08, 1.1, -.04));
+    feather.rotation.z = -.5;
+    const chain = add(part(k.chain, k.gold, 0, .66, .12));
+    chain.rotation.x = Math.PI / 2.4;
+    sword(arms[1]);
+    top = 1.2;
+  } else if (type === "warden") {
+    // The Black Knight: black plate, great helm, big shield.
+    greatHelm(k.darkSteel);
+    for (const side of [-1, 1]) add(part(k.pauldron, k.darkSteel, side * .2, .7, 0));
+    const shield = add(part(k.kite, k.black, -.06, .5, .27));
+    shield.add(part(k.stud, k.red, 0, .04, .04));
+    sword(arms[1]);
+  } else if (type === "chief") {
+    // Sir Guy: crowned helm, red cape and a mace.
+    add(part(k.dome, k.steel, 0, .89, 0));
+    for (let index = 0; index < 5; index += 1) {
+      const angle = index / 5 * Math.PI * 2;
+      add(part(k.spike, k.gold, Math.sin(angle) * .1, 1.0, Math.cos(angle) * .1));
+    }
+    const cape = add(part(k.cape, k.red, 0, .5, -.2));
+    cape.rotation.x = -.15;
+    const handle = part(k.staff, k.wood, 0, -.15, .1);
+    handle.scale.y = .5;
+    handle.add(part(k.mace, k.darkSteel, 0, .45, 0));
+    arms[1].add(handle);
+    top = 1.15;
+  }
+  // A coloured stand under every raider shows how dangerous it is, as the 2D stands do.
+  const base = part(k.base, threat, 0, .025, 0);
+  base.castShadow = false;
+  figure.traverse(child => { if (child.name === "outline") outlines.push(child); });
+  return { figure, base, cloth, threat, torso, tabard, legs, arms, fuse, lantern, outlines, top };
+}
 
 class Arena3D {
   constructor(parent, hooks) {
@@ -892,58 +1057,32 @@ class Arena3D {
   // ---------- Views of the rule objects ----------
   makeBlock(block) {
     const boss = block.kind === "boss";
-    const width = block.span - .14;
-    const height = boss ? 1.5 : block.kind === "keg" ? .7 : .82;
     const group = new THREE.Group();
-    const [map] = LOOKS[boss ? block.variant : block.kind] ?? LOOKS.raider;
-    const material = toon({ map });
-    const round = block.kind === "keg" || block.kind === "shaman";
-    const body = inked(new THREE.Mesh(round ? new THREE.CylinderGeometry(width * .4, width * .44, height, 12) : new THREE.BoxGeometry(width, height, .86), material), .05);
-    body.position.y = height / 2;
-    group.add(body);
-    // A painted cloth over the top shows the threat, as the coloured stand does in 2D.
-    const cap = inked(new THREE.Mesh(new THREE.BoxGeometry(width * (round ? .7 : .9), .08, round ? .6 : .78), toon({ color: THREAT.easy })), .03);
-    cap.position.y = height + .04;
-    group.add(cap);
-    if (block.kind === "shield") {
-      const plate = inked(new THREE.Mesh(new THREE.BoxGeometry(width * .8, height * .8, .08), toon({ color: 0x8a2a1c })), .03);
-      plate.position.set(0, height / 2, .47);
-      const stud = inked(new THREE.Mesh(new THREE.SphereGeometry(.1, 8, 6), toon({ color: 0xd8b04a })), .02);
-      stud.position.z = .05;
-      plate.add(stud);
-      group.add(plate);
-    }
-    if (block.kind === "armored") {
-      const helm = inked(new THREE.Mesh(new THREE.SphereGeometry(.24, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon({ color: 0x9aa4ac })), .03);
-      helm.position.y = height + .08;
-      group.add(helm);
-    }
-    let fuse;
-    if (block.kind === "keg") {
-      fuse = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
-      fuse.position.set(.08, height + .14, 0);
-      group.add(fuse);
-    }
-    if (boss) {
-      for (const side of [-1, 1]) {
-        const tower = inked(new THREE.Mesh(new THREE.CylinderGeometry(.3, .34, height + .5, 8), material), .04);
-        tower.position.set(side * (width / 2 - .2), (height + .5) / 2, 0);
-        const roof = inked(new THREE.Mesh(new THREE.ConeGeometry(.38, .5, 8), toon({ color: 0x7a1d10 })), .03);
-        roof.position.y = (height + .5) / 2 + .25;
-        tower.add(roof);
-        group.add(tower);
-      }
-    }
+    const built = soldier(block);
+    // A boss fills its three cells; everyone else stands in one.
+    const size = boss ? 2.2 : 1;
+    built.figure.scale.setScalar(size);
+    built.base.scale.set(boss ? block.span * .48 : 1, 1, boss ? 1.4 : 1);
+    group.add(built.base, built.figure);
+    const height = built.top * size;
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(String(block.hp), 0), depthTest: false }));
     label.scale.set(.95, .54, 1);
-    label.position.set(0, height + .5, .2);
+    // A boss is tall, so its number sits on its chest instead of above its head.
+    label.position.set(0, boss ? height * .55 : height + .28, boss ? .9 : .1);
+    if (boss) {
+      label.scale.set(1.2, .68, 1);
+      label.renderOrder = 11;
+    }
     label.renderOrder = 10;
     group.add(label);
     const [x, y] = centre(block);
     group.position.set(worldX(x), 0, worldZ(y));
     this.scene.add(group);
-    const view = { group, body, cap, label, fuse, height, shown: "", row: block.row, punch: 0, flashUntil: 0, cast: 0, spit: 0, drop: reducedMotion.matches ? 0 : 1, boss, wait: 0, phase: Math.random() * 6 };
-    return view;
+    return {
+      ...built, group, label, height, size, body: built.torso, cap: built.tabard, shown: "", row: block.row,
+      punch: 0, flashUntil: 0, cast: 0, spit: 0, drop: reducedMotion.matches ? 0 : 1, boss, wait: 0,
+      phase: Math.random() * 6, uniform: built.cloth.color.clone()
+    };
   }
 
   syncBlocks(delta) {
@@ -977,9 +1116,9 @@ class Arena3D {
         view.shown = label;
         view.label.material.map.dispose();
         view.label.material.map = labelTexture(String(block.hp), dots);
-        view.label.scale.set(.95, dots ? .54 : .45, 1);
+        view.label.scale.set(.95, dots ? .54 : .45, 1).multiplyScalar(view.boss ? 1.25 : 1);
       }
-      view.cap.material.color.setHex(level ? (this.colorHelp ? THREAT_CB : THREAT)[level] : 0xd8b04a);
+      view.threat.color.setHex(level ? (this.colorHelp ? THREAT_CB : THREAT)[level] : 0xd8b04a);
       // Arrivals drop in; a boss lands hard.
       if (view.drop > 0) {
         view.drop = Math.max(0, view.drop - delta / (view.boss ? 700 : 340));
@@ -991,24 +1130,35 @@ class Arena3D {
       }
       view.punch = Math.max(0, view.punch - delta / 170);
       view.cast = Math.max(0, view.cast - delta / 520);
-      const squash = Math.sin(view.punch * Math.PI) * .16;
-      const breathe = still || frozen ? 0 : Math.sin(this.clock / 330 + view.phase) * .02;
-      view.body.scale.set(1 + squash * .5, 1 - squash + breathe + view.cast * .12, 1 + squash * .5);
-      view.body.position.y = view.height / 2 * view.body.scale.y;
+      const calm = still || frozen;
+      // Struck raiders rock back; the stride swings arms and legs while they march.
+      const squash = Math.sin(view.punch * Math.PI) * .14;
+      view.figure.scale.set(view.size * (1 + squash * .5), view.size * (1 - squash), view.size * (1 + squash * .5));
+      view.figure.rotation.x = -Math.sin(view.punch * Math.PI) * .35;
+      const stride = view.hop > 0 && !calm ? Math.sin((1 - view.hop) * Math.PI * 2) * .6 : 0;
+      const sway = calm ? 0 : Math.sin(this.clock / 420 + view.phase) * .06;
+      view.legs[0].rotation.x = stride;
+      view.legs[1].rotation.x = -stride;
+      const carrying = block.kind === "keg";
+      view.arms[0].rotation.x = carrying ? -.9 : -stride * .7 + sway;
+      // A healer lifts the lantern to cast.
+      view.arms[1].rotation.x = carrying ? -.9 : stride * .7 - sway - view.cast * 2.2;
+      view.figure.position.y = calm ? 0 : Math.abs(Math.sin(this.clock / 330 + view.phase)) * .015;
+      if (view.lantern) view.lantern.scale.setScalar(1 + view.cast * .8 + (calm ? 0 : Math.sin(this.clock / 200 + view.phase) * .1));
       // A nearly broken keg trembles and spits sparks from its fuse.
       const failing = block.kind === "keg" && block.hp <= block.maxHp * .6;
-      view.group.rotation.z = failing && !still && !frozen ? Math.sin(this.clock / 38 + view.phase) * .05 : 0;
+      view.group.rotation.z = failing && !calm ? Math.sin(this.clock / 38 + view.phase) * .05 : 0;
       if (failing && !frozen && this.clock > view.spit && view.fuse) {
         view.spit = this.clock + 190;
-        this.burst(view.group.position.x + .08, view.group.position.z, this.flameLook, 1, { rise: true, height: view.height + .15, size: [.03, .06] });
+        this.burst(view.group.position.x, view.group.position.z + .3, this.flameLook, 1, { rise: true, height: .7, size: [.03, .06] });
       }
       const struck = this.clock < view.flashUntil;
-      view.body.children.find(child => child.name === "outline").material = struck ? flashOutline : outlineMaterial;
-      // Damage darkens the wood; frost tints it.
+      for (const line of view.outlines) line.material = struck ? flashOutline : outlineMaterial;
+      // Wounds darken the uniform; frost tints it blue.
       const health = block.hp / block.maxHp;
-      view.body.material.color.setRGB(1, 1, 1).multiplyScalar(.75 + .25 * health);
-      view.body.material.emissive.setHex(struck ? 0x806040 : frozen ? 0x1d4a66 : view.cast ? 0x1d5a2a : 0);
-      view.body.material.emissiveIntensity = struck ? 1 : frozen ? .9 : view.cast;
+      view.cloth.color.copy(view.uniform).multiplyScalar(.6 + .4 * health);
+      view.cloth.emissive.setHex(struck ? 0x806040 : frozen ? 0x1d4a66 : view.cast ? 0x1d5a2a : 0);
+      view.cloth.emissiveIntensity = struck ? 1 : frozen ? .9 : view.cast;
     }
   }
 
