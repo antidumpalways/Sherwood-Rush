@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b120a">
+  <title>Sherwood Volley · Real-time prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b120a; color: #2a1a0c; font-family: Cinzel, Georgia, serif; }
+    #stage { position: fixed; inset: 0; }
+    #arena { position: absolute; inset: 0; }
+    /* Parts of the turn-based overlay this mode does not use. */
+    .arena-quiver, .arena-speed, .arena-finger, .arena-split { display: none !important; }
+    .bar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 8px; right: 8px; display: flex; gap: 6px; justify-content: center; pointer-events: none; z-index: 5; }
+    .chip { padding: 4px 10px; min-width: 64px; text-align: center; border: 1px solid #6b4a26; border-radius: 8px; background: radial-gradient(ellipse at 50% 40%, #f6e6be, #ecd6a4 62%, #d9b981); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+    .chip span { display: block; font-size: 9px; letter-spacing: .14em; color: #6b5233; }
+    .chip strong { font-size: 17px; }
+    .hearts { color: #b8261a; letter-spacing: 1px; font-size: 15px; }
+    .hearts .lost { color: #b9a37f; }
+    .chip .hearts span { display: inline; font-size: 15px; letter-spacing: 1px; color: inherit; }
+    .chip .hearts span.lost { color: #b9a37f; }
+    /* Wide screens: the panel moves to the left, clear of the field. */
+    @media (min-width: 900px) { .bar { flex-direction: column; justify-content: flex-start; left: 14px; right: auto; top: 14px; } .chip { min-width: 120px; } }
+    .meter { height: 6px; margin-top: 3px; border-radius: 3px; background: #c4a878; overflow: hidden; }
+    .meter i { display: block; height: 100%; width: 0; background: #2f6b1f; transition: width .2s; }
+    .meter.gate i { background: #8c2a1c; }
+    .stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 3px solid rgba(255,244,214,.55); border-radius: 50%; pointer-events: none; display: none; z-index: 4; }
+    .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,244,214,.6); }
+    .help { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 99px; background: rgba(27,18,10,.72); color: #f6e6be; font: 700 13px Cinzel, serif; letter-spacing: .06em; white-space: nowrap; pointer-events: none; z-index: 4; transition: opacity .4s; }
+    .sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(20,12,6,.55); z-index: 10; }
+    .sheet.open { display: grid; }
+    .panel { width: min(92vw, 640px); padding: 18px; text-align: center; border: 2px solid #6b4a26; border-radius: 14px; background: radial-gradient(ellipse at 50% 30%, #f6e6be, #ecd6a4 60%, #d4b27a); box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+    .panel h2 { margin: 0 0 4px; font: 400 30px "IM Fell English SC", Cinzel, serif; }
+    .panel p { margin: 0 0 14px; font: 14px Inter, sans-serif; color: #6b5233; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .cards button { padding: 14px 10px; border: 2px solid #6b4a26; border-radius: 12px; background: #f6e6be; color: #2a1a0c; cursor: pointer; font: inherit; box-shadow: 0 3px 0 #6b4a26; }
+    .cards button:hover, .cards button:focus-visible { background: #fff4d6; outline: none; transform: translateY(-2px); }
+    .cards b { display: block; font-size: 17px; color: #8c2a1c; }
+    .cards small { display: block; margin-top: 6px; font: 13px Inter, sans-serif; color: #4a3520; }
+    .cards em { display: block; margin-top: 6px; font: 600 11px Inter, sans-serif; font-style: normal; color: #8a6200; }
+    .seal { margin-top: 6px; padding: 10px 26px; border: 0; border-radius: 99px; background: #8c2a1c; color: #fff4d6; font: 700 16px Cinzel, serif; letter-spacing: .08em; cursor: pointer; box-shadow: 0 3px 0 #4a120a; }
+    .tag { position: fixed; right: 10px; bottom: 10px; color: #cdb994; font: 700 10px Cinzel, serif; letter-spacing: .12em; opacity: .7; z-index: 3; pointer-events: none; }
+    @media (max-width: 520px) { .chip { min-width: 52px; padding: 3px 6px; } .chip strong { font-size: 15px; } .tag { display: none; } }
+  </style>
+</head>
+<body>
+  <div id="stage"><div id="arena"></div></div>
+  <div class="bar">
+    <div class="chip"><span>ARCHER</span><div class="hearts" id="hearts"></div></div>
+    <div class="chip"><span>GATE</span><strong id="gateText">12</strong><div class="meter gate"><i id="gateBar"></i></div></div>
+    <div class="chip"><span>WAVE</span><strong id="wave">1</strong></div>
+    <div class="chip"><span>LEVEL</span><strong id="level">1</strong><div class="meter"><i id="xpBar"></i></div></div>
+    <div class="chip"><span>SCORE</span><strong id="score">0</strong></div>
+  </div>
+  <div class="stick" id="stick"><i></i></div>
+  <div class="help" id="help">Drag to move · stand still to shoot</div>
+  <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div></div></div>
+  <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><button class="seal" id="again">Play again</button></div></div>
+  <div class="tag">REAL-TIME PROTOTYPE</div>
+  <script src="sim.js"></script>
+  <script src="audio.js"></script>
+  <script src="action-sim.js"></script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  <script type="module" src="action.js"></script>
+</body>
+</html>

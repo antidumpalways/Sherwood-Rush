@@ -1,0 +1,639 @@
+// Real-time prototype: draws ActionSim with the 3D arena's world, archer and soldiers.
+import * as THREE from "three";
+import { Arena3D, worldX, worldZ, THREAT, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
+
+const game = globalThis.ActionSim;
+const audio = globalThis.VolleyAudio;
+const TICK = 1000 / 60;
+// Sim kinds drawn with the soldier figures of the arena.
+const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", healer: "shaman", knight: "armored", boss: "boss" };
+const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
+const element = id => document.getElementById(id);
+const random = (low, high) => low + Math.random() * (high - low);
+
+class ActionArena extends Arena3D {
+  constructor(parent) {
+    super(parent, { onCommit: async () => true, onChange() {}, onSettled() {}, onUpgrade() {}, onOver() {} });
+    this.enemyViews = new Map();
+    this.dying = [];
+    this.boltViews = new Map();
+    this.warnings = [];
+    this.stick = null;
+    this.keys = new Set();
+    this.boltLook = new THREE.MeshBasicMaterial({ color: 0x2a1a0c });
+    this.boltTip = new THREE.MeshBasicMaterial({ color: 0xff4a2a });
+    this.warnLook = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .5, depthWrite: false });
+    this.barBack = new THREE.SpriteMaterial({ color: 0x1a0f06, depthTest: false });
+    this.target.visible = false;
+    this.cursor = null;
+    this.tapAim = null;
+    this.newRun();
+  }
+
+  // ---------- Input: a stick under the finger, or the keyboard ----------
+  bindInput() {
+    const canvas = this.canvas;
+    const stick = element("stick");
+    canvas.addEventListener("pointerdown", event => {
+      audio.unlock();
+      if (!this.musicOn) {
+        this.musicOn = true;
+        audio.music(this.act);
+      }
+      // A mouse only aims; the keyboard moves.
+      if (event.pointerType === "mouse") return;
+      canvas.setPointerCapture?.(event.pointerId);
+      this.stick = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false, at: performance.now() };
+      element("help").style.opacity = 0;
+    });
+    canvas.addEventListener("pointermove", event => {
+      if (event.pointerType === "mouse") {
+        this.cursor = this.groundPoint(event);
+        return;
+      }
+      if (!this.stick || event.pointerId !== this.stick.id) return;
+      // The stick shows only once the finger really drags; a short tap aims instead.
+      if (!this.stick.moved && Math.hypot(event.clientX - this.stick.x, event.clientY - this.stick.y) > 12) {
+        this.stick.moved = true;
+        Object.assign(stick.style, { display: "block", left: `${this.stick.x}px`, top: `${this.stick.y}px` });
+      }
+      let dx = event.clientX - this.stick.x;
+      let dy = event.clientY - this.stick.y;
+      const length = Math.hypot(dx, dy);
+      if (length > 40) {
+        dx *= 40 / length;
+        dy *= 40 / length;
+      }
+      this.stick.dx = dx;
+      this.stick.dy = dy;
+      stick.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+    const release = event => {
+      if (this.stick && !this.stick.moved && performance.now() - this.stick.at < 350) {
+        const point = this.groundPoint(event);
+        if (point) this.tapAim = this.aimTo(point);
+      }
+      this.stick = null;
+      stick.style.display = "none";
+      stick.firstElementChild.style.transform = "";
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    addEventListener("keydown", event => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s", "A", "D", "W", "S"].includes(event.key)) {
+        this.keys.add(event.key.toLowerCase());
+        event.preventDefault();
+        element("help").style.opacity = 0;
+        audio.unlock();
+      }
+    });
+    addEventListener("keyup", event => this.keys.delete(event.key.toLowerCase()));
+  }
+
+  // Where a pointer meets the ground, in field pixels.
+  groundPoint(event) {
+    const box = this.canvas.getBoundingClientRect();
+    const pointer = new THREE.Vector2((event.clientX - box.left) / box.width * 2 - 1, -(event.clientY - box.top) / box.height * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(pointer, this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? { x: (hit.x + 3.5) * 60, y: (hit.z + 10) * 60 } : null;
+  }
+
+  // The aim towards a point, in tenths of a degree; points behind the archer aim along the wall.
+  aimTo(point) {
+    const hero = this.game.hero;
+    const tenths = Math.round(Math.atan2(hero.y - point.y, point.x - hero.x) * 1800 / Math.PI);
+    if (tenths < 0) return point.x > hero.x ? 50 : 1750;
+    return Math.max(50, Math.min(1750, tenths));
+  }
+
+  aim() {
+    if (this.cursor) return this.aimTo(this.cursor);
+    return this.tapAim ?? -1;
+  }
+
+  // The stick becomes a direction from -10 to 10 on each axis; a small push stands still.
+  move() {
+    let dx = 0;
+    let dy = 0;
+    if (this.stick && Math.hypot(this.stick.dx, this.stick.dy) > 8) {
+      dx = this.stick.dx / 4;
+      dy = this.stick.dy / 4;
+    }
+    const has = (...keys) => keys.some(key => this.keys.has(key));
+    if (has("arrowleft", "a")) dx = -10;
+    if (has("arrowright", "d")) dx = 10;
+    if (has("arrowup", "w")) dy = -10;
+    if (has("arrowdown", "s")) dy = 10;
+    if (this.stick && !this.stick.moved) dx = dy = 0;
+    return [dx, dy, this.aim()];
+  }
+
+  // ---------- A run ----------
+  newRun() {
+    this.reset();
+    for (const view of this.enemyViews.values()) this.scene.remove(view.group);
+    for (const item of this.dying) this.scene.remove(item.view.group);
+    for (const mesh of this.boltViews.values()) this.scene.remove(mesh);
+    this.enemyViews.clear();
+    this.dying = [];
+    this.boltViews.clear();
+    this.game = game.createGame(`run-${Date.now()}`);
+    this.pendingTicks = 0;
+    this.freeze = 0;
+    this.slowTime = 0;
+    this.act = 0;
+    this.actNow = 0;
+    this.actFrom = 0;
+    this.actBlend = 1;
+    this.paintAct(0, 1);
+    this.playing = true;
+    element("overSheet").classList.remove("open");
+    element("levelSheet").classList.remove("open");
+    this.drawHud();
+    if (this.musicOn) audio.music(0);
+  }
+
+  // ---------- Events from the rules ----------
+  play(event) {
+    const handler = this[`event_${event.type}`];
+    if (handler) handler.call(this, event);
+  }
+
+  event_shoot() {
+    this.recoil = 1;
+    audio.play("launch");
+  }
+
+  event_hit({ enemy, amount, source }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (view) {
+      view.punch = 1;
+      view.flashUntil = this.clock + 80;
+    }
+    this.popup(enemy.x, enemy.y, `-${amount}`, source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
+    if (source === "arrow") audio.play("hit", 1);
+  }
+
+  event_kill({ enemy, streak }) {
+    const view = this.enemyViews.get(enemy.id);
+    const x = worldX(enemy.x);
+    const z = worldZ(enemy.y);
+    const boss = enemy.kind === "boss";
+    if (view) {
+      this.enemyViews.delete(enemy.id);
+      view.bar.visible = view.barFill.visible = false;
+      this.dying.push({ view, t: 0, spin: random(-.6, .6) });
+      this.burst(x, z, view.cloth, boss ? 50 : 10, { power: boss ? 1.6 : .9, height: .5, size: [.05, .14] });
+      this.burst(x, z, view.threat, boss ? 10 : 3, { height: .7 });
+    }
+    audio.play("break");
+    // Big kills stop time for a moment, so they land.
+    if (boss) {
+      this.freeze = 260;
+      this.savour(1100);
+      this.shakeBy(.6);
+      this.flashScreen("#ffe6b0", .5, 500);
+      this.ring(x, z, 0xffd35c, 3);
+      this.announce("BOSS DOWN!", 260, { size: 34 });
+      audio.play("victory");
+    } else if (enemy.kind === "knight") {
+      this.freeze = 70;
+      this.shakeBy(.15);
+    } else {
+      this.freeze = Math.max(this.freeze, 28);
+    }
+    if (streak >= 5 && streak % 5 === 0) {
+      this.announce(`${streak} STREAK!`, 360, { size: 22 + Math.min(16, streak / 2), color: "#ffd35c" });
+      audio.play("clear");
+    }
+  }
+
+  event_explode({ x, y, reach, big }) {
+    const wx = worldX(x);
+    const wz = worldZ(y);
+    this.burst(wx, wz, this.flameLook, big ? 26 : 10, { rise: true, height: .3, size: [.08, .2] });
+    this.burst(wx, wz, this.steelLook, big ? 14 : 5, { power: 1.5 });
+    this.ring(wx, wz, 0xffa030, reach / 60 * 1.4);
+    if (big) {
+      this.flashScreen("#ffa040", .25);
+      this.shakeBy(.35);
+      this.freeze = Math.max(this.freeze, 90);
+    }
+    audio.play("explode");
+  }
+
+  event_split({ x, y }) {
+    this.ring(worldX(x), worldZ(y), 0xffd35c, .8);
+  }
+
+  event_blocked({ enemy }) {
+    this.burst(worldX(enemy.x), worldZ(enemy.y) + .35, this.sparkLook, 4, { power: .6, height: .5, size: [.03, .06] });
+    audio.play("blocked");
+  }
+
+  event_heal({ enemy, healer }) {
+    const view = this.enemyViews.get(healer.id);
+    if (view) view.cast = 1;
+    this.popup(enemy.x, enemy.y, "+2", "#8dffc4");
+    audio.play("heal");
+  }
+
+  event_bolt({ enemy }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (view) view.punch = .5;
+  }
+
+  event_hurt() {
+    this.flashScreen("#ff2a1a", .35, 380);
+    this.shakeBy(.3);
+    this.freeze = Math.max(this.freeze, 90);
+    audio.play("shield");
+  }
+
+  event_breach({ enemy, damage }) {
+    this.flashScreen("#ff2a1a", .2, 300);
+    this.shakeBy(.2);
+    this.burst(worldX(enemy.x), worldZ(game.GATE_Y), this.steelLook, 8);
+    this.popup(enemy.x, game.GATE_Y - 20, `GATE -${damage}`, "#ff9a83");
+    const view = this.enemyViews.get(enemy.id);
+    if (view) {
+      this.scene.remove(view.group);
+      this.enemyViews.delete(enemy.id);
+    }
+    audio.play("blocked");
+  }
+
+  event_wave({ wave, boss }) {
+    const act = Math.min(2, Math.floor((wave - 1) / 5));
+    if (act !== this.act) {
+      this.actFrom = this.actNow ?? this.act;
+      this.act = act;
+      this.actBlend = 0;
+      this.announce(ACT_NAMES[act], 150, { size: 28 });
+      if (this.musicOn) audio.music(act);
+    }
+    this.announce(boss ? `${boss}\nAPPROACHES` : `WAVE ${wave}`, 230, { size: boss ? 28 : 26, color: boss ? "#ff9a83" : "#fff4d6", delay: act !== this.act ? 0 : 300 });
+    if (boss) {
+      this.flashScreen("#ff3b25", .25, 600);
+      audio.play("boss");
+    }
+  }
+
+  event_cleared() {
+    audio.play("pickup");
+  }
+
+  event_level({ level }) {
+    this.announce(`LEVEL ${level}!`, 420, { size: 26, color: "#ffd35c" });
+    this.ring(worldX(this.game.hero.x), worldZ(this.game.hero.y), 0xffd35c, 1.6);
+    audio.play("upgrade");
+    // The pick waits a beat, so the moment is seen.
+    setTimeout(() => this.showPerks(), 450);
+  }
+
+  event_perk({ id }) {
+    const name = game.PERKS.find(item => item.id === id).name.toUpperCase();
+    this.announce(`${name}!`, 470, { size: 22, color: "#ffd35c" });
+  }
+
+  event_over({ won, cause }) {
+    this.playing = false;
+    audio.stopMusic();
+    audio.play(won ? "victory" : "defeat");
+    if (won) {
+      this.flashScreen("#ffe6b0", .45, 600);
+      this.cheer = 2600;
+    } else {
+      this.flashScreen("#ff2a1a", .55, 700);
+      this.shakeBy(.6);
+      this.fall = .001;
+    }
+    const { score, wave, kills, level } = this.game;
+    setTimeout(() => {
+      element("overTitle").textContent = won ? "The gate held!" : cause === "gate" ? "The gate fell" : "The archer fell";
+      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${wave}/${game.WAVES} · ${kills} raiders · level ${level}`;
+      element("overSheet").classList.add("open");
+      element("again").focus();
+    }, 1200);
+  }
+
+  showPerks() {
+    const cards = element("cards");
+    cards.replaceChildren(...this.game.offers.map(id => {
+      const item = game.PERKS.find(perk => perk.id === id);
+      const button = document.createElement("button");
+      const owned = this.game.perks[id] ?? 0;
+      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${owned ? `Level ${owned + 1}` : "New"}</em>`;
+      button.addEventListener("click", () => {
+        element("levelSheet").classList.remove("open");
+        const events = [];
+        game.choose(this.game, id, events);
+        events.forEach(event => this.play(event));
+        this.drawHud();
+      });
+      return button;
+    }));
+    element("levelSheet").classList.add("open");
+    cards.firstElementChild?.focus();
+  }
+
+  // ---------- Views ----------
+  makeEnemy(enemy) {
+    const view = this.makeBlock({ kind: FIGURES[enemy.kind] === "boss" ? "boss" : FIGURES[enemy.kind], variant: enemy.variant, span: enemy.kind === "boss" ? 3 : 1, col: 0, row: 0, hp: enemy.hp });
+    view.label.visible = false;
+    if (enemy.kind === "boss") {
+      view.figure.scale.setScalar(1.7);
+      view.size = 1.7;
+      view.base.scale.set(1.6, 1, 1.6);
+    }
+    // A small health bar over the head.
+    const back = new THREE.Sprite(this.barBack);
+    const fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xd8321f, depthTest: false }));
+    const width = enemy.kind === "boss" ? 1.4 : .6;
+    back.scale.set(width + .06, .11, 1);
+    fill.scale.set(width, .07, 1);
+    fill.center.set(0, .5);
+    back.renderOrder = 10;
+    fill.renderOrder = 11;
+    const top = view.height * (enemy.kind === "boss" ? 1.7 / 2.2 : 1) + .2;
+    back.position.set(0, top, 0);
+    fill.position.set(-width / 2, top, 0);
+    view.group.add(back, fill);
+    Object.assign(view, { bar: back, barFill: fill, barWidth: width, walk: Math.random() * 6 });
+    view.group.position.set(worldX(enemy.x), 0, worldZ(enemy.y));
+    view.drop = 0;
+    return view;
+  }
+
+  syncEnemies(delta) {
+    const still = reducedMotion.matches;
+    const power = 1 + (this.game.perks.power ?? 0);
+    for (const enemy of this.game.enemies) {
+      let view = this.enemyViews.get(enemy.id);
+      if (!view) this.enemyViews.set(enemy.id, view = this.makeEnemy(enemy));
+      const x = worldX(enemy.x);
+      const z = worldZ(enemy.y);
+      const moving = Math.abs(view.group.position.z - z) > .0005;
+      view.group.position.x += (x - view.group.position.x) * Math.min(1, delta / 60);
+      view.group.position.z += (z - view.group.position.z) * Math.min(1, delta / 60);
+      // How many arrows it still takes sets the colour of the stand: green, orange, red.
+      const hits = Math.ceil(enemy.hp / power);
+      view.threat.color.setHex(enemy.kind === "boss" ? 0xd8b04a : hits <= 2 ? THREAT.easy : hits <= 5 ? THREAT.tough : THREAT.deadly);
+      view.barFill.scale.x = view.barWidth * Math.max(0, enemy.hp / enemy.maxHp);
+      view.punch = Math.max(0, view.punch - delta / 170);
+      view.cast = Math.max(0, view.cast - delta / 520);
+      view.walk += moving && !still ? delta / 140 * (enemy.slow > 0 ? .5 : 1) : 0;
+      const stride = moving && !still ? Math.sin(view.walk) * .55 : 0;
+      const squash = Math.sin(view.punch * Math.PI) * .14;
+      view.figure.scale.set(view.size * (1 + squash * .5), view.size * (1 - squash), view.size * (1 + squash * .5));
+      view.figure.rotation.x = -Math.sin(view.punch * Math.PI) * .35;
+      view.figure.position.y = moving && !still ? Math.abs(Math.sin(view.walk)) * .05 : 0;
+      view.legs[0].rotation.x = stride;
+      view.legs[1].rotation.x = -stride;
+      const drawing = game.drawing(enemy);
+      if (enemy.kind === "sapper") view.arms.forEach(arm => { arm.rotation.x = -.9; });
+      else if (enemy.kind === "bowman") {
+        view.arms[0].rotation.x = -1.2 - drawing * .3;
+        view.arms[1].rotation.x = -drawing * 1.3;
+      } else {
+        view.arms[0].rotation.x = -stride * .7;
+        view.arms[1].rotation.x = stride * .7 - view.cast * 2.2 - drawing * 1.5;
+      }
+      if (view.lantern) view.lantern.scale.setScalar(1 + view.cast * .8);
+      const struck = this.clock < view.flashUntil;
+      for (const line of view.outlines) line.material = struck ? flashOutline : outlineMaterial;
+      view.cloth.emissive.setHex(struck ? 0x806040 : enemy.slow > 0 ? 0x1d4a66 : enemy.burn > 0 ? 0x6a2a00 : view.cast ? 0x1d5a2a : 0);
+      view.cloth.emissiveIntensity = struck ? 1 : enemy.slow > 0 || enemy.burn > 0 ? .8 : view.cast;
+      if (enemy.burn > 0 && Math.random() < delta / 120) this.burst(x, z, this.flameLook, 1, { rise: true, height: .9, size: [.04, .08] });
+    }
+    // The fallen tip over backwards and sink away.
+    for (let index = this.dying.length - 1; index >= 0; index -= 1) {
+      const item = this.dying[index];
+      item.t += delta / 600;
+      const { view } = item;
+      view.figure.rotation.x = -Math.min(1, item.t * 1.6) * 1.45;
+      view.group.rotation.y = item.spin * item.t;
+      view.group.position.y = item.t > .6 ? -(item.t - .6) * 1.2 : 0;
+      view.base.visible = false;
+      if (item.t >= 1.2) {
+        this.scene.remove(view.group);
+        this.dying.splice(index, 1);
+      }
+    }
+  }
+
+  syncArrows() {
+    const blend = this.pendingTicks / TICK;
+    const present = new Set(this.game.arrows);
+    for (const [arrow, mesh] of this.arrowViews) {
+      if (present.has(arrow)) continue;
+      this.scene.remove(mesh);
+      this.arrowViews.delete(arrow);
+    }
+    const key = this.game.perks.fire ? "arrow-fire" : this.game.perks.pierce ? "arrow-pierce" : this.game.perks.power ? "arrow-gold" : "arrow";
+    for (const arrow of this.game.arrows) {
+      let mesh = this.arrowViews.get(arrow);
+      if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
+      mesh.position.set(worldX(arrow.x + arrow.vx * blend), .55, worldZ(arrow.y + arrow.vy * blend));
+      mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
+    }
+    // Enemy bolts: dark, with a red tip so they stand out.
+    const bolts = new Set(this.game.bolts);
+    for (const [bolt, mesh] of this.boltViews) {
+      if (bolts.has(bolt)) continue;
+      this.scene.remove(mesh);
+      this.boltViews.delete(bolt);
+    }
+    for (const bolt of this.game.bolts) {
+      let mesh = this.boltViews.get(bolt);
+      if (!mesh) {
+        mesh = new THREE.Group();
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), this.boltLook);
+        shaft.rotation.z = Math.PI / 2;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(.08, .18, 6), this.boltTip);
+        tip.rotation.z = -Math.PI / 2;
+        tip.position.x = .32;
+        mesh.add(shaft, tip);
+        this.scene.add(mesh);
+        this.boltViews.set(bolt, mesh);
+      }
+      mesh.position.set(worldX(bolt.x + bolt.vx * blend), .6, worldZ(bolt.y + bolt.vy * blend));
+      mesh.rotation.y = Math.atan2(-bolt.vy, bolt.vx);
+    }
+  }
+
+  // A red line on the ground warns where a bowman is about to shoot.
+  drawWarnings() {
+    const aiming = this.game.enemies.filter(enemy => game.drawing(enemy) > 0);
+    while (this.warnings.length < aiming.length) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, .07), this.warnLook.clone());
+      mesh.rotation.x = -Math.PI / 2;
+      this.scene.add(mesh);
+      this.warnings.push(mesh);
+    }
+    const hero = this.game.hero;
+    this.warnings.forEach((mesh, index) => {
+      const enemy = aiming[index];
+      mesh.visible = Boolean(enemy) && this.playing;
+      if (!mesh.visible) return;
+      const fromX = worldX(enemy.x);
+      const fromZ = worldZ(enemy.y);
+      const toX = worldX(hero.x);
+      const toZ = worldZ(hero.y);
+      const length = Math.hypot(toX - fromX, toZ - fromZ);
+      mesh.position.set((fromX + toX) / 2, .03, (fromZ + toZ) / 2);
+      mesh.scale.set(length, 1 + game.drawing(enemy) * 2, 1);
+      mesh.rotation.z = Math.atan2(-(toZ - fromZ), toX - fromX);
+      mesh.material.opacity = .25 + game.drawing(enemy) * .55;
+    });
+  }
+
+  // Dots along the aim, bouncing off the walls, up to the first raider in the way.
+  drawGuide() {
+    this.dots.forEach(dot => { dot.visible = false; });
+    this.target.visible = false;
+    const aim = this.aim();
+    if (aim < 0 || !this.playing || this.game.phase !== "play") return;
+    const hero = this.game.hero;
+    let x = hero.x;
+    let y = hero.y - 10;
+    let vx = Math.cos(aim * Math.PI / 1800) * 12;
+    let vy = -Math.sin(aim * Math.PI / 1800) * 12;
+    let bounced = false;
+    const drift = reducedMotion.matches ? 0 : Math.floor(this.clock / 70) % 3;
+    let shown = 0;
+    for (let index = 1; index < 120 && shown < this.dots.length; index += 1) {
+      x += vx;
+      y += vy;
+      if (x < 4 || x > game.WIDTH - 4) { vx = -vx; bounced = true; }
+      if (y < 4) { vy = -vy; bounced = true; }
+      if (y > game.HEIGHT) break;
+      const struck = this.game.enemies.find(enemy => (enemy.x - x) ** 2 + (enemy.y - y) ** 2 < (enemy.radius + 4) ** 2);
+      if (struck) {
+        this.target.visible = true;
+        this.target.position.set(worldX(x), .03, worldZ(y));
+        break;
+      }
+      if (index % 3 !== drift) continue;
+      const dot = this.dots[shown++];
+      dot.visible = true;
+      dot.material = bounced ? this.afterLook : this.dotLook;
+      dot.material.opacity = hero.moving ? .3 : .7;
+      dot.scale.setScalar(1);
+      dot.position.set(worldX(x), .03, worldZ(y));
+    }
+  }
+
+  drawHero(delta) {
+    const hero = this.game.hero;
+    const { root, body, drawArm, stringGeometry, cape, nocked } = this.archer;
+    const still = reducedMotion.matches;
+    this.recoil = Math.max(0, this.recoil - delta / 110);
+    const target = hero.moving ? 0 : 1 - this.recoil;
+    this.pull += (target - this.pull) * Math.min(1, delta / 60);
+    this.cheer = Math.max(0, this.cheer - delta);
+    if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
+    root.position.x += (worldX(hero.x) - root.position.x) * Math.min(1, delta / 40);
+    root.position.z += (worldZ(hero.y) - root.position.z) * Math.min(1, delta / 40);
+    // Facing: where he runs, or the raider he shoots at.
+    const [dx, dy] = this.game.input;
+    const facing = hero.moving ? Math.atan2(-dy, dx) : hero.aim;
+    let turn = facing - Math.PI / 2 - root.rotation.y;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    root.rotation.y += turn * Math.min(1, delta / 70);
+    this.run = (this.run ?? 0) + (hero.moving && !still ? delta / 90 : 0);
+    root.position.y = hero.moving && !still ? Math.abs(Math.sin(this.run)) * .08 : this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0;
+    body.rotation.x = (hero.moving ? .18 : 0) + this.fall * 1.4 - this.recoil * .08;
+    // He blinks while he cannot be hurt again.
+    root.visible = hero.hurt === 0 || Math.floor(this.clock / 80) % 2 === 0 || !this.playing;
+    const back = .08 + this.pull * .22;
+    const points = stringGeometry.attributes.position;
+    points.setXYZ(0, 0, .96, -.42);
+    points.setXYZ(1, 0, .62, -.42 + back);
+    points.setXYZ(2, 0, .28, -.42);
+    points.needsUpdate = true;
+    drawArm.position.z = -.1 + this.pull * .14;
+    nocked.visible = !hero.moving && this.playing;
+    nocked.position.z = -.3 + this.pull * .2;
+    cape.rotation.x = .12 + (hero.moving ? .35 : 0) + (still ? 0 : Math.sin(this.clock / 300) * .06);
+  }
+
+  drawHud() {
+    const { hero, gate, wave, level, xp, next, score } = this.game;
+    element("hearts").innerHTML = Array.from({ length: game.HERO.hp }, (_, index) => `<span class="${index < hero.hp ? "" : "lost"}">♥</span>`).join("");
+    element("gateText").textContent = gate;
+    element("gateBar").style.width = `${gate / game.GATE_HP * 100}%`;
+    element("wave").textContent = `${wave}/${game.WAVES}`;
+    element("level").textContent = level;
+    element("xpBar").style.width = `${Math.min(1, xp / next) * 100}%`;
+    element("score").textContent = score.toLocaleString("en-US");
+  }
+
+  // ---------- Every frame ----------
+  frame(now) {
+    const delta = Math.min(100, now - this.last);
+    this.last = now;
+    this.clock += delta;
+    if (!this.game) return;
+    // A hit-stop holds the rules still; slow motion runs them at a quarter.
+    if (this.freeze > 0) this.freeze -= delta;
+    else if (this.playing && this.game.phase === "play") {
+      this.pendingTicks += delta * (this.slow > 0 ? .3 : 1);
+      const events = [];
+      let steps = 0;
+      while (this.pendingTicks >= TICK && this.game.phase === "play" && steps < 6) {
+        game.step(this.game, this.move(), events);
+        this.pendingTicks -= TICK;
+        steps += 1;
+      }
+      if (steps === 6) this.pendingTicks = 0;
+      events.forEach(event => this.play(event));
+      if (events.length) this.drawHud();
+    }
+    this.slow = Math.max(0, this.slow - delta);
+    if (this.actBlend < 1) {
+      this.actBlend = Math.min(1, this.actBlend + delta / 1200);
+      this.paintAct(this.act, this.actBlend);
+    }
+    this.syncEnemies(delta);
+    this.syncArrows();
+    this.drawWarnings();
+    this.drawGuide();
+    this.updateEffects(delta);
+    this.drawHero(delta);
+    for (const popup of this.popups) {
+      if (popup.life <= 0) continue;
+      popup.life -= delta;
+      popup.at.y += delta * .0012;
+      const point = this.toScreen(popup.at);
+      popup.element.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+      popup.element.style.opacity = Math.min(1, popup.life / 200);
+    }
+
+    const back = Math.max(1, .9 / this.camera.aspect);
+    const look = this.look.clone().setZ(this.look.z - (back - 1) * 1.6);
+    this.camera.position.copy(look).add(this.view.clone().sub(this.look).multiplyScalar(back));
+    this.scene.fog.near = 15 * back;
+    this.scene.fog.far = 32 * back;
+    this.camera.lookAt(look);
+    this.camera.zoom += ((this.slow > 0 ? 1.06 : 1) - this.camera.zoom) * .1;
+    this.camera.updateProjectionMatrix();
+    this.shake = Math.max(0, this.shake - delta / 600);
+    if (this.shake) {
+      this.camera.position.x += random(-.5, .5) * this.shake * .4;
+      this.camera.position.y += random(-.5, .5) * this.shake * .4;
+    }
+    for (const torch of this.torches) torch.flame.scale.y = 1 + Math.sin(this.clock / 90 + torch.light.position.x) * .15;
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+const arena = new ActionArena(element("arena"));
+element("help").textContent = matchMedia("(pointer: coarse)").matches
+  ? "Drag to move · tap to aim · stand still to shoot"
+  : "WASD to move · aim with the mouse · stand still to shoot";
+addEventListener("resize", () => arena.refresh());
+element("again").addEventListener("click", () => arena.newRun());
+globalThis.actionArena = arena;

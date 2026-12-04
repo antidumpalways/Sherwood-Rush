@@ -204,6 +204,7 @@ function soldierKit() {
     spike: new THREE.ConeGeometry(.03, .12, 5),
     cape: new THREE.BoxGeometry(.34, .5, .03),
     mace: new THREE.SphereGeometry(.07, 8, 6),
+    bow: new THREE.TorusGeometry(.3, .02, 5, 14, Math.PI),
     skin: toon({ color: 0xe2b48a }),
     steel: toon({ color: 0xa9b4bc }),
     darkSteel: toon({ color: 0x3a3f48 }),
@@ -221,7 +222,7 @@ function soldierKit() {
 
 // The uniform of each raider; bosses have their own.
 const UNIFORMS = {
-  raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x7a6650, keg: 0x6b4a2a,
+  raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x7a6650, keg: 0x6b4a2a, bowman: 0x4a3a5c,
   warlord: 0x2e2238, warden: 0x26282e, chief: 0x8a1f18
 };
 
@@ -313,6 +314,14 @@ function soldier(block) {
     for (const y of [-.08, .08]) keg.add(part(k.band, k.darkSteel, 0, y, 0));
     fuse = add(part(k.fuse, k.spark, 0, .66, .3));
     arms.forEach(arm => { arm.rotation.x = -.9; });
+  } else if (type === "bowman") {
+    // The Sheriff's bowmen shoot back.
+    add(part(k.hood, cloth, 0, .94, -.02));
+    const bow = part(k.bow, k.wood, 0, -.28, .1);
+    bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    arms[0].add(bow);
+    arms[0].rotation.x = -1.2;
+    top = 1.1;
   } else if (type === "warlord") {
     // The Sheriff: feathered hat and a gold chain of office.
     add(part(k.brim, k.black, 0, .9, 0));
@@ -1527,3 +1536,6 @@ if (webgl() && !new URLSearchParams(location.search).has("2d")) {
     }
   });
 }
+
+// The real-time prototype builds on this arena.
+export { Arena3D, soldier, worldX, worldZ, toon, inked, part, THREAT, outlineMaterial, flashOutline, reducedMotion };
