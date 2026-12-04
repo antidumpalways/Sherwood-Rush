@@ -129,7 +129,9 @@
       this.reset();
 
       this.input.on("pointerdown", pointer => {
-        if (!this.canAim()) return;
+        if (this.canSplit()) return this.split();
+        // A tap meant for the split that comes just late must not fire a new shot.
+        if (!this.canAim() || this.clock - this.volleyEnded < 400) return;
         audio.unlock();
         this.aiming = true;
         this.aimAt(pointer);
@@ -169,6 +171,7 @@
     }
 
     reset() {
+      this.landing = null;
       for (const views of [this.blockViews, this.pickupViews, this.arrowViews]) {
         views.forEach(view => view.root.destroy());
         views.clear();
@@ -183,6 +186,7 @@
       this.aiming = false;
       this.pending = 0;
       this.clock = 0;
+      this.volleyEnded = -1e9;
       this.speed = 1;
       this.fired = 0;
       this.waiting = false;
@@ -244,6 +248,29 @@
       return true;
     }
 
+    // While a held shot is in the air, one tap splits its lead arrow.
+    canSplit() {
+      return this.playing && this.state.phase === "flying" && this.state.landing && this.state.flying.length > 0;
+    }
+
+    split() {
+      if (this.canSplit()) this.land(this.state.tick);
+    }
+
+    // Saves the "land" input. It is played here at once; a lost answer is sent again until it is saved.
+    land(tick) {
+      const { state } = this;
+      const index = state.actions.length;
+      if (!sim.land(state, tick)) return;
+      this.landing = (async () => {
+        for (;;) {
+          if (await this.hooks.onCommit(["land", tick], index)) return true;
+          if (this.state !== state || !this.playing) return false;
+          await new Promise(resolve => setTimeout(resolve, 1500));
+        }
+      })();
+    }
+
     // Waits until the app has saved a move. False means the move must not be played.
     async commit(action) {
       const { state } = this;
@@ -257,12 +284,13 @@
     }
 
     async shoot() {
+      if (this.canSplit()) return this.split();
       if (!this.canAim()) return;
       const { state, angle } = this;
       this.aiming = false;
-      if (!await this.commit(["fire", angle])) return;
+      if (!await this.commit(["shoot", angle])) return;
       const arrows = state.arrows;
-      if (!sim.fire(state, angle)) return;
+      if (!sim.fire(state, angle, true)) return;
       this.fired = arrows;
       this.shownHits = 0;
       this.hooks.onChange();
@@ -456,6 +484,14 @@
       audio.play("heal");
     }
 
+    on_split(event) {
+      const x = event.x / UNIT;
+      const y = event.y / UNIT;
+      this.spray("star", x, y, 14);
+      this.announce("SPLIT!", y - 30, { x: Phaser.Math.Clamp(x, 50, WIDTH - 50), size: 22, color: "#ffd35c" });
+      audio.play("upgrade");
+    }
+
     on_pickup(event) {
       const x = event.x / UNIT;
       const y = event.y / UNIT;
@@ -589,7 +625,24 @@
           sim.step(this.state, events);
           this.pending -= TICK;
         }
-        events.forEach(event => this.handle(event));
+        const { state } = this;
+        if (state.phase === "flying") {
+          events.forEach(event => this.handle(event));
+        } else {
+          // The volley is over. What comes next waits until the server has the land input.
+          this.volleyEnded = this.clock;
+        if (state.landing) this.land(-1);
+          const landing = this.landing ?? Promise.resolve(true);
+          this.landing = null;
+          this.waiting = true;
+          this.waitingSince = this.clock;
+          landing.then(saved => {
+            if (!saved || this.state !== state) return;
+            this.waiting = false;
+            events.forEach(event => this.handle(event));
+            this.hooks.onChange();
+          });
+        }
         this.hooks.onChange();
       } else {
         this.pending = 0;
@@ -847,7 +900,7 @@
       this.drawArcher(x, facing, delta);
       this.quiver.setText(`×${state.phase === "flying" ? state.queued : state.arrows}`).x = x + (x > WIDTH - 70 ? -42 : 42);
       const saving = this.waiting && this.clock - this.waitingSince > 300;
-      this.speedText.setText(saving ? "SAVING…" : this.speed > 1 && state.phase === "flying" ? `▶▶ ×${this.speed}` : "");
+      this.speedText.setText(saving ? "SAVING…" : this.canSplit() ? "TAP TO SPLIT" : this.speed > 1 && state.phase === "flying" ? `▶▶ ×${this.speed}` : "");
       this.drawCombo(delta);
       this.drawGuide();
 

@@ -534,12 +534,13 @@
   }
 
   // For server runs the server must accept a move before it is played.
-  async function commitTurn(action) {
+  // The arena passes the index for an input it has already played here.
+  async function commitTurn(action, index = arena.state.actions.length) {
     if (!run.server) return true;
     const { id } = run;
     setNotice("");
     try {
-      await explorerRequest("turn", { runId: id, index: arena.state.actions.length, action, rules: sim.RULES });
+      await explorerRequest("turn", { runId: id, index, action, rules: sim.RULES });
       return true;
     } catch (error) {
       if (!arena.playing || run.id !== id) return false;

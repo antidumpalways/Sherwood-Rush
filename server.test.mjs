@@ -90,6 +90,28 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
   return { fake, origin, server, call, launch, join, saved, turn, play, act, key };
 }
 
+test('tembakan tertahan dan belahannya diverifikasi server', async () => {
+  const t = await setup();
+  const { body } = await t.join(t.key);
+  const state = (await t.saved(t.key)).state;
+  const send = async action => {
+    const index = state.actions.length;
+    assert.ok(sim.apply(state, action));
+    const result = await t.turn(t.key, body.runId, index, action);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body;
+  };
+  assert.equal((await send(['shoot', 820])).score, 0);
+  // Sebelum mendarat, tembakan lain ditolak.
+  assert.equal((await t.turn(t.key, body.runId, state.actions.length, ['fire', 900])).status, 400);
+  assert.equal((await send(['land', 12])).score, state.score);
+  // Jawaban yang hilang boleh dikirim ulang.
+  assert.equal((await t.turn(t.key, body.runId, state.actions.length - 1, ['land', 12])).status, 200);
+  await send(['shoot', 900]);
+  assert.equal((await send(['land', -1])).score, state.score);
+  assert.equal((await t.saved(t.key)).state.score, state.score);
+});
+
 test('semua file game disajikan', async () => {
   const t = await setup();
   for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js', '/arena3d.js', '/vendor/three.module.js']) {

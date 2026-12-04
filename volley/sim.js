@@ -16,7 +16,10 @@
   const SUBSTEPS = 3;
   const FIRE_GAP = 4;
   const MAX_VOLLEY_TICKS = 60 * 30;
-  const MAX_ACTIONS = 2000;
+  const MAX_ACTIONS = 4000;
+  // A split turns the lead arrow into three, fanned out by this much (cos and sin times 1000 of 15 degrees).
+  const SPLIT_COS = 966;
+  const SPLIT_SIN = 259;
   const LAUNCH_Y = HEIGHT - RADIUS;
   // Angles are in tenths of a degree.
   const MIN_ANGLE = 80;
@@ -67,7 +70,7 @@
     2: { name: "Champion", waves: 42, hp: 1.4, early: 6, bonus: 40000 }
   };
   // Raise this whenever a rule changes, so an outdated page cannot keep playing.
-  const RULES = 7;
+  const RULES = 8;
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
   // tough raises the health of every raider, and boss arrives with the last wave.
   const LEVELS = [
@@ -200,7 +203,7 @@
       waveLimit: 0, level: 0, won: false, bestVolley: 0, volleys: 0, talents: talentLevels(),
       stats: { keg: 0, shaman: 0, shield: 0, boss: 0 },
       boost: 0, pierce: 0, fire: 0, frost: 0, shields: 0, giant: false, banner: false, offers: [],
-      taken: [], mutator: "", cause: null, tier: null, bonus: VICTORY_BONUS
+      taken: [], mutator: "", cause: null, tier: null, bonus: VICTORY_BONUS, landing: false, splitAt: null
     };
   }
 
@@ -237,15 +240,41 @@
     return { vx: Math.round(Math.cos(radians) * STEP), vy: -Math.round(Math.sin(radians) * STEP) };
   }
 
-  function fire(state, angle) {
-    if (state.phase !== "aim" || !Number.isInteger(angle) || angle < MIN_ANGLE || angle > MAX_ANGLE) return false;
+  // A held shot ("shoot") waits for a "land" input that says whether and when the volley split.
+  function fire(state, angle, held = false) {
+    if (state.phase !== "aim" || state.landing || !Number.isInteger(angle) || angle < MIN_ANGLE || angle > MAX_ANGLE) return false;
     const aim = velocity(angle);
     Object.assign(state, {
-      phase: "flying", aimX: aim.vx, aimY: aim.vy,
+      phase: "flying", aimX: aim.vx, aimY: aim.vy, landing: held, splitAt: null,
       queued: state.arrows, tick: 0, volleyHits: 0, nextLaunchX: null, volleys: state.volleys + 1
     });
-    state.actions.push(["fire", angle]);
+    state.actions.push([held ? "shoot" : "fire", angle]);
     return true;
+  }
+
+  // Settles a held shot. A tick of -1 means no split; otherwise the lead arrow splits on that tick.
+  // The browser sends it when the player taps, or when the volley ends without a split.
+  function land(state, tick) {
+    if (!state.landing || !Number.isInteger(tick)) return false;
+    const split = tick !== -1;
+    if (split && (state.phase !== "flying" || tick < state.tick || tick >= MAX_VOLLEY_TICKS)) return false;
+    state.landing = false;
+    state.splitAt = split ? tick : null;
+    state.actions.push(["land", tick]);
+    return true;
+  }
+
+  function turn(vx, vy, sin) {
+    return { vx: Math.round((vx * SPLIT_COS - vy * sin) / 1000), vy: Math.round((vx * sin + vy * SPLIT_COS) / 1000) };
+  }
+
+  function split(state, events) {
+    const lead = state.flying[0];
+    if (!lead) return;
+    for (const sin of [SPLIT_SIN, -SPLIT_SIN]) {
+      state.flying.push({ ...lead, ...turn(lead.vx, lead.vy, sin), edge: 0 });
+    }
+    events?.push({ type: "split", x: lead.x, y: lead.y });
   }
 
   function touches(block, x, y) {
@@ -447,6 +476,7 @@
       state.queued -= 1;
       events?.push({ type: "launch" });
     }
+    if (state.splitAt === state.tick) split(state, events);
     state.tick += 1;
     for (const arrow of state.flying) {
       for (let part = 0; part < SUBSTEPS && !arrow.landed; part += 1) {
@@ -468,7 +498,7 @@
   }
 
   function choose(state, upgrade, events) {
-    if (state.phase !== "upgrade" || !state.offers.includes(upgrade)) return false;
+    if (state.phase !== "upgrade" || state.landing || !state.offers.includes(upgrade)) return false;
     const unlocked = completes(state, upgrade);
     if (!state.taken.includes(upgrade)) state.taken.push(upgrade);
     if (upgrade === "quiver") state.arrows += 3;
@@ -507,7 +537,10 @@
   // Plays one input to its end. The server uses this to follow a run shot by shot.
   function apply(state, action) {
     const [type, value] = Array.isArray(action) ? action : [];
-    const accepted = type === "fire" ? fire(state, value) : type === "upgrade" && choose(state, value);
+    const accepted = type === "fire" ? fire(state, value) : type === "shoot" ? fire(state, value, true)
+      : type === "land" ? land(state, value) : type === "upgrade" && choose(state, value);
+    // A held shot flies only once it has landed.
+    if (state.landing) return accepted;
     while (accepted && state.phase === "flying") step(state);
     return accepted;
   }
@@ -526,6 +559,6 @@
     CELL, COLS, ROWS, WIDTH, HEIGHT, RADIUS, PAD, PICKUP_RADIUS, LAUNCH_Y,
     MIN_ANGLE, MAX_ANGLE, UPGRADES, TALENTS, LEVELS, SYNERGIES, MUTATORS, MATCH_WAVES, VICTORY_BONUS, TIERS, RULES,
     createGame, createWave, mutatorFor, completes, offersFor, restore, stars, velocity, blockAt, multiplierFor,
-    fire, step, choose, apply, replay
+    fire, land, step, choose, apply, replay
   });
 })();

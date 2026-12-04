@@ -464,3 +464,58 @@ test('room tiers get harder and pay more', () => {
   assert.equal(sim.createGame('tier', { tier: 99 }).tier, null);
   assert.equal(sim.restore({ seed: 'old', phase: 'aim', wave: 3 }).bonus, sim.VICTORY_BONUS);
 });
+
+// Plays held shots the way the browser does: step, split on a tick, land with -1 when nobody split.
+function playSplit(seed, splitTick, turns = 12) {
+  const state = sim.createGame(seed);
+  for (let turn = 0; turn < turns && state.phase !== 'over'; turn++) {
+    if (state.phase === 'upgrade') assert.ok(sim.choose(state, state.offers[0]));
+    assert.ok(sim.fire(state, sweep(turn), true));
+    const at = splitTick(turn);
+    while (state.phase === 'flying') {
+      if (at !== null && state.tick === at && state.landing && state.flying.length) assert.ok(sim.land(state, at));
+      sim.step(state);
+    }
+    if (state.landing) assert.ok(sim.land(state, -1));
+  }
+  return state;
+}
+
+test('a split shot replays to the same score, and splitting adds arrows', () => {
+  const live = playSplit('split', turn => 10 + turn * 3);
+  assert.ok(live.actions.some(([type, tick]) => type === 'land' && tick >= 0));
+  assert.deepEqual(sim.replay('split', live.actions),
+    { score: live.score, wave: live.wave, over: live.phase === 'over', won: live.won });
+
+  const events = [];
+  const state = sim.createGame('fan');
+  sim.fire(state, 900, true);
+  for (let i = 0; i < 6; i++) sim.step(state);
+  const before = state.flying.length;
+  assert.ok(sim.land(state, state.tick));
+  sim.step(state, events);
+  assert.equal(events.filter(event => event.type === 'split').length, 1);
+  assert.ok(state.flying.length >= before + 2);
+});
+
+test('a held shot must land before anything else, and only once', () => {
+  const state = sim.createGame('held');
+  assert.ok(sim.apply(state, ['shoot', 900]));
+  assert.equal(state.phase, 'flying');
+  assert.equal(state.tick, 0);
+  assert.equal(sim.apply(state, ['fire', 900]), false);
+  assert.equal(sim.apply(state, ['land', 1.5]), false);
+  assert.equal(sim.apply(state, ['land', 999999]), false);
+  assert.ok(sim.apply(state, ['land', 8]));
+  assert.notEqual(state.phase, 'flying');
+  assert.equal(sim.apply(state, ['land', -1]), false);
+  assert.throws(() => sim.replay('held', [['land', -1]]), /Invalid replay/);
+  // Without a split the held shot plays exactly like a plain one.
+  const plain = sim.createGame('same');
+  const held = sim.createGame('same');
+  sim.apply(plain, ['fire', 700]);
+  sim.apply(held, ['shoot', 700]);
+  sim.apply(held, ['land', -1]);
+  assert.equal(held.score, plain.score);
+  assert.deepEqual(held.blocks, plain.blocks);
+});

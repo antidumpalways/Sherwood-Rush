@@ -413,6 +413,8 @@ class Arena3D {
     this.speedText = make("arena-speed");
     this.comboText = make("arena-combo");
     this.finger = make("arena-finger");
+    this.splitText = make("arena-split");
+    this.splitText.textContent = "TAP TO SPLIT";
     this.veil = make("arena-veil");
     this.danger = make("arena-danger");
     this.popups = Array.from({ length: 36 }, () => ({ element: make("arena-popup"), life: 0, at: new THREE.Vector3() }));
@@ -421,7 +423,12 @@ class Arena3D {
   bindInput() {
     const canvas = this.canvas;
     canvas.addEventListener("pointerdown", event => {
-      if (!this.canAim()) return;
+      if (this.canSplit()) {
+        this.split();
+        return;
+      }
+      // A tap meant for the split that comes just late must not fire a new shot.
+      if (!this.canAim() || this.clock - this.volleyEnded < 400) return;
       audio.unlock();
       this.aiming = true;
       canvas.setPointerCapture?.(event.pointerId);
@@ -450,8 +457,8 @@ class Arena3D {
     this.layer?.querySelectorAll(".arena-call").forEach(element => element.remove());
     this.popups?.forEach(popup => { popup.life = 0; popup.element.style.opacity = 0; });
     Object.assign(this, {
-      angle: 900, aiming: false, pending: 0, clock: 0, speed: 1, fired: 0, waiting: false, waitingSince: 0,
-      recoil: 0, pull: 0, slow: 0, cheer: 0, hurt: 0, fall: 0, shake: 0, lastBoom: -1000, shownHits: 0, flash: 0
+      angle: 900, aiming: false, pending: 0, clock: 0, volleyEnded: -1e9, speed: 1, fired: 0, waiting: false, waitingSince: 0,
+      landing: null, splitHint: 0, recoil: 0, pull: 0, slow: 0, cheer: 0, hurt: 0, fall: 0, shake: 0, lastBoom: -1000, shownHits: 0, flash: 0
     });
     this.previous = new Map();
     this.act = actFor(this.state);
@@ -501,6 +508,30 @@ class Arena3D {
     return true;
   }
 
+  // While a held shot is in the air, one tap splits its lead arrow.
+  canSplit() {
+    return this.playing && this.state.phase === "flying" && this.state.landing && this.state.flying.length > 0;
+  }
+
+  split() {
+    if (!this.canSplit()) return;
+    this.land(this.state.tick);
+  }
+
+  // Saves the "land" input. It is played here at once; a lost answer is sent again until it is saved.
+  land(tick) {
+    const { state } = this;
+    const index = state.actions.length;
+    if (!sim.land(state, tick)) return;
+    this.landing = (async () => {
+      for (;;) {
+        if (await this.hooks.onCommit(["land", tick], index)) return true;
+        if (this.state !== state || !this.playing) return false;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+    })();
+  }
+
   async commit(action) {
     const { state } = this;
     this.waiting = true;
@@ -512,12 +543,13 @@ class Arena3D {
   }
 
   async shoot() {
+    if (this.canSplit()) return this.split();
     if (!this.canAim()) return;
     const { state, angle } = this;
     this.aiming = false;
-    if (!await this.commit(["fire", angle])) return;
+    if (!await this.commit(["shoot", angle])) return;
     const arrows = state.arrows;
-    if (!sim.fire(state, angle)) return;
+    if (!sim.fire(state, angle, true)) return;
     this.fired = arrows;
     this.shownHits = 0;
     this.hooks.onChange();
@@ -641,6 +673,15 @@ class Arena3D {
   on_launch() {
     this.recoil = 1;
     audio.play("launch");
+  }
+
+  on_split(event) {
+    const x = worldX(event.x / UNIT);
+    const z = worldZ(event.y / UNIT);
+    this.ring(x, z, 0xffd35c, 1.2);
+    this.burst(x, z, this.goldLook, 12, { rise: true, height: .4, size: [.04, .08] });
+    this.announce("SPLIT!", event.y / UNIT - 30, { x: Math.max(50, Math.min(FIELD_W - 50, event.x / UNIT)), size: 22, color: "#ffd35c" });
+    audio.play("upgrade");
   }
 
   on_hit(event) {
@@ -1134,7 +1175,23 @@ class Arena3D {
         sim.step(state, events);
         this.pending -= TICK;
       }
-      events.forEach(event => this.handle(event));
+      if (state.phase === "flying") {
+        events.forEach(event => this.handle(event));
+      } else {
+        // The volley is over. What comes next waits until the server has the land input.
+        this.volleyEnded = this.clock;
+      if (state.landing) this.land(-1);
+        const landing = this.landing ?? Promise.resolve(true);
+        this.landing = null;
+        this.waiting = true;
+        this.waitingSince = this.clock;
+        landing.then(saved => {
+          if (!saved || this.state !== state) return;
+          this.waiting = false;
+          events.forEach(event => this.handle(event));
+          this.hooks.onChange();
+        });
+      }
       this.hooks.onChange();
     } else {
       this.pending = 0;
@@ -1254,6 +1311,10 @@ class Arena3D {
     } else {
       this.comboText.style.opacity = Math.max(0, Number(this.comboText.style.opacity || 0) - delta / 500);
     }
+
+    // While the split is ready, a hint pulses at the bottom of the field.
+    const ready = this.canSplit();
+    this.splitText.style.opacity = ready ? .75 + (reducedMotion.matches ? 0 : Math.sin(this.clock / 140) * .25) : 0;
 
     // A finger shows the first drag of a run.
     const teaching = this.canAim() && state.wave === 1 && !this.aiming;
