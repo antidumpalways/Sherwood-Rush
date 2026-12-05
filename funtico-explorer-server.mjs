@@ -24,6 +24,10 @@ const assets = {
   '/vendor/phaser.min.js': ['vendor/phaser.min.js', 'text/javascript; charset=utf-8'],
   '/arena3d.js': ['arena3d.js', 'text/javascript; charset=utf-8'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript; charset=utf-8'],
+  // Real-time prototype, opened directly at /action.html.
+  '/action.html': ['action.html', 'text/html; charset=utf-8'],
+  '/action.js': ['action.js', 'text/javascript; charset=utf-8'],
+  '/action-sim.js': ['action-sim.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };

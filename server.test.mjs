@@ -114,7 +114,7 @@ test('tembakan tertahan dan belahannya diverifikasi server', async () => {
 
 test('semua file game disajikan', async () => {
   const t = await setup();
-  for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js', '/arena3d.js', '/vendor/three.module.js']) {
+  for (const path of ['/', '/styles.css', '/sim.js', '/art.js', '/audio.js', '/arena.js', '/app.js', '/sherwood.svg', '/vendor/phaser.min.js', '/arena3d.js', '/vendor/three.module.js', '/action.html', '/action.js', '/action-sim.js']) {
     const response = await fetch(`${t.origin}${path}`, { headers: { Connection: 'close' } });
     assert.equal(response.status, 200, path);
     assert.ok((await response.arrayBuffer()).byteLength > 100, path);
