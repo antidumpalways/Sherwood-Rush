@@ -106,6 +106,7 @@
   // Screens opened earlier wait for it instead of reporting that Funtico is missing.
   let explorerReady = Promise.resolve();
   let launchError = "";
+  let launchHint = "";
   let sessionKey;
   let roomsRequest = 0;
   let competitionRequest = 0;
@@ -467,6 +468,19 @@
       }));
       section.append(heading, blurb, list);
       return section;
+    }));
+    // Every upgrade a run can offer, so players can plan before they play.
+    element("perkList").replaceChildren(...globalThis.ActionSim.PERKS.map(perk => {
+      const item = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = perk.name;
+      const levels = document.createElement("span");
+      levels.className = "pips";
+      levels.textContent = perk.max > 3 ? "repeatable" : `up to ${ROMAN[perk.max - 1] ?? perk.max}`;
+      const detail = document.createElement("small");
+      detail.textContent = perk.text;
+      item.append(title, levels, detail);
+      return item;
     }));
   }
 
@@ -891,13 +905,39 @@
     return sessionKey ? `${url}#s=${sessionKey}` : url;
   }
 
+  // Funtico adds ?token=... to the game link. A link that already has a query can end up as
+  // "?skip_menu=1?token=...", so the token is looked for anywhere in the address.
+  const TOKEN_NAMES = ["token", "userToken", "user_token", "access_token", "authToken"];
+  const TOKEN_PATTERN = new RegExp(`[?&#](?:${TOKEN_NAMES.join("|")})=([^&#?]+)`);
+
+  function findLaunchToken(url) {
+    for (const name of TOKEN_NAMES) {
+      const value = url.searchParams.get(name);
+      if (value && !value.includes("?")) return value;
+    }
+    const match = TOKEN_PATTERN.exec(url.href);
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  function cleanLaunchUrl(url) {
+    let href = url.href.replace(new RegExp(`([?&])(?:${TOKEN_NAMES.join("|")})=[^&#?]*&?`, "g"), "$1");
+    href = href.replace(/[?&]+(#|$)/, "$1");
+    return href;
+  }
+
   async function prepareExplorer() {
     const carried = takeCarriedSession();
     const launchUrl = new URL(location.href);
-    const token = launchUrl.searchParams.get("token");
-    if (launchUrl.searchParams.has("token")) {
-      launchUrl.searchParams.delete("token");
-      history.replaceState(null, "", launchUrl);
+    const token = findLaunchToken(launchUrl);
+    if (token) {
+      try {
+        history.replaceState(null, "", cleanLaunchUrl(launchUrl));
+      } catch {
+        // Some frames refuse address changes; the token then stays in the address.
+      }
+    } else {
+      // Shown on the Rooms screen, so a missing sign-in can be reported. Names only, never values.
+      launchHint = `No Funtico sign-in in the game address (address has: ${[...launchUrl.searchParams.keys()].join(", ") || "nothing"}).`;
     }
     if (launchUrl.protocol === "file:") return;
     try {
@@ -919,7 +959,7 @@
           if (carried) session(carried);
         }
         if (!sessionKey) {
-          showLobbyStatus("Open Sherwood Volley from Funtico to play Rooms.");
+          showLobbyStatus(`Open Sherwood Volley from Funtico to play Rooms. ${launchHint}`.trim());
           return;
         }
       }
@@ -1141,7 +1181,7 @@
     await explorerReady;
     if (request !== roomsRequest) return;
     if (!platformReady) {
-      roomStatus.textContent = launchError || "Open Sherwood Volley from Funtico to see available rooms.";
+      roomStatus.textContent = launchError || `Open Sherwood Volley from Funtico to see available rooms. ${launchHint}`.trim();
       return;
     }
     try {
