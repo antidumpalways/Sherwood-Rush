@@ -985,7 +985,7 @@
       const { state, over, failed, roomName } = pendingRoom;
       element("resumeRoomText").textContent = over
         ? `${roomName}: score ${scoreFormat.format(state.score)} is waiting to be sent.`
-        : `Unfinished room: ${roomName} · wave ${state.wave}/${state.waveLimit} · ${scoreFormat.format(state.score)} points.`;
+        : `Unfinished room: ${roomName} · wave ${state.wave}/${state.waveLimit ?? globalThis.ActionSim.WAVES} · ${scoreFormat.format(state.score)} points.`;
       element("resumeRoomButton").textContent = over ? "SEND SCORE" : "RESUME";
       element("endRoomButton").hidden = over;
       element("discardRoomButton").hidden = !failed;
