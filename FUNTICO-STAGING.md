@@ -12,6 +12,10 @@ Untuk hosting, sertakan `funtico-launch-server.mjs`, `funtico-explorer-server.mj
 
 Setelah URL HTTPS tersedia, gunakan URL tersebut pada **Game Links → Default** di Funtico staging dan buka game dari portal untuk memverifikasi peluncuran dengan akun tester. Uji Practice, lalu masuk Rooms, selesaikan satu run, dan cek hasil. Pastikan juga dua akun di room yang sama mendapat susunan musuh yang sama: server membuat seed dari `EventId`, dan anggapan bahwa `EventId` dipakai bersama oleh pemain satu room belum diverifikasi.
 
+## Mode real-time
+
+Gameplay utama sekarang real-time (`volley/action.html`, aturan di `volley/action-sim.js`). Rooms dan Daily memakai mode ini: browser mengirim input pemain sekitar sekali per detik, dan server memainkan ulang input itu dengan seed yang sama, jadi skor dihitung server. Turn-based lama tetap ada sebagai **Classic**. Run turn-based yang belum selesai tetap bisa dilanjutkan.
+
 ## Penyimpanan dan batas
 
 - Run room yang belum selesai disimpan di folder `data` (satu file per pemain). Ubah dengan `DATA_DIR`. Folder ini harus tetap ada setelah restart dan deploy; di hosting dengan disk sementara, pasang volume permanen.

@@ -131,7 +131,8 @@ class ActionArena extends Arena3D {
   }
 
   // ---------- A run ----------
-  newRun() {
+  // A new practice run, or a saved one (from the server) when a state is given.
+  newRun(saved) {
     this.reset();
     for (const view of this.enemyViews.values()) this.scene.remove(view.group);
     for (const item of this.dying) this.scene.remove(item.view.group);
@@ -139,20 +140,23 @@ class ActionArena extends Arena3D {
     this.enemyViews.clear();
     this.dying = [];
     this.boltViews.clear();
-    this.game = game.createGame(`run-${Date.now()}`);
+    // A guest's daily run uses the seed in the address; practice gets a new one each time.
+    const seed = new URLSearchParams(location.search).get("seed");
+    this.game = saved ? structuredClone(saved) : game.createGame(seed ? `guest-${seed.slice(0, 40)}` : `run-${Date.now()}`);
     this.pendingTicks = 0;
     this.freeze = 0;
     this.slowTime = 0;
-    this.act = 0;
-    this.actNow = 0;
-    this.actFrom = 0;
+    this.act = Math.max(0, Math.min(2, Math.floor((this.game.wave - 1) / 5)));
+    this.actNow = this.act;
+    this.actFrom = this.act;
     this.actBlend = 1;
-    this.paintAct(0, 1);
+    this.paintAct(this.act, 1);
     this.playing = true;
     element("overSheet").classList.remove("open");
     element("levelSheet").classList.remove("open");
     this.drawHud();
-    if (this.musicOn) audio.music(0);
+    if (this.musicOn) audio.music(this.act);
+    if (this.game.phase === "level") this.showPerks();
   }
 
   // ---------- Events from the rules ----------
@@ -316,6 +320,7 @@ class ActionArena extends Arena3D {
       element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${wave}/${game.WAVES} · ${kills} raiders · level ${level}`;
       element("overSheet").classList.add("open");
       element("again").focus();
+      this.onOver?.();
     }, 1200);
   }
 
@@ -635,5 +640,144 @@ element("help").textContent = matchMedia("(pointer: coarse)").matches
   ? "Drag to move · tap to aim · stand still to shoot"
   : "WASD to move · aim with the mouse · stand still to shoot";
 addEventListener("resize", () => arena.refresh());
-element("again").addEventListener("click", () => arena.newRun());
 globalThis.actionArena = arena;
+
+// ---------- Daily and Rooms: the server plays the same inputs and keeps the score ----------
+const params = new URLSearchParams(location.search);
+const mode = ["daily", "room"].includes(params.get("mode")) ? params.get("mode") : "practice";
+const online = { runId: null, sync: { tick: 0, sent: 0 }, busy: null, ended: false };
+const SYNC_EVERY = 1000;
+
+function sessionKey() {
+  try {
+    return sessionStorage.getItem("sherwood-volley-session");
+  } catch {
+    return null;
+  }
+}
+
+async function request(action, data) {
+  const key = sessionKey();
+  const response = await fetch(`/api/explorer/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    throw Object.assign(new Error(result?.error || "No connection."), { fromServer: Boolean(result?.error), data: result, status: response.status });
+  }
+  return result;
+}
+
+// A sheet with one message and a way back to the lobby.
+function stopWith(title, text) {
+  arena.playing = false;
+  element("levelSheet").classList.remove("open");
+  element("overTitle").textContent = title;
+  element("overText").textContent = text;
+  element("overSheet").classList.add("open");
+}
+
+// The run as the server has it.
+async function loadRun() {
+  const view = mode === "daily"
+    ? await request("daily-start", { rules: globalThis.VolleySim.RULES })
+    : (await request("run", {})).run;
+  if (!view) throw Object.assign(new Error("This run is already closed."), { fromServer: true });
+  if (view.kind !== "action") throw Object.assign(new Error("This run belongs to the classic game. Finish it from the lobby."), { fromServer: true });
+  if (view.rules !== game.RULES) throw Object.assign(new Error("The game was updated. Reopen Sherwood Volley from Funtico; your run is saved."), { fromServer: true });
+  online.runId = view.runId;
+  online.sync = { tick: view.state.tick, sent: 0 };
+  arena.newRun(view.state);
+  return view;
+}
+
+// Sends the inputs played since the last answer. One request at a time.
+function flush() {
+  if (!online.runId) return Promise.resolve();
+  if (online.busy) return online.busy;
+  const state = arena.game;
+  const { tick, sent } = online.sync;
+  if (state.tick === tick && state.inputs.length === sent) return Promise.resolve();
+  const upto = state.tick;
+  const count = state.inputs.length;
+  online.busy = request("ticks", { runId: online.runId, rules: game.RULES, from: tick, upto, inputs: state.inputs.slice(sent, count) })
+    .then(result => {
+      online.sync = { tick: upto, sent: count };
+      online.last = result;
+    })
+    .catch(async error => {
+      if (error.data?.resync) {
+        // The server's run is the real one; play on from there.
+        await loadRun().catch(() => {});
+      } else if (error.data?.outdated || error.status === 401) {
+        stopWith("Run saved", error.message);
+      }
+      throw error;
+    })
+    .finally(() => { online.busy = null; });
+  return online.busy;
+}
+
+// After the last raider or the last heart: send everything, then the score.
+async function finishOnline() {
+  if (online.ended) return;
+  const text = element("overText");
+  const base = text.textContent;
+  text.textContent = `${base} · saving…`;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    try {
+      await flush();
+      if (arena.game.tick === online.sync.tick && arena.game.inputs.length === online.sync.sent) break;
+    } catch (error) {
+      if (error.fromServer && !error.data?.resync) break;
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  }
+  try {
+    if (mode === "room") {
+      const result = await request(online.last?.over ? "finish" : "end", { runId: online.runId });
+      online.ended = true;
+      const rank = result.rank ? ` · room rank #${result.rank}${result.ranking === "pending" ? " (provisional)" : ""}` : "";
+      text.textContent = `Score ${result.score.toLocaleString("en-US")} sent to Funtico${rank}.`;
+    } else {
+      if (!online.last?.over) await request("end", { runId: online.runId });
+      online.ended = true;
+      const status = await request("daily", {});
+      text.textContent = `Daily score ${(status.entry?.score ?? arena.game.score).toLocaleString("en-US")}${status.rank ? ` · rank #${status.rank} of ${status.players}` : ""}. Come back tomorrow!`;
+    }
+  } catch (error) {
+    text.textContent = error.fromServer ? error.message : "No connection. Your run is saved; send the score from the lobby.";
+  }
+}
+
+const again = element("again");
+if (mode === "practice") {
+  if (params.get("seed")) element("tag").textContent = "DAILY · UNRANKED";
+  again.addEventListener("click", () => arena.newRun());
+} else {
+  again.textContent = "Back to lobby";
+  again.addEventListener("click", () => { location.href = "./"; });
+  element("tag").textContent = mode === "daily" ? "DAILY CHALLENGE" : "ROOM MATCH";
+  arena.playing = false;
+  element("help").textContent = "Loading your run…";
+  arena.onOver = () => void finishOnline();
+  if (!sessionKey()) {
+    stopWith("Open from Funtico", "Open Sherwood Volley from Funtico to play Daily and Rooms. Practice is free from the lobby.");
+  } else {
+    loadRun().then(view => {
+      element("help").textContent = matchMedia("(pointer: coarse)").matches
+        ? "Drag to move · tap to aim · stand still to shoot"
+        : "WASD to move · aim with the mouse · stand still to shoot";
+      if (view.over || arena.game.phase === "over") {
+        stopWith("Run finished", `Score ${arena.game.score.toLocaleString("en-US")}`);
+        void finishOnline();
+      }
+    }).catch(error => stopWith("Could not load the run", error.fromServer ? error.message : "No connection. Your run is saved; try again from the lobby."));
+    setInterval(() => { if (arena.game.phase !== "over") flush().catch(() => {}); }, SYNC_EVERY);
+    // Leaving the page sends what is left, so a closed tab loses as little as possible.
+    addEventListener("pagehide", () => { flush().catch(() => {}); });
+  }
+}

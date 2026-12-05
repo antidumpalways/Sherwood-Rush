@@ -7,7 +7,7 @@ const boardSize = 10;
 const dayOf = time => new Date(time).toISOString().slice(0, 10);
 const dayBefore = date => dayOf(Date.parse(`${date}T00:00:00Z`) - 24 * 60 * 60 * 1000);
 
-export function createDailyBoard({ store, dataDir, seedSecret, sim, log }) {
+export function createDailyBoard({ store, dataDir, seedSecret, sim, log, actionGame }) {
   // One file of entries per day.
   const boards = createRunStore(dataDir && join(dataDir, 'daily'), log);
   const keyFor = playerId => createHash('sha256').update(`daily:${playerId}`).digest('hex');
@@ -69,7 +69,9 @@ export function createDailyBoard({ store, dataDir, seedSecret, sim, log }) {
         ({ rank: index + 1, name, score, wave, won, you: key === keyFor(player.playerId) })),
       done: Boolean(run?.done),
       run: run && !run.done
-        ? { runId: run.id, roomName: 'Daily', rules: sim.RULES, over: false, failed: false, state: sim.restore(run.state) }
+        ? run.kind === 'action'
+          ? { runId: run.id, roomName: 'Daily', kind: 'action', rules: globalThis.ActionSim.RULES, over: false, failed: false, state: run.state }
+          : { runId: run.id, roomName: 'Daily', rules: sim.RULES, over: false, failed: false, state: sim.restore(run.state) }
         : null
     };
   }
@@ -83,7 +85,9 @@ export function createDailyBoard({ store, dataDir, seedSecret, sim, log }) {
     if (dailyRun && !dailyRun.done) save(player, { ...dailyRun, ended: true });
     const run = {
       id: randomUUID(), date, roomName: 'Daily', ended: false, failed: 0, done: false,
-      state: sim.createGame(seedFor(date), { waveLimit: sim.MATCH_WAVES, mutator: sim.mutatorFor(date) })
+      ...(actionGame
+        ? { kind: 'action', state: actionGame(seedFor(date)) }
+        : { state: sim.createGame(seedFor(date), { waveLimit: sim.MATCH_WAVES, mutator: sim.mutatorFor(date) }) })
     };
     store.update(player.playerId, { dailyRun: run });
     return run;

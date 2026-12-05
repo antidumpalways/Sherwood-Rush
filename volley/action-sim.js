@@ -392,8 +392,35 @@
     return events;
   }
 
+  // Plays logged inputs forward until `upto`, the way a server checks a run.
+  // Entries are [tick, dx, dy, aim] or [tick, "perk", id], in the order the browser recorded them.
+  // Returns false when they do not fit the run; the state may then be partly advanced.
+  function replay(state, entries, upto) {
+    if (!Array.isArray(entries) || !Number.isSafeInteger(upto)) return false;
+    let index = 0;
+    while (state.phase !== "over") {
+      const entry = entries[index];
+      if (state.phase === "level") {
+        if (!Array.isArray(entry) || entry[1] !== "perk" || entry[0] !== state.tick) break;
+        if (!choose(state, entry[2])) return false;
+        index += 1;
+        continue;
+      }
+      if (state.tick >= upto) break;
+      let move = state.input;
+      if (Array.isArray(entry) && entry[0] === state.tick && entry[1] !== "perk") {
+        if (entry.length !== 4 || !entry.every(Number.isFinite)) return false;
+        move = entry.slice(1);
+        index += 1;
+      }
+      step(state, move);
+    }
+    // Every entry must have been used, unless the run ended first.
+    return state.phase === "over" || index === entries.length;
+  }
+
   globalThis.ActionSim = Object.freeze({
-    WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, KINDS, PERKS, BOSS_NAMES,
-    createGame, step, choose, drawing
+    RULES: 1, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, KINDS, PERKS, BOSS_NAMES,
+    createGame, step, choose, drawing, replay
   });
 })();

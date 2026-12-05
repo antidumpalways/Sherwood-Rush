@@ -522,6 +522,11 @@
   }
 
   function startServerRun(view, mode = "room") {
+    // Real-time runs are played on their own page, which loads the run from the server.
+    if (view.kind === "action") {
+      location.href = `action.html?mode=${mode === "ranked" ? "daily" : "room"}`;
+      return;
+    }
     if (mode === "room") pendingRoom = null;
     beginRun({ mode, id: view.runId, name: view.roomName }, view.state.seed, { state: view.state });
   }
@@ -787,11 +792,12 @@
     element("dailyDate").textContent = `DAILY CHALLENGE · ${today()}`;
     element("dailyBoard").replaceChildren();
     showStreak(streakCount());
-    showRule(sim.mutatorFor(today()));
+    // Daily rules belong to the classic game; the real-time daily has none.
+    showRule(null);
     renderMissions();
     play.disabled = false;
     play.textContent = "PLAY TODAY'S RUN";
-    status.textContent = "30 waves, the same for every guest. Open from Funtico to join the leaderboard.";
+    status.textContent = "15 real-time waves, the same for every guest. Open from Funtico to join the leaderboard.";
     showPanel("dailyScreen");
     element("dailyTitle").focus({ preventScroll: true });
     await explorerReady;
@@ -802,12 +808,12 @@
       const result = await explorerRequest("daily", {});
       if (request !== dailyRequest) return;
       showStreak(result.streak);
-      showRule(result.mutator?.id);
+      showRule(null);
       play.disabled = result.done;
       play.textContent = result.done ? "PLAYED TODAY" : result.run ? "CONTINUE TODAY'S RUN" : "PLAY TODAY'S RUN";
       status.textContent = result.entry
         ? `Your score ${scoreFormat.format(result.entry.score)} · rank #${result.rank} of ${result.players}. A new siege starts at 00:00 UTC.`
-        : "One ranked run per day. 30 waves, the same for everyone.";
+        : "One ranked run per day. 15 real-time waves, the same for everyone.";
       element("dailyBoard").replaceChildren(...result.board.map(entry => {
         const item = document.createElement("li");
         item.classList.toggle("you", entry.you);
@@ -829,7 +835,8 @@
     await explorerReady;
     if (busy || arena.playing) return;
     if (!platformReady) {
-      startSolo("daily");
+      // Guests play today's field unranked.
+      location.href = `action.html?seed=daily-${today()}`;
       return;
     }
     busy = true;
@@ -935,9 +942,9 @@
       element("resumeSoloText").textContent = `Saved ${modeName(savedSolo)} run · ${level ? `level ${level} · ` : ""}wave ${wave} · ${scoreFormat.format(score)} points`;
     }
     const cleared = Object.keys(progress.stars).length;
-    element("campaignHint").textContent = cleared ? `${cleared} of ${sim.LEVELS.length} cleared` : `${sim.LEVELS.length} levels`;
+    element("campaignHint").textContent = cleared ? `Turn-based · ${cleared}/${sim.LEVELS.length}` : "Turn-based levels";
     const streak = streakCount();
-    element("dailyHint").textContent = streak ? `${streak}-day streak` : "Challenge & missions";
+    element("dailyHint").textContent = streak ? `${streak}-day streak` : "One ranked run a day";
   }
 
   async function refreshPending() {
@@ -965,7 +972,7 @@
       pendingRoom = view;
       if (!view) {
         showLobbyStatus("This run is already closed.");
-      } else if (view.rules !== sim.RULES) {
+      } else if (view.rules !== (view.kind === "action" ? globalThis.ActionSim.RULES : sim.RULES)) {
         showLobbyStatus("The game was updated. Reopen Sherwood Volley from Funtico; your run is saved.");
       } else if (action === "resume" && !view.over) {
         resumed = view;

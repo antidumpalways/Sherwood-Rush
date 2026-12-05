@@ -5,10 +5,20 @@ import { createServer } from 'node:http';
 import { createDailyBoard } from './funtico-daily.mjs';
 import { createRunStore } from './funtico-run-store.mjs';
 import './volley/sim.js';
+import './volley/action-sim.js';
 
 // The browser and the server run the same rules. The server plays every shot itself,
 // so a score is never taken from the browser.
 const sim = globalThis.VolleySim;
+// The real-time game. The browser sends its inputs and the server plays them again.
+const live = globalThis.ActionSim;
+// How many ticks one request may move a run forward (two minutes).
+const maxTicksPerRequest = 60 * 120;
+
+// A new real-time run. The server keeps no input log; it has already played them.
+export function actionGame(seed) {
+  return { ...live.createGame(seed), inputs: [] };
+}
 
 const host = '127.0.0.1';
 const port = 4174;
@@ -24,7 +34,7 @@ const assets = {
   '/vendor/phaser.min.js': ['vendor/phaser.min.js', 'text/javascript; charset=utf-8'],
   '/arena3d.js': ['arena3d.js', 'text/javascript; charset=utf-8'],
   '/vendor/three.module.js': ['vendor/three.module.js', 'text/javascript; charset=utf-8'],
-  // Real-time prototype, opened directly at /action.html.
+  // The real-time game, opened from the lobby.
   '/action.html': ['action.html', 'text/html; charset=utf-8'],
   '/action.js': ['action.js', 'text/javascript; charset=utf-8'],
   '/action-sim.js': ['action-sim.js', 'text/javascript; charset=utf-8'],
@@ -46,7 +56,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start'];
+const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Volley from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -64,6 +74,9 @@ function isOver(run) {
 
 // What the browser needs to continue a run.
 function runView(run) {
+  if (run?.kind === 'action') {
+    return { runId: run.id, roomName: run.roomName, kind: 'action', rules: live.RULES, over: isOver(run), failed: run.failed > 0, state: run.state };
+  }
   return run ? {
     runId: run.id, roomName: run.roomName, rules: sim.RULES,
     over: isOver(run), failed: run.failed > 0, state: sim.restore(run.state)
@@ -145,7 +158,7 @@ async function listRooms(sdk) {
 
 export function createExplorerServer(sdk, playerId, {
   publicOrigin = origin, authenticate, allowPlayrEntry = process.env.FUNTICO_ALLOW_PLAYR_ENTRY === 'true',
-  seedSecret = randomUUID(), dataDir, maxSessions = 5000, log = logFailure
+  seedSecret = randomUUID(), dataDir, maxSessions = 5000, log = logFailure, realTime = true
 } = {}) {
   // Players who share a room event get the same waves.
   const roomSeed = eventId => createHmac('sha256', seedSecret).update(String(eventId)).digest('hex').slice(0, 32);
@@ -154,7 +167,7 @@ export function createExplorerServer(sdk, playerId, {
   // Oldest first: a session moves to the end whenever it is used.
   const sessions = new Map();
   const store = createRunStore(dataDir, log);
-  const daily = createDailyBoard({ store, dataDir, seedSecret, sim, log });
+  const daily = createDailyBoard({ store, dataDir, seedSecret, sim, log, actionGame: realTime ? actionGame : null });
   const joining = new Set();
   const submitting = new Set();
   let launchesInFlight = 0;
@@ -225,7 +238,9 @@ export function createExplorerServer(sdk, playerId, {
       const run = {
         id: randomUUID(), roomName: room.name, ended: false, failed: 0,
         session: { EventId: session.EventId, SessionOrMatchId: session.SessionOrMatchId },
-        state: sim.createGame(roomSeed(session.EventId), { waveLimit: sim.MATCH_WAVES, tier: room.tier })
+        ...(realTime
+          ? { kind: 'action', state: actionGame(roomSeed(session.EventId)) }
+          : { state: sim.createGame(roomSeed(session.EventId), { waveLimit: sim.MATCH_WAVES, tier: room.tier }) })
       };
       store.update(playerId, { activeRun: run, hold: undefined });
       sendJson(response, 200, runView(run));
@@ -346,7 +361,7 @@ export function createExplorerServer(sdk, playerId, {
       return sendJson(response, 200, runView(run));
     }
 
-    const body = await readJson(request);
+    const body = await readJson(request, action === 'ticks' ? 65_536 : 1024);
     if (typeof body?.runId !== 'string') {
       return sendJson(response, 400, { error: 'The run ID is invalid.' });
     }
@@ -371,9 +386,30 @@ export function createExplorerServer(sdk, playerId, {
       return sendJson(response, 200, result);
     }
 
+    if (action === 'ticks') {
+      if (body.rules !== live.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
+      const run = current ?? today;
+      if (run?.kind !== 'action') return sendJson(response, 409, { error: goneMessage, resync: true });
+      const saved = state => ({ accepted: true, tick: state.tick, over: state.phase === 'over', won: state.won, score: state.score });
+      const { from, upto, inputs } = body;
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(upto) || upto < from || upto - from > maxTicksPerRequest || !Array.isArray(inputs)) {
+        return sendJson(response, 400, { error: 'The run data is invalid.' });
+      }
+      // Already played: the first answer was lost, or the run has ended.
+      if (isOver(run) || run.done || (from < run.state.tick && upto <= run.state.tick)) return sendJson(response, 200, saved(run.state));
+      if (from !== run.state.tick) return sendJson(response, 409, { error: 'This run moved on. The saved position was loaded.', resync: true });
+      const state = structuredClone(run.state);
+      if (!live.replay(state, inputs, upto)) return sendJson(response, 400, { error: 'This move is not allowed.', resync: true });
+      state.inputs = [];
+      if (current) store.update(playerId, { activeRun: { ...run, state } });
+      else daily.save(player, { ...run, state });
+      return sendJson(response, 200, saved(state));
+    }
+
     if (action === 'turn') {
       if (body.rules !== sim.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
       const run = current ?? (today?.done ? undefined : today);
+      if (run?.kind === 'action') return sendJson(response, 409, { error: goneMessage, resync: true });
       // The last shot of a finished daily run may be sent again.
       const finished = today?.done && body.index === today.state.actions.length - 1
         && JSON.stringify(body.action) === JSON.stringify(today.state.actions[body.index]);

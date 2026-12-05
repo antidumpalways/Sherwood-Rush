@@ -52,7 +52,7 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
   };
   const origin = `http://127.0.0.1:${++port}`;
   const server = createExplorerServer(null, null, {
-    publicOrigin: origin, allowPlayrEntry: true, seedSecret: 'secret', log: () => {},
+    publicOrigin: origin, allowPlayrEntry: true, seedSecret: 'secret', log: () => {}, realTime: false,
     async authenticate(token) { return { sdk, playerId: token }; },
     ...options
   });
@@ -496,4 +496,84 @@ test('daily: run kemarin yang belum selesai tetap dihitung, versi lama ditolak',
   assert.notEqual(second.body.state.seed, first.body.state.seed);
   assert.equal((await t.turn(next, first.body.runId, 1, ['fire', 900])).status, 409);
   assert.equal((await dailyOf(t, next)).streak, 1);
+});
+
+// ---------- Real-time ----------
+const live = globalThis.ActionSim;
+// A simple player: walks left and right, aims automatically, takes the first perk.
+function playTicks(state, ticks) {
+  const end = state.tick + ticks;
+  while (state.phase !== 'over' && state.tick < end) {
+    if (state.phase === 'level') { live.choose(state, state.offers[0]); continue; }
+    const side = Math.floor(state.tick / 120) % 2 ? 10 : -10;
+    live.step(state, [state.tick % 240 < 60 ? side : 0, 0, state.tick % 600 < 300 ? -1 : 900]);
+  }
+}
+async function sendTicks(t, key, runId, state, sync, extra = {}) {
+  const result = await t.call('ticks', {
+    runId, rules: live.RULES, from: sync.tick, upto: state.tick, inputs: state.inputs.slice(sync.sent), ...extra
+  }, key);
+  if (result.status === 200) Object.assign(sync, { tick: state.tick, sent: state.inputs.length });
+  return result;
+}
+
+test('real-time: server memutar ulang input dan mengirim skornya sendiri', async () => {
+  const t = await setup({ realTime: true });
+  const { body } = await t.join(t.key);
+  assert.equal(body.kind, 'action');
+  assert.equal(body.rules, live.RULES);
+  const state = structuredClone(body.state);
+  const sync = { tick: 0, sent: 0 };
+  let last;
+  while (state.phase !== 'over') {
+    playTicks(state, 90);
+    last = await sendTicks(t, t.key, body.runId, state, sync);
+    assert.equal(last.status, 200, JSON.stringify(last.body));
+    assert.equal(last.body.tick, state.tick);
+    assert.equal(last.body.score, state.score);
+  }
+  assert.equal(last.body.over, true);
+  // A lost answer may be sent again.
+  assert.equal((await t.call('ticks', { runId: body.runId, rules: live.RULES, from: 0, upto: 90, inputs: [] }, t.key)).status, 200);
+  const finished = await t.act('finish', t.key, body.runId);
+  assert.equal(finished.status, 200);
+  assert.deepEqual(t.fake.scores, [state.score]);
+});
+
+test('real-time: input palsu, posisi salah, dan versi lama ditolak', async () => {
+  const t = await setup({ realTime: true });
+  const { body } = await t.join(t.key);
+  const state = structuredClone(body.state);
+  const sync = { tick: 0, sent: 0 };
+  playTicks(state, 200);
+  // A perk that was never offered.
+  const forged = await sendTicks(t, t.key, body.runId, state, { ...sync }, { inputs: [[0, 'perk', 'power']] });
+  assert.equal(forged.status, 400);
+  assert.equal((await sendTicks(t, t.key, body.runId, state, { ...sync }, { from: 5 })).status, 409);
+  assert.equal((await sendTicks(t, t.key, body.runId, state, { ...sync }, { rules: live.RULES + 1 })).body.outdated, true);
+  assert.equal((await sendTicks(t, t.key, body.runId, state, { ...sync }, { upto: 60 * 200 })).status, 400);
+  // Nothing was saved by the refused requests; the honest one still fits.
+  assert.equal((await sendTicks(t, t.key, body.runId, state, sync)).status, 200);
+  // Turn-based moves do not apply to a real-time run.
+  assert.equal((await t.turn(t.key, body.runId, 0, ['fire', 900])).status, 409);
+  // Resuming gives the saved position.
+  const resumed = await t.saved(t.key);
+  assert.equal(resumed.kind, 'action');
+  assert.equal(resumed.state.tick, state.tick);
+  assert.equal(resumed.state.score, state.score);
+});
+
+test('real-time: daily dimainkan sampai selesai dan masuk papan', async () => {
+  const t = await setup({ realTime: true });
+  const started = await t.call('daily-start', { rules: sim.RULES }, t.key);
+  assert.equal(started.body.kind, 'action');
+  const state = structuredClone(started.body.state);
+  const sync = { tick: 0, sent: 0 };
+  while (state.phase !== 'over') {
+    playTicks(state, 600);
+    assert.equal((await sendTicks(t, t.key, started.body.runId, state, sync)).status, 200);
+  }
+  const status = (await t.call('daily', {}, t.key)).body;
+  assert.equal(status.done, true);
+  assert.equal(status.board[0].score, state.score);
 });

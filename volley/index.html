@@ -81,7 +81,7 @@
             <div class="lobby-copy">
               <p class="studio-credit">RINOVA GAMES</p>
               <h1>SHERWOOD <span>VOLLEY</span></h1>
-              <p class="lead">Aim once. Let your arrows bounce. Hold the gate.</p>
+              <p class="lead">Move, dodge, loose arrows. Hold the gate.</p>
               <div class="resume-card" id="resumeRoom" hidden>
                 <p id="resumeRoomText" role="status"></p>
                 <div>
@@ -95,14 +95,14 @@
                 <div><button class="secondary-button" id="resumeSoloButton" type="button">CONTINUE</button></div>
               </div>
               <div class="start-actions">
-                <button class="primary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Campaign</b><small id="campaignHint">12 levels</small></span></button>
-                <a class="secondary-button action-link" id="actionLink" href="action.html"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Real-time <em class="new-tag">NEW</em></b><small>Move &amp; dodge</small></span></a>
-                <button class="secondary-button" id="startButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Practice</b><small>Endless, free</small></span></button>
-                <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">Challenge &amp; missions</small></span></button>
-                <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>30-wave match</small></span></button>
+                <a class="primary-button" id="actionLink" href="action.html"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Play</b><small>Practice, free</small></span></a>
+                <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>15-wave match</small></span></button>
+                <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">One ranked run a day</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
-                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Solo perks</small></span></button>
+                <button class="secondary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Classic</b><small id="campaignHint">Turn-based levels</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Classic perks</small></span></button>
+                <button class="secondary-button" id="startButton" type="button" hidden><span><b>Practice</b></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
               </div>
               <div class="lobby-links">
@@ -152,8 +152,8 @@
             <button class="primary-button" id="dailyPlay" type="button">PLAY TODAY'S RUN</button>
             <p class="explorer-status" id="dailyStatus" role="status"></p>
             <ul class="competition-list" id="dailyBoard"></ul>
-            <h3>Today's missions</h3>
-            <ul class="mission-list" id="missionList"></ul>
+            <h3 hidden>Today's missions</h3>
+            <ul class="mission-list" id="missionList" hidden></ul>
             <button class="secondary-button" id="dailyBack" type="button">BACK TO LOBBY</button>
           </div>
 
@@ -219,11 +219,17 @@
     <form method="dialog"><button class="secondary-button">CLOSE</button></form>
     <h2 id="helpTitle">How to play</h2>
     <ol>
+      <li><b>Move with WASD or by dragging,</b> and stand still to shoot. Aim with the mouse, or tap where to aim; otherwise the archer aims at the nearest raider.</li>
+      <li><b>Dodge red lines.</b> Bowmen and bosses warn before they shoot. Raiders who reach the gate wear it down; you lose when the gate or your hearts run out.</li>
+      <li><b>Level up</b> from kills and pick a perk. Perks last for the run.</li>
+      <li><b>Rooms and Daily last 15 waves,</b> with a boss every 5. The server replays your moves, so every score is checked.</li>
+    </ol>
+    <h3>Classic (turn-based)</h3>
+    <ol>
       <li><b>Drag to aim, release to shoot.</b> Release below your archer to cancel.</li>
       <li><b>Arrows bounce.</b> Every touch takes 1 off a raider's number, so one arrow can hit many times.</li>
       <li><b>Raiders step closer</b> after every volley. You lose when one crosses the gate line. There is no timer.</li>
       <li><b>Campaign:</b> after the last wave, clear every raider to win.</li>
-      <li><b>Rooms and Daily last 30 waves.</b> Keep the gate to the end to win a bonus. Practice is endless.</li>
       <li><b>Your run is saved after every shot,</b> so you can close the game and continue later.</li>
       <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
       <li><b>Every 5 waves</b> pick one of three upgrades. <b>Every 10 waves</b> a boss arrives.</li>
@@ -255,6 +261,7 @@
 
   <script src="vendor/phaser.min.js"></script>
   <script src="sim.js"></script>
+  <script src="action-sim.js"></script>
   <script src="art.js"></script>
   <script src="rig.js"></script>
   <script src="audio.js"></script>
