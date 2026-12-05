@@ -43,6 +43,8 @@
     .cards small { display: block; margin-top: 6px; font: 13px Inter, sans-serif; color: #4a3520; }
     .cards em { display: block; margin-top: 6px; font: 600 11px Inter, sans-serif; font-style: normal; color: #8a6200; }
     .seal { margin-top: 6px; padding: 10px 26px; border: 0; border-radius: 99px; background: #8c2a1c; color: #fff4d6; font: 700 16px Cinzel, serif; letter-spacing: .08em; cursor: pointer; box-shadow: 0 3px 0 #4a120a; }
+    .back { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); z-index: 6; padding: 5px 12px; border: 1px solid #6b4a26; border-radius: 8px; background: rgba(27,18,10,.72); color: #f6e6be; font: 700 12px Cinzel, serif; letter-spacing: .08em; text-decoration: none; }
+    @media (max-width: 899px) { .bar { top: max(40px, env(safe-area-inset-top)); } }
     .tag { position: fixed; right: 10px; bottom: 10px; color: #cdb994; font: 700 10px Cinzel, serif; letter-spacing: .12em; opacity: .7; z-index: 3; pointer-events: none; }
     @media (max-width: 520px) { .chip { min-width: 52px; padding: 3px 6px; } .chip strong { font-size: 15px; } .tag { display: none; } }
   </style>
@@ -60,7 +62,8 @@
   <div class="help" id="help">Drag to move · stand still to shoot</div>
   <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div></div></div>
   <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><button class="seal" id="again">Play again</button></div></div>
-  <div class="tag">REAL-TIME PROTOTYPE</div>
+  <a class="back" href="./">‹ Lobby</a>
+  <div class="tag">REAL-TIME · BETA</div>
   <script src="sim.js"></script>
   <script src="audio.js"></script>
   <script src="action-sim.js"></script>

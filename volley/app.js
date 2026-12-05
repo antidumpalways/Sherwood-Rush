@@ -102,6 +102,9 @@
   let run;
   let busy = false;
   let platformReady = false;
+  // Settles once the Funtico sign-in has finished, whatever the outcome.
+  // Screens opened earlier wait for it instead of reporting that Funtico is missing.
+  let explorerReady = Promise.resolve();
   let launchError = "";
   let sessionKey;
   let roomsRequest = 0;
@@ -791,7 +794,8 @@
     status.textContent = "30 waves, the same for every guest. Open from Funtico to join the leaderboard.";
     showPanel("dailyScreen");
     element("dailyTitle").focus({ preventScroll: true });
-    if (!platformReady) return;
+    await explorerReady;
+    if (request !== dailyRequest || !platformReady) return;
     play.disabled = true;
     status.textContent = "Loading the leaderboard…";
     try {
@@ -821,6 +825,8 @@
   }
 
   async function playDaily() {
+    if (busy || arena.playing) return;
+    await explorerReady;
     if (busy || arena.playing) return;
     if (!platformReady) {
       startSolo("daily");
@@ -1110,6 +1116,8 @@
   async function loadRoomCatalog() {
     const request = ++roomsRequest;
     roomStatus.textContent = "Loading rooms…";
+    await explorerReady;
+    if (request !== roomsRequest) return;
     if (!platformReady) {
       roomStatus.textContent = launchError || "Open Sherwood Volley from Funtico to see available rooms.";
       return;
@@ -1157,6 +1165,8 @@
     title.focus();
     list.replaceChildren();
     status.textContent = "Loading from Funtico…";
+    await explorerReady;
+    if (request !== competitionRequest) return;
     if (!platformReady) {
       status.textContent = launchError || "Open Sherwood Volley from Funtico to view this list.";
       return;
@@ -1442,7 +1452,7 @@
           element("loadingScreen").hidden = true;
           renderResume();
           arena.refresh();
-          void prepareExplorer();
+          explorerReady = prepareExplorer();
         }, Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
       },
       onChange: () => updateHud(),
