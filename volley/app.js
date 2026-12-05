@@ -115,7 +115,8 @@
   let pendingRoom = null;
   let savedSolo = null;
   let notice = "";
-  let progress = { coins: 0, talents: {}, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
+  // talents belong to the classic game, realTalents to the real-time game. Coins are shared.
+  let progress = { coins: 0, talents: {}, realTalents: {}, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
   let colorHelp = false;
   let dailyRequest = 0;
   let introducing = "";
@@ -135,7 +136,7 @@
       const kept = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null");
       if (kept) {
         progress = {
-          coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents },
+          coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents }, realTalents: { ...kept.realTalents },
           seen: Array.isArray(kept.seen) ? kept.seen : [],
           stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
@@ -428,7 +429,25 @@
 
   function renderTalents() {
     element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
-    element("talentTree").replaceChildren(...BRANCHES.map(branch => {
+    renderTree(element("talentTree"), globalThis.ActionSim.TALENTS, progress.realTalents);
+    renderTree(element("classicTree"), TALENTS, progress.talents);
+    // Pairs of perks that unlock a bonus.
+    element("comboList").replaceChildren(...globalThis.ActionSim.COMBOS.map(item => {
+      const entry = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = item.name;
+      const parts = document.createElement("span");
+      parts.className = "pips";
+      parts.textContent = item.parts.map(id => globalThis.ActionSim.PERKS.find(perk => perk.id === id).name).join(" + ");
+      const detail = document.createElement("small");
+      detail.textContent = item.text;
+      entry.append(title, parts, detail);
+      return entry;
+    }));
+  }
+
+  function renderTree(container, talents, owned) {
+    container.replaceChildren(...BRANCHES.map(branch => {
       const section = document.createElement("section");
       section.className = "talent-branch";
       section.dataset.branch = branch.id;
@@ -437,11 +456,11 @@
       const blurb = document.createElement("p");
       blurb.textContent = branch.blurb;
       const list = document.createElement("ul");
-      list.append(...TALENTS.filter(talent => talent.branch === branch.id).map(talent => {
-        const level = Math.min(progress.talents[talent.id] || 0, talent.costs.length);
+      list.append(...talents.filter(talent => talent.branch === branch.id).map(talent => {
+        const level = Math.min(owned[talent.id] || 0, talent.costs.length);
         const cost = talent.costs[level];
         const [needed, needLevel] = talent.needs ?? [];
-        const locked = needed && (progress.talents[needed] || 0) < needLevel;
+        const locked = needed && (owned[needed] || 0) < needLevel;
         const item = document.createElement("li");
         item.classList.toggle("locked", Boolean(locked));
         const title = document.createElement("b");
@@ -452,12 +471,12 @@
         pips.setAttribute("aria-label", `Level ${level} of ${talent.costs.length}`);
         const detail = document.createElement("small");
         detail.textContent = talent.text;
-        const label = locked ? `NEEDS ${TALENTS.find(other => other.id === needed).name.toUpperCase()} ${ROMAN[needLevel - 1]}`
+        const label = locked ? `NEEDS ${talents.find(other => other.id === needed).name.toUpperCase()} ${ROMAN[needLevel - 1]}`
           : cost === undefined ? "MAXED" : `BUY · ${scoreFormat.format(cost)}`;
         const buy = roomButton(label, () => {
           if (locked || progress.coins < cost) return;
           progress.coins -= cost;
-          progress.talents[talent.id] = level + 1;
+          owned[talent.id] = level + 1;
           saveProgress();
           renderTalents();
           element("talentsTitle").focus({ preventScroll: true });

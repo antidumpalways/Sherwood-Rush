@@ -95,7 +95,7 @@
                 <div><button class="secondary-button" id="resumeSoloButton" type="button">CONTINUE</button></div>
               </div>
               <div class="start-actions">
-                <a class="primary-button" id="actionLink" href="action.html"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Play</b><small>Practice, free</small></span></a>
+                <a class="primary-button" id="actionLink" href="action.html"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Play</b><small>Endless, free</small></span></a>
                 <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>15-wave match</small></span></button>
                 <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">One ranked run a day</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
@@ -158,14 +158,21 @@
           </div>
 
           <div class="panel-screen" id="talentsScreen" hidden>
-            <p class="studio-credit">SOLO PERKS</p>
+            <p class="studio-credit">PERMANENT UPGRADES</p>
             <h2 id="talentsTitle" tabindex="-1">Talents</h2>
             <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
             <div class="talent-tree" id="talentTree"></div>
             <h3 class="perk-heading">Run upgrades</h3>
             <p class="explorer-status">Offered three at a time when you level up in a run. Each lasts until the run ends.</p>
             <ul class="perk-list" id="perkList"></ul>
-            <p class="explorer-status">Earn coins by playing solo. Talents work in Campaign and Practice only, so Daily and Rooms stay fair.</p>
+            <h3 class="perk-heading">Combos</h3>
+            <p class="explorer-status">Take both perks of a pair in one run to unlock a bonus.</p>
+            <ul class="perk-list" id="comboList"></ul>
+            <details class="classic-talents">
+              <summary>Classic talents (turn-based game)</summary>
+              <div class="talent-tree" id="classicTree"></div>
+            </details>
+            <p class="explorer-status">Earn coins from every Play run. Talents work in Play only, so Rooms and Daily stay fair.</p>
             <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
 
@@ -225,7 +232,8 @@
       <li><b>Move with WASD or by dragging,</b> and stand still to shoot. Aim with the mouse, or tap where to aim; otherwise the archer aims at the nearest raider.</li>
       <li><b>Dodge red lines.</b> Bowmen and bosses warn before they shoot. Raiders who reach the gate wear it down; you lose when the gate or your hearts run out.</li>
       <li><b>Level up</b> from kills and pick a perk. Perks last for the run.</li>
-      <li><b>Rooms and Daily last 15 waves,</b> with a boss every 5. The server replays your moves, so every score is checked.</li>
+      <li><b>Play is endless:</b> waves keep coming until you fall. Beat your best wave.</li>
+      <li><b>Rooms last 15–20 waves by tier, Daily 15,</b> with a boss every 5. The server replays your moves, so every score is checked.</li>
     </ol>
     <h3>Classic (turn-based)</h3>
     <ol>

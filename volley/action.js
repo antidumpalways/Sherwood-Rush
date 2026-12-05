@@ -6,7 +6,25 @@ const game = globalThis.ActionSim;
 const audio = globalThis.VolleyAudio;
 const TICK = 1000 / 60;
 // Sim kinds drawn with the soldier figures of the arena.
-const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", healer: "shaman", knight: "armored", boss: "boss" };
+const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", boss: "boss" };
+const PROGRESS_KEY = "sherwood-volley-progress";
+
+// Coins and talents are kept with the lobby's progress. Storage can be blocked; the game still works.
+function readProgress() {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function writeProgress(progress) {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+  } catch {
+    // Nothing to keep it in.
+  }
+}
 const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
 const element = id => document.getElementById(id);
 const random = (low, high) => low + Math.random() * (high - low);
@@ -18,6 +36,10 @@ class ActionArena extends Arena3D {
     this.dying = [];
     this.boltViews = new Map();
     this.warnings = [];
+    this.markViews = new Map();
+    this.markLook = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .35, depthWrite: false });
+    this.markRim = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide });
+    this.dashHeld = false;
     this.stick = null;
     this.keys = new Set();
     this.boltLook = new THREE.MeshBasicMaterial({ color: 0x2a1a0c });
@@ -80,6 +102,12 @@ class ActionArena extends Arena3D {
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
     addEventListener("keydown", event => {
+      if (event.key === " " || event.key === "Shift") {
+        this.dashHeld = true;
+        this.dashQueued = true;
+        event.preventDefault();
+        return;
+      }
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s", "A", "D", "W", "S"].includes(event.key)) {
         this.keys.add(event.key.toLowerCase());
         event.preventDefault();
@@ -87,7 +115,19 @@ class ActionArena extends Arena3D {
         audio.unlock();
       }
     });
-    addEventListener("keyup", event => this.keys.delete(event.key.toLowerCase()));
+    addEventListener("keyup", event => {
+      if (event.key === " " || event.key === "Shift") this.dashHeld = false;
+      this.keys.delete(event.key.toLowerCase());
+    });
+    // The dodge button for touch screens.
+    const dash = element("dashButton");
+    dash.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.dashHeld = true;
+      this.dashQueued = true;
+    });
+    for (const name of ["pointerup", "pointercancel", "pointerleave"]) dash.addEventListener(name, () => { this.dashHeld = false; });
   }
 
   // Where a pointer meets the ground, in field pixels.
@@ -127,7 +167,10 @@ class ActionArena extends Arena3D {
     if (has("arrowup", "w")) dy = -10;
     if (has("arrowdown", "s")) dy = 10;
     if (this.stick && !this.stick.moved) dx = dy = 0;
-    return [dx, dy, this.aim()];
+    // A tap shorter than one tick still counts.
+    const dash = this.dashHeld || this.dashQueued ? 1 : 0;
+    this.dashQueued = false;
+    return [dx, dy, this.aim(), dash];
   }
 
   // ---------- A run ----------
@@ -142,7 +185,12 @@ class ActionArena extends Arena3D {
     this.boltViews.clear();
     // A guest's daily run uses the seed in the address; practice gets a new one each time.
     const seed = new URLSearchParams(location.search).get("seed");
-    this.game = saved ? structuredClone(saved) : game.createGame(seed ? `guest-${seed.slice(0, 40)}` : `run-${Date.now()}`);
+    const date = /^daily-(\d{4}-\d{2}-\d{2})$/.exec(seed ?? "")?.[1];
+    // Guests play today's daily rule unranked. Practice uses the talents bought in the lobby.
+    this.game = saved ? structuredClone(saved) : date
+      ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date) })
+      : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true });
+    this.coinsGiven = false;
     this.pendingTicks = 0;
     this.freeze = 0;
     this.slowTime = 0;
@@ -154,15 +202,67 @@ class ActionArena extends Arena3D {
     this.playing = true;
     element("overSheet").classList.remove("open");
     element("levelSheet").classList.remove("open");
+    for (const mesh of this.markViews.values()) this.scene.remove(mesh);
+    this.markViews.clear();
     this.drawHud();
     if (this.musicOn) audio.music(this.act);
+    // What is special about this run.
+    const rule = game.DAILY[this.game.rule];
+    const tier = game.TIERS[this.game.tier];
+    if (rule) this.announce(`${rule.name.toUpperCase()}
+${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
+    else if (tier && tier.name !== "Explorer") this.announce(`${tier.name.toUpperCase()} ROOM
+${this.game.waveLimit} waves · tougher raiders`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     if (this.game.phase === "level") this.showPerks();
   }
 
   // ---------- Events from the rules ----------
   play(event) {
-    const handler = this[`event_${event.type}`];
+    const handler = this[`event_${event.type.replace("-", "_")}`];
     if (handler) handler.call(this, event);
+  }
+
+  event_dash() {
+    const hero = this.game.hero;
+    this.burst(worldX(hero.x), worldZ(hero.y), this.steelLook, 6, { power: .5, height: .2, size: [.03, .07] });
+    audio.play("deal");
+  }
+
+  event_combo({ id }) {
+    const item = game.COMBOS.find(entry => entry.id === id);
+    this.announce(`COMBO!
+${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
+    this.flashScreen("#ffe6b0", .3, 500);
+    audio.play("clear");
+  }
+
+  event_storm() {
+    const hero = this.game.hero;
+    this.ring(worldX(hero.x), worldZ(hero.y), 0xffd35c, 1.2);
+  }
+
+  event_charge({ enemy }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (view) view.punch = 1;
+    audio.play("blocked");
+  }
+
+  event_slam({ enemy }) {
+    this.ring(worldX(enemy.x), worldZ(enemy.y), 0xff6a3d, 2.4);
+    this.shakeBy(.35);
+    audio.play("explode");
+  }
+
+  event_impact({ x, y, radius }) {
+    this.ring(worldX(x), worldZ(y), 0xff6a3d, radius / 60 * 1.6);
+    this.burst(worldX(x), worldZ(y), this.steelLook, 6, { power: .8 });
+    this.shakeBy(.12);
+    audio.play("explode");
+  }
+
+  event_heal_hero() {
+    this.popup(this.game.hero.x, this.game.hero.y - 30, "+2 ♥", "#8dffc4");
+    audio.play("heal");
   }
 
   event_shoot() {
@@ -170,13 +270,13 @@ class ActionArena extends Arena3D {
     audio.play("launch");
   }
 
-  event_hit({ enemy, amount, source }) {
+  event_hit({ enemy, amount, source, keen }) {
     const view = this.enemyViews.get(enemy.id);
     if (view) {
       view.punch = 1;
       view.flashUntil = this.clock + 80;
     }
-    this.popup(enemy.x, enemy.y, `-${amount}`, source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
+    this.popup(enemy.x, enemy.y, keen ? `${amount}!` : `-${amount}`, keen ? "#ffd35c" : source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
     if (source === "arrow") audio.play("hit", 1);
   }
 
@@ -257,10 +357,12 @@ class ActionArena extends Arena3D {
   }
 
   event_breach({ enemy, damage }) {
-    this.flashScreen("#ff2a1a", .2, 300);
-    this.shakeBy(.2);
-    this.burst(worldX(enemy.x), worldZ(game.GATE_Y), this.steelLook, 8);
-    this.popup(enemy.x, game.GATE_Y - 20, `GATE -${damage}`, "#ff9a83");
+    if (damage) {
+      this.flashScreen("#ff2a1a", .2, 300);
+      this.shakeBy(.2);
+      this.burst(worldX(enemy.x), worldZ(game.GATE_Y), this.steelLook, 8);
+      this.popup(enemy.x, game.GATE_Y - 20, `GATE -${damage}`, "#ff9a83");
+    }
     const view = this.enemyViews.get(enemy.id);
     if (view) {
       this.scene.remove(view.group);
@@ -314,10 +416,27 @@ class ActionArena extends Arena3D {
       this.shakeBy(.6);
       this.fall = .001;
     }
-    const { score, wave, kills, level } = this.game;
+    const { score, wave, kills, level, waveLimit } = this.game;
+    // Practice runs pay coins for talents.
+    let coins = 0;
+    let best = "";
+    if (mode === "practice" && !this.coinsGiven) {
+      this.coinsGiven = true;
+      coins = game.coinsFor(this.game);
+      const progress = readProgress();
+      progress.coins = Math.max(0, Number(progress.coins) || 0) + coins;
+      // Endless keeps a personal record.
+      if (waveLimit === 0) {
+        const record = progress.endless ?? { wave: 0, score: 0 };
+        if (wave > record.wave || score > record.score) best = " · NEW BEST!";
+        progress.endless = { wave: Math.max(record.wave, wave), score: Math.max(record.score, score) };
+        if (!best) best = ` · best: wave ${progress.endless.wave}, ${progress.endless.score.toLocaleString("en-US")}`;
+      }
+      writeProgress(progress);
+    }
     setTimeout(() => {
       element("overTitle").textContent = won ? "The gate held!" : cause === "gate" ? "The gate fell" : "The archer fell";
-      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${wave}/${game.WAVES} · ${kills} raiders · level ${level}`;
+      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} coins for talents` : ""}${best}`;
       element("overSheet").classList.add("open");
       element("again").focus();
       this.onOver?.();
@@ -330,7 +449,10 @@ class ActionArena extends Arena3D {
       const item = game.PERKS.find(perk => perk.id === id);
       const button = document.createElement("button");
       const owned = this.game.perks[id] ?? 0;
-      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${owned ? `Level ${owned + 1}` : "New"}</em>`;
+      // A card that completes a pair says which combo it unlocks.
+      const completes = game.COMBOS.find(entry => !this.game.combos.includes(entry.id) && entry.parts.includes(id)
+        && entry.parts.every(part => part === id || this.game.perks[part]));
+      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${completes ? `COMBO: ${completes.name}` : owned ? `Level ${owned + 1}` : "New"}</em>`;
       button.addEventListener("click", () => {
         element("levelSheet").classList.remove("open");
         const events = [];
@@ -348,6 +470,10 @@ class ActionArena extends Arena3D {
   makeEnemy(enemy) {
     const view = this.makeBlock({ kind: FIGURES[enemy.kind] === "boss" ? "boss" : FIGURES[enemy.kind], variant: enemy.variant, span: enemy.kind === "boss" ? 3 : 1, col: 0, row: 0, hp: enemy.hp });
     view.label.visible = false;
+    if (enemy.kind === "runner") {
+      view.figure.scale.setScalar(.85);
+      view.size = .85;
+    }
     if (enemy.kind === "boss") {
       view.figure.scale.setScalar(1.7);
       view.size = 1.7;
@@ -495,6 +621,31 @@ class ActionArena extends Arena3D {
     });
   }
 
+  // Spots a boss has marked: a red disc that fills up until it lands.
+  drawMarks() {
+    const present = new Set(this.game.marks);
+    for (const [mark, view] of this.markViews) {
+      if (present.has(mark)) continue;
+      this.scene.remove(view.group);
+      this.markViews.delete(mark);
+    }
+    for (const mark of this.game.marks) {
+      let view = this.markViews.get(mark);
+      if (!view) {
+        const group = new THREE.Group();
+        const rim = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 32), this.markRim);
+        const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), this.markLook);
+        rim.rotation.x = fill.rotation.x = -Math.PI / 2;
+        group.add(rim, fill);
+        group.position.set(worldX(mark.x), .04, worldZ(mark.y));
+        group.scale.setScalar(mark.radius / 60);
+        this.scene.add(group);
+        this.markViews.set(mark, view = { group, fill });
+      }
+      view.fill.scale.setScalar(Math.max(.05, 1 - mark.timer / mark.total));
+    }
+  }
+
   // Dots along the aim, bouncing off the walls, up to the first raider in the way.
   drawGuide() {
     this.dots.forEach(dot => { dot.visible = false; });
@@ -553,6 +704,8 @@ class ActionArena extends Arena3D {
     body.rotation.x = (hero.moving ? .18 : 0) + this.fall * 1.4 - this.recoil * .08;
     // He blinks while he cannot be hurt again.
     root.visible = hero.hurt === 0 || Math.floor(this.clock / 80) % 2 === 0 || !this.playing;
+    // A dodge leans him low into the roll.
+    if (hero.dash > 0) body.rotation.x += .5;
     const back = .08 + this.pull * .22;
     const points = stringGeometry.attributes.position;
     points.setXYZ(0, 0, .96, -.42);
@@ -566,11 +719,11 @@ class ActionArena extends Arena3D {
   }
 
   drawHud() {
-    const { hero, gate, wave, level, xp, next, score } = this.game;
-    element("hearts").innerHTML = Array.from({ length: game.HERO.hp }, (_, index) => `<span class="${index < hero.hp ? "" : "lost"}">♥</span>`).join("");
+    const { hero, gate, gateMax, wave, waveLimit, level, xp, next, score } = this.game;
+    element("hearts").innerHTML = Array.from({ length: hero.maxHp }, (_, index) => `<span class="${index < hero.hp ? "" : "lost"}">♥</span>`).join("");
     element("gateText").textContent = gate;
-    element("gateBar").style.width = `${gate / game.GATE_HP * 100}%`;
-    element("wave").textContent = `${wave}/${game.WAVES}`;
+    element("gateBar").style.width = `${gate / gateMax * 100}%`;
+    element("wave").textContent = waveLimit ? `${wave}/${waveLimit}` : `${wave} · ∞`;
     element("level").textContent = level;
     element("xpBar").style.width = `${Math.min(1, xp / next) * 100}%`;
     element("score").textContent = score.toLocaleString("en-US");
@@ -605,7 +758,12 @@ class ActionArena extends Arena3D {
     this.syncEnemies(delta);
     this.syncArrows();
     this.drawWarnings();
+    this.drawMarks();
     this.drawGuide();
+    const ready = this.game.hero.dashCool === 0;
+    const dashButton = element("dashButton");
+    dashButton.classList.toggle("ready", ready);
+    dashButton.style.setProperty("--charge", `${(1 - this.game.hero.dashCool / game.dashCooldown(this.game)) * 100}%`);
     this.updateEffects(delta);
     this.drawHero(delta);
     for (const popup of this.popups) {
@@ -637,8 +795,8 @@ class ActionArena extends Arena3D {
 
 const arena = new ActionArena(element("arena"));
 element("help").textContent = matchMedia("(pointer: coarse)").matches
-  ? "Drag to move · tap to aim · stand still to shoot"
-  : "WASD to move · aim with the mouse · stand still to shoot";
+  ? "Drag to move · tap to aim · DODGE through danger"
+  : "WASD to move · mouse to aim · Space to dodge";
 addEventListener("resize", () => arena.refresh());
 globalThis.actionArena = arena;
 
@@ -764,7 +922,7 @@ async function finishOnline() {
 
 const again = element("again");
 if (mode === "practice") {
-  if (params.get("seed")) element("tag").textContent = "DAILY · UNRANKED";
+  element("tag").textContent = params.get("seed") ? "DAILY · UNRANKED" : "ENDLESS";
   again.addEventListener("click", () => arena.newRun());
 } else {
   again.textContent = "Back to lobby";
@@ -778,8 +936,8 @@ if (mode === "practice") {
   } else {
     loadRun().then(view => {
       element("help").textContent = matchMedia("(pointer: coarse)").matches
-        ? "Drag to move · tap to aim · stand still to shoot"
-        : "WASD to move · aim with the mouse · stand still to shoot";
+        ? "Drag to move · tap to aim · DODGE through danger"
+        : "WASD to move · mouse to aim · Space to dodge";
       if (view.over || arena.game.phase === "over") {
         stopWith("Run finished", `Score ${arena.game.score.toLocaleString("en-US")}`);
         void finishOnline();

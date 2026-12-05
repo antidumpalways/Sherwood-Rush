@@ -16,8 +16,9 @@ const live = globalThis.ActionSim;
 const maxTicksPerRequest = 60 * 120;
 
 // A new real-time run. The server keeps no input log; it has already played them.
-export function actionGame(seed) {
-  return { ...live.createGame(seed), inputs: [] };
+// Rooms pass their tier and the daily run its rule. Talents are never used here, so server runs stay fair.
+export function actionGame(seed, { tier = null, rule = null } = {}) {
+  return { ...live.createGame(seed, { tier, rule }), inputs: [] };
 }
 
 const host = '127.0.0.1';
@@ -239,7 +240,7 @@ export function createExplorerServer(sdk, playerId, {
         id: randomUUID(), roomName: room.name, ended: false, failed: 0,
         session: { EventId: session.EventId, SessionOrMatchId: session.SessionOrMatchId },
         ...(realTime
-          ? { kind: 'action', state: actionGame(roomSeed(session.EventId)) }
+          ? { kind: 'action', state: actionGame(roomSeed(session.EventId), { tier: room.tier }) }
           : { state: sim.createGame(roomSeed(session.EventId), { waveLimit: sim.MATCH_WAVES, tier: room.tier }) })
       };
       store.update(playerId, { activeRun: run, hold: undefined });

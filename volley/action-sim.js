@@ -1,9 +1,11 @@
-// Sherwood Volley, real-time prototype: the rules only. Nothing here draws.
+// Sherwood Volley, real-time game: the rules only. Nothing here draws.
 // The game runs in fixed ticks (60 per second) from a seed and the player's inputs,
 // so the same inputs always give the same run and a server can check it later.
 (() => {
   "use strict";
 
+  // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
+  const RULES = 2;
   const WIDTH = 420;
   const HEIGHT = 600;
   const GATE_Y = 540;
@@ -11,22 +13,32 @@
   const GATE_HP = 12;
   const ARROW = { speed: 9, radius: 4, life: 150 };
   const BOLT = { speed: 3.6, radius: 5 };
+  // A dodge roll: a burst of speed during which nothing can hurt the archer.
+  const DASH = { ticks: 11, speed: 3.2, cool: 80 };
   const WAVES = 15;
   const BOSS_EVERY = 5;
   const TICKS_PER_SECOND = 60;
 
-  // Speed in pixels per tick, hit points before the wave bonus, radius, gate damage, experience.
+  // Speed in pixels per tick, hit points before the wave bonus, radius, gate damage, experience,
+  // and the first wave the kind can appear in.
   const KINDS = {
     spear: { speed: .42, hp: 3, radius: 15, gate: 1, xp: 1, from: 1 },
     shield: { speed: .34, hp: 4, radius: 16, gate: 1, xp: 2, from: 2 },
     sapper: { speed: .85, hp: 2, radius: 14, gate: 3, xp: 2, from: 3 },
     bowman: { speed: .38, hp: 3, radius: 15, gate: 1, xp: 3, from: 3 },
-    healer: { speed: .32, hp: 4, radius: 15, gate: 1, xp: 3, from: 4 },
+    runner: { speed: .6, hp: 2, radius: 13, gate: 1, xp: 3, from: 5 },
+    healer: { speed: .32, hp: 4, radius: 15, gate: 1, xp: 3, from: 5 },
     knight: { speed: .26, hp: 11, radius: 18, gate: 2, xp: 4, from: 6 },
     boss: { speed: .16, hp: 90, radius: 40, gate: 6, xp: 20, from: 99 }
   };
   const BOSSES = ["warlord", "warden", "chief"];
   const BOSS_NAMES = { warlord: "THE SHERIFF", warden: "THE BLACK KNIGHT", chief: "SIR GUY" };
+  // Each boss cycles through its own attacks.
+  const BOSS_ATTACKS = {
+    warlord: ["fan", "rain", "fan", "rain"],
+    warden: ["ring", "charge", "fan", "charge"],
+    chief: ["spiral", "summon", "fan", "spiral"]
+  };
 
   // Perks taken on level up. Each can be taken up to `max` times.
   const PERKS = [
@@ -39,7 +51,52 @@
     { id: "frost", name: "Frost Arrows", text: "Hits slow raiders down", max: 1 },
     { id: "split", name: "Splinter", text: "A kill splits the arrow into 3", max: 2 },
     { id: "blast", name: "Powder Tips", text: "Kills explode, hurting raiders around", max: 2 },
+    { id: "keen", name: "Keen Eye", text: "1 in 5 arrows deals double damage", max: 2 },
+    { id: "ranger", name: "Ranger's Step", text: "Keep shooting while you move, at half speed", max: 1 },
+    { id: "storm", name: "Arrow Storm", text: "Every 6th shot looses a fan of 5 extra arrows", max: 2 },
+    { id: "spite", name: "Retribution", text: "When hurt, loose a ring of 10 arrows", max: 1 },
     { id: "mend", name: "Friar's Brew", text: "Heal 2 hearts and repair the gate", max: 9 }
+  ];
+  // Taking both perks of a pair unlocks a bonus for the rest of the run.
+  const COMBOS = [
+    { id: "firestorm", name: "Firestorm", parts: ["fire", "blast"], text: "Explosions set raiders burning and reach further" },
+    { id: "icelance", name: "Ice Lance", parts: ["frost", "pierce"], text: "Piercing arrows freeze raiders in place" },
+    { id: "hail", name: "Hailstorm", parts: ["multi", "split"], text: "Split arrows deal +1 damage" },
+    { id: "wind", name: "Windrunner", parts: ["rapid", "ranger"], text: "Full speed shooting while moving" },
+    { id: "king", name: "Ricochet King", parts: ["bounce", "power"], text: "Each bounce adds +1 damage to the arrow" },
+    { id: "deadeye", name: "Deadeye", parts: ["keen", "storm"], text: "Arrow Storm arrows always strike double" }
+  ];
+
+  // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
+  // hp and speed scale every raider; early brings archers and runners that many waves sooner.
+  const TIERS = {
+    3: { name: "Explorer", waves: 15, hp: 1, speed: 1, early: 0, bolt: .9, score: 1 },
+    0: { name: "Contender", waves: 15, hp: 1.15, speed: 1.08, early: 1, bolt: 1.1, score: 1.25 },
+    1: { name: "Challenger", waves: 18, hp: 1.3, speed: 1.15, early: 2, bolt: 1.2, score: 1.5 },
+    2: { name: "Champion", waves: 20, hp: 1.45, speed: 1.22, early: 3, bolt: 1.3, score: 2 }
+  };
+  // One rule a day for the daily run, the same for everyone.
+  const DAILY = {
+    swift: { name: "Swift Feet", text: "Raiders march 25% faster. Score +30%.", speed: 1.25, score: 1.3 },
+    archers: { name: "Archers' Day", text: "Bowmen from the first wave, and twice as many.", early: 2, kinds: { bowman: 2 } },
+    glass: { name: "Glass Archer", text: "Only 3 hearts. Double score.", hearts: 3, score: 2 },
+    powder: { name: "Powder Night", text: "Sappers everywhere. Chain the blasts!", kinds: { sapper: 3 } },
+    hunt: { name: "The Hunt", text: "Runners charge from the first wave.", early: 3, kinds: { runner: 2 } },
+    giants: { name: "Giants", text: "Fewer raiders, twice as tough.", hp: 2, count: .6 }
+  };
+  const DAILY_ORDER = ["swift", "archers", "glass", "powder", "hunt", "giants"];
+
+  // Talents bought with coins between runs. They apply to practice runs only, so Rooms and Daily stay fair.
+  const TALENTS = [
+    { id: "hide", branch: "archer", name: "Tough Hide", text: "+1 heart per level", costs: [150, 450] },
+    { id: "steady", branch: "archer", name: "Steady Hand", text: "Shoot 10% faster per level", costs: [200, 450, 900] },
+    { id: "feet", branch: "archer", name: "Light Feet", text: "Dodge recovers 20% sooner per level", costs: [250, 600], needs: ["hide", 1] },
+    { id: "stone", branch: "fortress", name: "Stone Gate", text: "+3 gate per level", costs: [200, 500] },
+    { id: "veteran", branch: "fortress", name: "Veteran", text: "Start every run with one perk", costs: [600], needs: ["stone", 1] },
+    { id: "bounty", branch: "fortress", name: "Bounty", text: "Boss kills heal 2 hearts", costs: [500], needs: ["stone", 2] },
+    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [150, 400, 800] },
+    { id: "study", branch: "treasure", name: "Quick Study", text: "+15% experience per level", costs: [300, 700], needs: ["plunder", 1] },
+    { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Level up offers 4 perks", costs: [900], needs: ["plunder", 2] }
   ];
 
   function hashSeed(text) {
@@ -57,15 +114,43 @@
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   }
 
-  function createGame(seed) {
+  // The daily rule for a date such as "2026-12-05".
+  function dailyRuleFor(date) {
+    return DAILY_ORDER[hashSeed(`daily-rule:${date}`) % DAILY_ORDER.length];
+  }
+
+  // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, practice only),
+  // endless (practice only: waves never stop, waveLimit 0).
+  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false } = {}) {
+    const tierRule = TIERS[tier] ?? null;
+    const daily = DAILY[rule] ?? null;
+    const owned = id => Math.max(0, Math.min(talents?.[id] | 0, TALENTS.find(item => item.id === id).costs.length));
+    const hearts = daily?.hearts ?? HERO.hp + owned("hide");
+    const gate = GATE_HP + owned("stone") * 3;
     const state = {
       seed: String(seed), rng: hashSeed(seed), tick: 0, phase: "play", won: false,
-      hero: { x: WIDTH / 2, y: 560, hp: HERO.hp, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0 },
-      gate: GATE_HP, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [],
-      xp: 0, level: 1, next: 5, offers: [], perks: {}, score: 0, kills: 0, streak: 0, streakTimer: 0,
-      nextId: 1, inputs: [], input: [0, 0, -1]
+      tier: tierRule ? Number(tier) : null, rule: daily ? rule : null,
+      waveLimit: endless && !tierRule && !daily ? 0 : tierRule?.waves ?? WAVES,
+      mods: {
+        hp: (tierRule?.hp ?? 1) * (daily?.hp ?? 1), speed: (tierRule?.speed ?? 1) * (daily?.speed ?? 1),
+        early: (tierRule?.early ?? 0) + (daily?.early ?? 0), bolt: tierRule?.bolt ?? 1,
+        score: (tierRule?.score ?? 1) * (daily?.score ?? 1), count: daily?.count ?? 1, kinds: daily?.kinds ?? {}
+      },
+      talents: {
+        steady: owned("steady"), feet: owned("feet"), veteran: owned("veteran"), bounty: owned("bounty"),
+        plunder: owned("plunder"), study: owned("study"), draw: owned("draw")
+      },
+      hero: {
+        x: WIDTH / 2, y: 560, hp: hearts, maxHp: hearts, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0,
+        dash: 0, dashCool: 0, dashX: 0, dashY: 0
+      },
+      gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [],
+      xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0,
+      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0]
     };
     startWave(state, []);
+    // Veteran: one perk before the first raider arrives.
+    if (state.talents.veteran) offerPerks(state, []);
     return state;
   }
 
@@ -73,37 +158,54 @@
     return state.perks[id] ?? 0;
   }
 
+  function combo(state, id) {
+    return state.combos.includes(id);
+  }
+
+  function isBossWave(state, wave) {
+    return wave % BOSS_EVERY === 0 || wave === state.waveLimit;
+  }
+
   // The order of raiders in a wave. Later waves bring more and tougher kinds.
   function startWave(state, events) {
     state.wave += 1;
     const wave = state.wave;
+    // Endless: past the usual last wave, raiders also walk a little faster each wave.
+    if (state.waveLimit === 0 && wave > WAVES) state.mods.speed = Math.min(1.6, state.mods.speed * 1.025);
     const queue = [];
-    if (wave % BOSS_EVERY === 0) {
-      queue.push({ kind: "boss", variant: BOSSES[(wave / BOSS_EVERY - 1) % BOSSES.length], delay: 60 });
+    const boss = isBossWave(state, wave);
+    if (boss) {
+      const round = Math.ceil(wave / BOSS_EVERY) - 1;
+      queue.push({ kind: "boss", variant: BOSSES[round % BOSSES.length], delay: 60 });
     }
-    const count = 6 + wave * 2;
-    const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].from <= wave);
+    const count = Math.round((6 + wave * 2) * state.mods.count);
+    const reach = wave + state.mods.early;
+    const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].from <= reach);
+    // Daily rules make some kinds more common.
+    const pool = kinds.flatMap(kind => Array(1 + (state.mods.kinds[kind] ?? 0)).fill(kind));
     for (let index = 0; index < count; index += 1) {
       const roll = random(state);
       // Plain spearmen stay the most common.
-      const kind = roll < .45 ? "spear" : kinds[Math.floor(random(state) * kinds.length)];
+      const kind = roll < .42 ? "spear" : pool[Math.floor(random(state) * pool.length)];
       queue.push({ kind, delay: Math.round(30 + random(state) * Math.max(30, 110 - wave * 5)) });
     }
     state.queue = queue;
     state.waveTimer = 0;
-    events.push({ type: "wave", wave, boss: wave % BOSS_EVERY === 0 ? BOSS_NAMES[queue[0].variant] : null });
+    events.push({ type: "wave", wave, boss: boss ? BOSS_NAMES[queue[0].variant] : null });
   }
 
   function spawn(state, order, events) {
     const kind = KINDS[order.kind];
-    const scale = 1 + (state.wave - 1) * .13;
-    const hp = Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1));
-    const x = kind.radius + random(state) * (WIDTH - kind.radius * 2);
+    const scale = (1 + (state.wave - 1) * .13) * state.mods.hp;
+    const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1)));
+    const x = order.x ?? kind.radius + random(state) * (WIDTH - kind.radius * 2);
     const enemy = {
-      id: state.nextId++, kind: order.kind, variant: order.variant ?? null, x, y: -kind.radius,
-      hp, maxHp: hp, radius: kind.radius, cool: 90 + Math.floor(random(state) * 90), slow: 0, burn: 0,
-      // Bowmen stop at a range of their own to shoot.
-      stopAt: order.kind === "bowman" ? 120 + random(state) * 140 : order.kind === "boss" ? 110 : null
+      id: state.nextId++, kind: order.kind, variant: order.variant ?? null, x, y: order.y ?? -kind.radius,
+      hp, maxHp: hp, radius: kind.radius, cool: 90 + Math.floor(random(state) * 90), slow: 0, burn: 0, frozen: 0,
+      // Bowmen stop at a range of their own to shoot; runners stop to pick a target, then charge.
+      stopAt: order.kind === "bowman" ? 120 + random(state) * 140 : order.kind === "boss" ? 110
+        : order.kind === "runner" ? 160 + random(state) * 120 : null,
+      attack: 0, charge: null, windup: 0
     };
     state.enemies.push(enemy);
     events.push({ type: "spawn", enemy });
@@ -123,76 +225,93 @@
     return best;
   }
 
-  function shootArrow(state, x, y, angle, events, extra = {}) {
+  function shootArrow(state, x, y, angle, extra = {}) {
+    const keen = perk(state, "keen") && random(state) < .2;
     state.arrows.push({
       x, y, vx: Math.cos(angle) * ARROW.speed, vy: -Math.sin(angle) * ARROW.speed,
-      bounces: 1 + perk(state, "bounce") * 2, pierce: perk(state, "pierce"), life: ARROW.life, hit: [], ...extra
+      bounces: 1 + perk(state, "bounce") * 2, pierce: perk(state, "pierce"), life: ARROW.life, hit: [],
+      bonus: 0, keen, ...extra
     });
   }
 
   function heroShoots(state, events) {
     const hero = state.hero;
     if (hero.cool > 0) hero.cool -= 1;
-    if (hero.moving || hero.cool > 0) return;
+    if (hero.cool > 0 || hero.dash > 0) return;
+    const onTheMove = hero.moving && !perk(state, "ranger");
+    if (onTheMove) return;
     const target = nearest(state);
     if (!target) return;
     // A chosen direction wins; without one the archer picks the nearest raider.
-    const [, , aim] = state.input;
+    const aim = state.input[2];
     hero.aim = aim >= 0 ? aim * Math.PI / 1800 : Math.atan2(hero.y - target.y, target.x - hero.x);
     const arrows = 1 + perk(state, "multi");
     for (let index = 0; index < arrows; index += 1) {
       const spread = (index - (arrows - 1) / 2) * .14;
-      shootArrow(state, hero.x, hero.y - 10, hero.aim + spread, events);
+      shootArrow(state, hero.x, hero.y - 10, hero.aim + spread);
     }
-    hero.cool = Math.round(26 / (1 + perk(state, "rapid") * .25));
+    state.shots += 1;
+    // Arrow Storm: every 6th shot (5th at level 2) adds a wide fan.
+    const storm = perk(state, "storm");
+    if (storm && state.shots % (7 - storm) === 0) {
+      for (const turn of [-.5, -.25, 0, .25, .5]) shootArrow(state, hero.x, hero.y - 10, hero.aim + turn, combo(state, "deadeye") ? { keen: true } : {});
+      events.push({ type: "storm" });
+    }
+    const rate = (1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .1);
+    const moving = hero.moving && !combo(state, "wind") ? 2 : 1;
+    hero.cool = Math.round(26 / rate * moving);
     events.push({ type: "shoot", angle: hero.aim, count: arrows });
   }
 
   function hurt(state, enemy, amount, source, events, arrow) {
     if (enemy.hp <= 0) return;
     enemy.hp -= amount;
-    events.push({ type: "hit", enemy, amount, source });
+    events.push({ type: "hit", enemy, amount, source, keen: Boolean(arrow?.keen) });
     if (arrow) {
       if (perk(state, "fire")) enemy.burn = 180;
       if (perk(state, "frost")) enemy.slow = 120;
+      if (combo(state, "icelance") && arrow.pierced) enemy.frozen = 40;
       // A small push back makes every hit felt.
       if (enemy.kind !== "boss") enemy.y -= 3;
     }
+    if (source === "blast" && combo(state, "firestorm")) enemy.burn = 180;
     if (enemy.hp > 0) return;
     state.enemies.splice(state.enemies.indexOf(enemy), 1);
     state.kills += 1;
     state.streak += 1;
     state.streakTimer = 90;
     const kind = KINDS[enemy.kind];
-    state.score += 10 * kind.xp * Math.min(5, 1 + Math.floor(state.streak / 5));
+    state.score += Math.round(10 * kind.xp * Math.min(5, 1 + Math.floor(state.streak / 5)) * state.mods.score);
     events.push({ type: "kill", enemy, streak: state.streak, source });
-    gainXp(state, kind.xp, events);
+    if (enemy.kind === "boss" && state.talents.bounty) {
+      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 2);
+      events.push({ type: "heal-hero" });
+    }
+    gainXp(state, kind.xp * (1 + state.talents.study * .15), events);
     if (enemy.kind === "sapper" || perk(state, "blast")) {
-      const reach = enemy.kind === "sapper" ? 70 : 40 + perk(state, "blast") * 15;
-      const power = enemy.kind === "sapper" ? 4 : perk(state, "blast") * 2;
-      events.push({ type: "explode", x: enemy.x, y: enemy.y, reach, big: enemy.kind === "sapper" });
+      const big = enemy.kind === "sapper";
+      const reach = (big ? 70 : 40 + perk(state, "blast") * 15) * (combo(state, "firestorm") ? 1.35 : 1);
+      const power = big ? 4 : perk(state, "blast") * 2;
+      events.push({ type: "explode", x: enemy.x, y: enemy.y, reach, big });
       for (const other of [...state.enemies]) {
         if ((other.x - enemy.x) ** 2 + (other.y - enemy.y) ** 2 < (reach + other.radius) ** 2) hurt(state, other, power, "blast", events);
       }
     }
     if (arrow && perk(state, "split") && !arrow.child) {
       const angle = Math.atan2(-arrow.vy, arrow.vx);
+      const bonus = combo(state, "hail") ? 1 : 0;
       for (const turn of perk(state, "split") > 1 ? [-.5, -.25, .25, .5] : [-.4, .4]) {
-        shootArrow(state, enemy.x, enemy.y, angle + turn, events, { child: true, hit: [enemy.id] });
+        shootArrow(state, enemy.x, enemy.y, angle + turn, { child: true, hit: [enemy.id], bonus });
       }
       events.push({ type: "split", x: enemy.x, y: enemy.y });
     }
   }
 
-  function gainXp(state, amount, events) {
-    state.xp += amount;
-    if (state.xp < state.next || state.phase !== "play") return;
-    state.xp -= state.next;
-    state.level += 1;
-    state.next = Math.round(state.next * 1.32 + 3);
+  function offerPerks(state, events) {
     const open = PERKS.filter(item => perk(state, item.id) < item.max);
     const offers = [];
-    while (offers.length < 3 && offers.length < open.length) {
+    const size = state.talents.draw ? 4 : 3;
+    while (offers.length < size && offers.length < open.length) {
       const pick = open[Math.floor(random(state) * open.length)].id;
       if (!offers.includes(pick)) offers.push(pick);
     }
@@ -201,12 +320,27 @@
     events.push({ type: "level", level: state.level });
   }
 
+  function gainXp(state, amount, events) {
+    state.xp += amount;
+    if (state.xp < state.next || state.phase !== "play") return;
+    state.xp -= state.next;
+    state.level += 1;
+    state.next = Math.round(state.next * 1.32 + 3);
+    offerPerks(state, events);
+  }
+
   function choose(state, id, events = []) {
     if (state.phase !== "level" || !state.offers.includes(id)) return false;
     state.perks[id] = perk(state, id) + 1;
     if (id === "mend") {
-      state.hero.hp = Math.min(HERO.hp, state.hero.hp + 2);
-      state.gate = Math.min(GATE_HP, state.gate + 4);
+      state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 2);
+      state.gate = Math.min(state.gateMax, state.gate + 4);
+    }
+    for (const item of COMBOS) {
+      if (!state.combos.includes(item.id) && item.parts.every(part => perk(state, part))) {
+        state.combos.push(item.id);
+        events.push({ type: "combo", id: item.id });
+      }
     }
     state.offers = [];
     state.phase = "play";
@@ -235,6 +369,7 @@
     if (bounced) {
       arrow.bounces -= 1;
       arrow.hit = [];
+      if (combo(state, "king")) arrow.bonus += 1;
       if (arrow.bounces < 0) arrow.life = 0;
       else events.push({ type: "bounce", x: arrow.x, y: arrow.y });
     }
@@ -251,13 +386,60 @@
         events.push({ type: "blocked", enemy });
         return;
       }
-      hurt(state, enemy, 1 + perk(state, "power"), "arrow", events, arrow);
-      if (arrow.pierce > 0) arrow.pierce -= 1;
-      else {
+      const damage = (1 + perk(state, "power") + arrow.bonus) * (arrow.keen ? 2 : 1);
+      hurt(state, enemy, damage, "arrow", events, arrow);
+      if (arrow.pierce > 0) {
+        arrow.pierce -= 1;
+        arrow.pierced = true;
+      } else {
         arrow.life = 0;
         return;
       }
     }
+  }
+
+  function bolt(state, x, y, angle, speed = BOLT.speed) {
+    const fast = speed * state.mods.bolt * (1 + Math.min(.4, state.wave * .02));
+    state.bolts.push({ x, y, vx: Math.cos(angle) * fast, vy: Math.sin(angle) * fast });
+  }
+
+  function aimAt(state, enemy) {
+    return Math.atan2(state.hero.y - enemy.y, state.hero.x - enemy.x);
+  }
+
+  // A boss attack, taken in turn from its list.
+  function bossAttacks(state, enemy, events) {
+    const attacks = BOSS_ATTACKS[enemy.variant] ?? BOSS_ATTACKS.warlord;
+    const attack = attacks[enemy.attack % attacks.length];
+    enemy.attack += 1;
+    const fromY = enemy.y + enemy.radius / 2;
+    if (attack === "fan") {
+      for (const spread of [-.36, -.18, 0, .18, .36]) bolt(state, enemy.x, fromY, aimAt(state, enemy) + spread);
+      enemy.cool = 170;
+    } else if (attack === "ring") {
+      for (let index = 0; index < 14; index += 1) bolt(state, enemy.x, enemy.y, index / 14 * Math.PI * 2 + enemy.attack * .2, BOLT.speed * .8);
+      enemy.cool = 190;
+    } else if (attack === "spiral") {
+      enemy.spiral = 24;
+      enemy.cool = 220;
+    } else if (attack === "rain") {
+      // Three marked spots around the archer; standing on one when it lands hurts.
+      for (let index = 0; index < 3; index += 1) {
+        const x = Math.max(20, Math.min(WIDTH - 20, state.hero.x + (index - 1) * 55 + (random(state) - .5) * 30));
+        const y = Math.max(HERO.top, Math.min(HERO.bottom, state.hero.y + (random(state) - .5) * 50));
+        state.marks.push({ x, y, radius: 34, timer: 70, total: 70 });
+      }
+      enemy.cool = 200;
+    } else if (attack === "charge") {
+      // A charge across the field, telegraphed by a pause.
+      enemy.windup = 50;
+      enemy.charge = { x: state.hero.x };
+      enemy.cool = 230;
+    } else if (attack === "summon") {
+      state.queue.push({ kind: "runner", delay: 1, x: enemy.x - 50, y: enemy.y }, { kind: "runner", delay: 15, x: enemy.x + 50, y: enemy.y }, { kind: "sapper", delay: 25 });
+      enemy.cool = 180;
+    }
+    events.push({ type: "boss-attack", enemy, attack });
   }
 
   function enemyActs(state, enemy, events) {
@@ -267,20 +449,64 @@
       if (enemy.burn % 40 === 0) hurt(state, enemy, 1, "burn", events);
       if (enemy.hp <= 0) return;
     }
-    const speed = kind.speed * (enemy.slow > 0 ? .5 : 1);
+    if (enemy.frozen > 0) {
+      enemy.frozen -= 1;
+      return;
+    }
+    const speed = kind.speed * state.mods.speed * (enemy.slow > 0 ? .5 : 1);
     if (enemy.slow > 0) enemy.slow -= 1;
-    const holding = enemy.stopAt !== null && enemy.y >= enemy.stopAt;
-    if (!holding) enemy.y += speed;
+    const hero = state.hero;
+
+    if (enemy.kind === "runner" && enemy.charge) {
+      // Charging: straight at the spot it picked, fast. It does not stop at the gate line.
+      enemy.x += enemy.charge.vx;
+      enemy.y += enemy.charge.vy;
+      if (enemy.y > HEIGHT + 30 || enemy.x < -30 || enemy.x > WIDTH + 30) {
+        state.enemies.splice(state.enemies.indexOf(enemy), 1);
+        return;
+      }
+    } else if (enemy.kind === "runner" && enemy.y >= enemy.stopAt) {
+      // Stops, picks the archer's spot, and charges after a short warning.
+      if (enemy.windup === 0) enemy.windup = 50;
+      enemy.windup -= 1;
+      if (enemy.windup === 0) {
+        const angle = Math.atan2(hero.y - enemy.y, hero.x - enemy.x);
+        const pace = 5 * Math.min(1.3, state.mods.speed);
+        enemy.charge = { vx: Math.cos(angle) * pace, vy: Math.sin(angle) * pace };
+        events.push({ type: "charge", enemy });
+      }
+    } else if (enemy.variant === "warden" && enemy.charge) {
+      // The Black Knight: a pause, then a sweep across the field to where the archer stood.
+      if (enemy.windup > 0) enemy.windup -= 1;
+      else {
+        const step = Math.sign(enemy.charge.x - enemy.x) * 4.5;
+        if (Math.abs(enemy.charge.x - enemy.x) <= 4.5) {
+          enemy.x = enemy.charge.x;
+          enemy.charge = null;
+          for (let index = 0; index < 8; index += 1) bolt(state, enemy.x, enemy.y, Math.PI * (.1 + index * .8 / 7), BOLT.speed * .9);
+          events.push({ type: "slam", enemy });
+        } else enemy.x += step;
+      }
+    } else {
+      const holding = enemy.stopAt !== null && enemy.y >= enemy.stopAt;
+      if (!holding) enemy.y += speed;
+    }
+
+    if (enemy.spiral > 0 && state.tick % 4 === 0) {
+      enemy.spiral -= 1;
+      bolt(state, enemy.x, enemy.y, enemy.spiral * .55, BOLT.speed * .75);
+      bolt(state, enemy.x, enemy.y, enemy.spiral * .55 + Math.PI, BOLT.speed * .75);
+    }
     if (enemy.cool > 0) enemy.cool -= 1;
     if (enemy.cool === 0 && enemy.y > 0) {
       if (enemy.kind === "bowman") {
-        aimBolt(state, enemy, 0, events);
-        enemy.cool = 210;
+        bolt(state, enemy.x, enemy.y + enemy.radius / 2, aimAt(state, enemy));
+        // Later waves: some bowmen shoot a pair.
+        if (state.wave >= 8 && random(state) < .4) bolt(state, enemy.x, enemy.y + enemy.radius / 2, aimAt(state, enemy) + .12);
+        events.push({ type: "bolt", enemy });
+        enemy.cool = Math.max(130, 210 - state.wave * 4);
       } else if (enemy.kind === "boss") {
-        for (const spread of [-.36, -.18, 0, .18, .36]) aimBolt(state, enemy, spread, events);
-        enemy.cool = 200;
-        // Sir Guy calls for more men.
-        if (enemy.variant === "chief") state.queue.push({ kind: "spear", delay: 1 }, { kind: "sapper", delay: 20 });
+        bossAttacks(state, enemy, events);
       } else if (enemy.kind === "healer") {
         for (const other of state.enemies) {
           if (other === enemy || other.hp >= other.maxHp) continue;
@@ -289,10 +515,10 @@
           events.push({ type: "heal", enemy: other, healer: enemy });
         }
         enemy.cool = 150;
-      }
+      } else enemy.cool = 999;
     }
     // A raider at the gate breaks through: the gate takes damage.
-    if (enemy.y >= GATE_Y) {
+    if (enemy.y >= GATE_Y && !enemy.charge) {
       state.enemies.splice(state.enemies.indexOf(enemy), 1);
       state.gate -= kind.gate;
       state.streak = 0;
@@ -300,17 +526,17 @@
       return;
     }
     // Touching the archer hurts him, and the raider is thrown back.
-    const hero = state.hero;
-    if (hero.hurt === 0 && (enemy.x - hero.x) ** 2 + (enemy.y - hero.y) ** 2 < (enemy.radius + HERO.radius) ** 2) {
+    if (canHurt(hero) && (enemy.x - hero.x) ** 2 + (enemy.y - hero.y) ** 2 < (enemy.radius + HERO.radius) ** 2) {
       damageHero(state, events);
-      enemy.y -= 30;
+      if (enemy.kind === "runner") {
+        state.enemies.splice(state.enemies.indexOf(enemy), 1);
+        events.push({ type: "breach", enemy, damage: 0 });
+      } else enemy.y -= 30;
     }
   }
 
-  function aimBolt(state, enemy, spread, events) {
-    const angle = Math.atan2(state.hero.y - enemy.y, state.hero.x - enemy.x) + spread;
-    state.bolts.push({ x: enemy.x, y: enemy.y + enemy.radius / 2, vx: Math.cos(angle) * BOLT.speed, vy: Math.sin(angle) * BOLT.speed });
-    events.push({ type: "bolt", enemy });
+  function canHurt(hero) {
+    return hero.hurt === 0 && hero.dash === 0;
   }
 
   function damageHero(state, events) {
@@ -318,33 +544,64 @@
     state.hero.hurt = 60;
     state.streak = 0;
     events.push({ type: "hurt", hp: state.hero.hp });
+    if (perk(state, "spite")) {
+      for (let index = 0; index < 10; index += 1) shootArrow(state, state.hero.x, state.hero.y, index / 10 * Math.PI * 2, { child: true });
+      events.push({ type: "storm" });
+    }
   }
 
-  // How long a bowman or the boss has been drawing before the shot, for the warning line.
+  // How far along a warning is, from 0 to 1, for bowmen, bosses and runners about to strike.
   function drawing(enemy) {
+    if (enemy.kind === "runner") return enemy.windup > 0 && !enemy.charge ? 1 - enemy.windup / 50 : 0;
+    if (enemy.variant === "warden" && enemy.charge && enemy.windup > 0) return 1 - enemy.windup / 50;
     if (enemy.kind !== "bowman" && enemy.kind !== "boss") return 0;
     return enemy.cool <= 45 && enemy.y > 0 ? 1 - enemy.cool / 45 : 0;
   }
 
-  // One tick. `move` is [dx, dy, aim]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
-  // and the aim in tenths of a degree from 50 to 1750, or -1 to aim at the nearest raider.
+  function dashCooldown(state) {
+    return Math.round(DASH.cool * (1 - state.talents.feet * .2));
+  }
+
+  // One tick. `move` is [dx, dy, aim, dash]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
+  // the aim in tenths of a degree from 50 to 1750 (or -1 to aim at the nearest raider), and 1 while dodge is held.
   function step(state, move, events = []) {
     if (state.phase !== "play") return events;
-    const [rawX, rawY, rawAim] = Array.isArray(move) ? move : [];
+    const [rawX, rawY, rawAim, rawDash] = Array.isArray(move) ? move : [];
     const dx = Math.max(-10, Math.min(10, Math.round(rawX) || 0));
     const dy = Math.max(-10, Math.min(10, Math.round(rawY) || 0));
     const aim = Number.isFinite(rawAim) && rawAim >= 0 ? Math.max(50, Math.min(1750, Math.round(rawAim))) : -1;
-    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2]) {
-      state.input = [dx, dy, aim];
-      state.inputs.push([state.tick, dx, dy, aim]);
+    const dash = rawDash ? 1 : 0;
+    const pressed = dash === 1 && state.input[3] !== 1;
+    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3]) {
+      state.input = [dx, dy, aim, dash];
+      state.inputs.push([state.tick, dx, dy, aim, dash]);
     }
     const hero = state.hero;
     const length = Math.hypot(dx, dy);
     hero.moving = length > 1;
-    if (hero.moving) {
-      hero.x = Math.max(HERO.radius, Math.min(WIDTH - HERO.radius, hero.x + dx / length * HERO.speed));
-      hero.y = Math.max(HERO.top, Math.min(HERO.bottom, hero.y + dy / length * HERO.speed));
+    if (hero.dashCool > 0) hero.dashCool -= 1;
+    if (pressed && hero.dash === 0 && hero.dashCool === 0) {
+      // Roll the way the stick points, or sideways away from the nearest danger when standing.
+      const away = hero.moving ? null : nearest(state);
+      const rx = hero.moving ? dx / length : away ? Math.sign(hero.x - away.x) || 1 : 1;
+      const ry = hero.moving ? dy / length : 0;
+      hero.dash = DASH.ticks;
+      hero.dashX = rx;
+      hero.dashY = ry;
+      hero.dashCool = dashCooldown(state);
+      events.push({ type: "dash" });
     }
+    if (hero.dash > 0) {
+      hero.dash -= 1;
+      hero.x += hero.dashX * HERO.speed * DASH.speed;
+      hero.y += hero.dashY * HERO.speed * DASH.speed;
+      hero.moving = true;
+    } else if (hero.moving) {
+      hero.x += dx / length * HERO.speed;
+      hero.y += dy / length * HERO.speed;
+    }
+    hero.x = Math.max(HERO.radius, Math.min(WIDTH - HERO.radius, hero.x));
+    hero.y = Math.max(HERO.top, Math.min(HERO.bottom, hero.y));
     if (hero.hurt > 0) hero.hurt -= 1;
     heroShoots(state, events);
 
@@ -353,15 +610,24 @@
     for (const enemy of [...state.enemies]) {
       if (state.enemies.includes(enemy)) enemyActs(state, enemy, events);
     }
-    for (const bolt of state.bolts) {
-      bolt.x += bolt.vx;
-      bolt.y += bolt.vy;
-      if (hero.hurt === 0 && (bolt.x - hero.x) ** 2 + (bolt.y - hero.y) ** 2 < (BOLT.radius + HERO.radius - 4) ** 2) {
-        bolt.y = HEIGHT * 2;
+    for (const item of state.bolts) {
+      item.x += item.vx;
+      item.y += item.vy;
+      if (canHurt(hero) && (item.x - hero.x) ** 2 + (item.y - hero.y) ** 2 < (BOLT.radius + HERO.radius - 4) ** 2) {
+        item.y = HEIGHT * 2;
         damageHero(state, events);
       }
     }
-    state.bolts = state.bolts.filter(bolt => bolt.y < HEIGHT + 20 && bolt.y > -20 && bolt.x > -20 && bolt.x < WIDTH + 20);
+    state.bolts = state.bolts.filter(item => item.y < HEIGHT + 20 && item.y > -60 && item.x > -20 && item.x < WIDTH + 20);
+    // Marked spots land when their timer runs out.
+    for (const mark of state.marks) {
+      mark.timer -= 1;
+      if (mark.timer === 0) {
+        events.push({ type: "impact", x: mark.x, y: mark.y, radius: mark.radius });
+        if (canHurt(hero) && (mark.x - hero.x) ** 2 + (mark.y - hero.y) ** 2 < (mark.radius + HERO.radius - 6) ** 2) damageHero(state, events);
+      }
+    }
+    state.marks = state.marks.filter(mark => mark.timer > 0);
 
     if (state.streakTimer > 0 && --state.streakTimer === 0) state.streak = 0;
 
@@ -371,18 +637,19 @@
       state.queue[0].delay -= 1;
       if (state.queue[0].delay <= 0) spawn(state, state.queue.shift(), events);
     } else if (!state.enemies.length || state.waveTimer > TICKS_PER_SECOND * 40) {
-      if (state.wave >= WAVES && !state.enemies.length) {
+      const last = state.waveLimit > 0 && state.wave >= state.waveLimit;
+      if (last && !state.enemies.length) {
         state.phase = "over";
         state.won = true;
-        state.score += 5000 + state.gate * 200 + state.hero.hp * 300;
+        state.score += Math.round((5000 + state.gate * 200 + state.hero.hp * 300) * state.mods.score);
         events.push({ type: "over", won: true });
-      } else if (state.wave < WAVES) {
-        state.score += 100 * state.wave;
+      } else if (!last) {
+        state.score += Math.round(100 * state.wave * state.mods.score);
         events.push({ type: "cleared", wave: state.wave });
         startWave(state, events);
       }
     }
-    if (state.hero.hp <= 0 || state.gate <= 0) {
+    if (state.phase === "play" && (state.hero.hp <= 0 || state.gate <= 0)) {
       state.phase = "over";
       state.hero.hp = Math.max(0, state.hero.hp);
       state.gate = Math.max(0, state.gate);
@@ -392,8 +659,13 @@
     return events;
   }
 
+  // Coins for a practice run, spent on talents.
+  function coinsFor(state) {
+    return Math.round((state.score / 25 + state.wave * 10 + (state.won ? 150 : 0)) * (1 + state.talents.plunder * .2));
+  }
+
   // Plays logged inputs forward until `upto`, the way a server checks a run.
-  // Entries are [tick, dx, dy, aim] or [tick, "perk", id], in the order the browser recorded them.
+  // Entries are [tick, dx, dy, aim, dash] or [tick, "perk", id], in the order the browser recorded them.
   // Returns false when they do not fit the run; the state may then be partly advanced.
   function replay(state, entries, upto) {
     if (!Array.isArray(entries) || !Number.isSafeInteger(upto)) return false;
@@ -409,7 +681,7 @@
       if (state.tick >= upto) break;
       let move = state.input;
       if (Array.isArray(entry) && entry[0] === state.tick && entry[1] !== "perk") {
-        if (entry.length !== 4 || !entry.every(Number.isFinite)) return false;
+        if (entry.length !== 5 || !entry.every(Number.isFinite)) return false;
         move = entry.slice(1);
         index += 1;
       }
@@ -420,7 +692,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES: 1, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, KINDS, PERKS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
+    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown
   });
 })();

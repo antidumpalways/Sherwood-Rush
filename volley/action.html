@@ -45,6 +45,10 @@
     .seal { margin-top: 6px; padding: 10px 26px; border: 0; border-radius: 99px; background: #8c2a1c; color: #fff4d6; font: 700 16px Cinzel, serif; letter-spacing: .08em; cursor: pointer; box-shadow: 0 3px 0 #4a120a; }
     .back { position: fixed; right: max(10px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); z-index: 6; padding: 5px 12px; border: 1px solid #6b4a26; border-radius: 8px; background: rgba(27,18,10,.72); color: #f6e6be; font: 700 12px Cinzel, serif; letter-spacing: .08em; text-decoration: none; }
     @media (max-width: 899px) { .bar { top: max(40px, env(safe-area-inset-top)); } }
+    .dash { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(64px, calc(env(safe-area-inset-bottom) + 50px)); z-index: 6; width: 84px; height: 84px; border: 3px solid #6b4a26; border-radius: 50%; color: #fff4d6; font: 700 13px Cinzel, serif; letter-spacing: .06em; touch-action: none; user-select: none; -webkit-user-select: none;
+      background: conic-gradient(rgba(140, 42, 28, .92) var(--charge, 100%), rgba(43, 28, 16, .85) 0); box-shadow: 0 3px 0 #2a1a0c; opacity: .75; }
+    .dash.ready { opacity: 1; box-shadow: 0 0 0 3px rgba(255, 211, 92, .55), 0 3px 0 #2a1a0c; }
+    @media (pointer: fine) { .dash { width: 64px; height: 64px; font-size: 10px; } }
     .tag { position: fixed; right: 10px; bottom: 10px; color: #cdb994; font: 700 10px Cinzel, serif; letter-spacing: .12em; opacity: .7; z-index: 3; pointer-events: none; }
     @media (max-width: 520px) { .chip { min-width: 52px; padding: 3px 6px; } .chip strong { font-size: 15px; } .tag { display: none; } }
   </style>
@@ -59,6 +63,7 @@
     <div class="chip"><span>SCORE</span><strong id="score">0</strong></div>
   </div>
   <div class="stick" id="stick"><i></i></div>
+  <button class="dash" id="dashButton" type="button" aria-label="Dodge">DODGE</button>
   <div class="help" id="help">Drag to move · stand still to shoot</div>
   <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div></div></div>
   <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><button class="seal" id="again">Play again</button></div></div>
