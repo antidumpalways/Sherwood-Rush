@@ -5,11 +5,12 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 2;
+  const RULES = 3;
   const WIDTH = 420;
   const HEIGHT = 600;
-  const GATE_Y = 540;
-  const HERO = { radius: 14, speed: 2.8, top: 420, bottom: 585, hp: 6 };
+  // The archer stands on the wall walk above the gate; raiders break in at the foot of the wall.
+  const GATE_Y = 500;
+  const HERO = { radius: 14, speed: 2.8, top: 512, bottom: 588, hp: 6 };
   const GATE_HP = 12;
   const ARROW = { speed: 9, radius: 4, life: 150 };
   const BOLT = { speed: 3.6, radius: 5 };

@@ -1538,4 +1538,4 @@ if (webgl() && !new URLSearchParams(location.search).has("2d")) {
 }
 
 // The real-time prototype builds on this arena.
-export { Arena3D, soldier, worldX, worldZ, toon, inked, part, THREAT, outlineMaterial, flashOutline, reducedMotion };
+export { Arena3D, soldier, worldX, worldZ, toon, inked, part, stone, THREAT, outlineMaterial, flashOutline, reducedMotion };

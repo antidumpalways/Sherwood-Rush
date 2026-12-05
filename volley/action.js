@@ -1,6 +1,6 @@
 // Real-time prototype: draws ActionSim with the 3D arena's world, archer and soldiers.
 import * as THREE from "three";
-import { Arena3D, worldX, worldZ, THREAT, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
+import { Arena3D, worldX, worldZ, toon, inked, stone, THREAT, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
 
 const game = globalThis.ActionSim;
 const audio = globalThis.VolleyAudio;
@@ -28,6 +28,12 @@ function writeProgress(progress) {
 const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
 const element = id => document.getElementById(id);
 const random = (low, high) => low + Math.random() * (high - low);
+// The wall the archer stands on: its height, and how high anything on or behind the wall sits.
+const WALL_H = .62;
+const WALK = WALL_H + .04;
+const lift = py => py >= game.GATE_Y ? WALK : 0;
+// Arrows leave the wall at chest height, over the parapet, and drop to raider height further out.
+const flight = py => .55 + .9 * Math.max(0, Math.min(1, (py - 380) / (game.GATE_Y - 380)));
 
 class ActionArena extends Arena3D {
   constructor(parent) {
@@ -44,12 +50,130 @@ class ActionArena extends Arena3D {
     this.keys = new Set();
     this.boltLook = new THREE.MeshBasicMaterial({ color: 0x2a1a0c });
     this.boltTip = new THREE.MeshBasicMaterial({ color: 0xff4a2a });
-    this.warnLook = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .5, depthWrite: false });
+    // Drawn through the wall, so a shot at the archer on the walk shows its whole line.
+    this.warnLook = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .5, depthWrite: false, depthTest: false });
     this.barBack = new THREE.SpriteMaterial({ color: 0x1a0f06, depthTest: false });
     this.target.visible = false;
     this.cursor = null;
     this.tapAim = null;
+    this.buildRampart();
+    // The camera stands a little further back, so the gates under the wall are in view.
+    this.look.z = -3.7;
+    this.view.z = 4.9;
     this.newRun();
+  }
+
+  // ---------- The wall and gatehouse ----------
+  // A stone wall across the bottom of the field, a plank walk on top for the archer,
+  // merlons along the front, a gate in the middle and a tower at each end.
+  buildRampart() {
+    const scene = this.scene;
+    // The old gate line on the grass is not used here.
+    this.gateLook.visible = false;
+    const front = worldZ(game.GATE_Y);
+    const back = .3;
+    const depth = back - front;
+    const width = game.WIDTH / 60;
+    const stoneLook = toon({ map: stone("#a89a80") });
+    const wall = inked(new THREE.Mesh(new THREE.BoxGeometry(width, WALL_H, depth), stoneLook), .03);
+    wall.position.set(0, WALL_H / 2, front + depth / 2);
+    wall.castShadow = wall.receiveShadow = true;
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(width, .04, depth - .14), toon({ color: 0x8a5a2c }));
+    walk.position.set(0, WALL_H + .02, front + .07 + (depth - .14) / 2);
+    walk.receiveShadow = true;
+    scene.add(wall, walk);
+    // Plank seams across the walk.
+    const seamLook = new THREE.MeshBasicMaterial({ color: 0x5a3818 });
+    for (let x = -width / 2 + .35; x < width / 2; x += .35) {
+      const seam = new THREE.Mesh(new THREE.PlaneGeometry(.025, depth - .14), seamLook);
+      seam.rotation.x = -Math.PI / 2;
+      seam.position.set(x, WALK + .001, front + .07 + (depth - .14) / 2);
+      scene.add(seam);
+    }
+    // Chest-high parapets on both edges of the walk, with merlons on the front one.
+    const PARAPET = .56;
+    const front_ = inked(new THREE.Mesh(new THREE.BoxGeometry(width, PARAPET, .14), stoneLook), .03);
+    front_.position.set(0, WALL_H + PARAPET / 2, front + .07);
+    front_.castShadow = front_.receiveShadow = true;
+    scene.add(front_);
+    const merlon = new THREE.BoxGeometry(.3, .18, .16);
+    for (let x = -width / 2 + .25; x < width / 2; x += .58) {
+      const block = inked(new THREE.Mesh(merlon, stoneLook), .03);
+      block.position.set(x, WALL_H + PARAPET + .09, front + .07);
+      block.castShadow = true;
+      scene.add(block);
+    }
+    // A solid back parapet; the gates are under the walk, not in it.
+    const backWall = inked(new THREE.Mesh(new THREE.BoxGeometry(width, PARAPET, .12), stoneLook), .03);
+    backWall.position.set(0, WALL_H + PARAPET / 2, back - .06);
+    backWall.castShadow = backWall.receiveShadow = true;
+    scene.add(backWall);
+    const gateways = [-2.1, 0, 2.1];
+    // Three arched gates through the wall, under the walk, opening into the fort behind.
+    const dark = new THREE.MeshBasicMaterial({ color: 0x140c06 });
+    const archLook = toon({ color: 0xc9bba0 });
+    const timber = toon({ color: 0x4e2f14 });
+    const radius = .3;
+    const below = WALL_H - radius - .06;
+    for (const x of gateways) {
+      const opening = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, below), dark);
+      opening.position.set(x, below / 2, back + .004);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(radius, 18, 0, Math.PI), dark);
+      top.position.set(x, below, back + .004);
+      // Dressed stones around the arch, and a raised portcullis showing under it.
+      const ring = new THREE.Mesh(new THREE.RingGeometry(radius, radius + .07, 18, 1, 0, Math.PI), archLook);
+      ring.position.set(x, below, back + .006);
+      const jambs = [-1, 1].map(side => {
+        const jamb = new THREE.Mesh(new THREE.PlaneGeometry(.07, below), archLook);
+        jamb.position.set(x + side * (radius + .035), below / 2, back + .006);
+        return jamb;
+      });
+      const bars = [-.18, -.06, .06, .18].map(dx => {
+        const bar = new THREE.Mesh(new THREE.PlaneGeometry(.025, .16), timber);
+        bar.position.set(x + dx, below + radius * .55, back + .008);
+        return bar;
+      });
+      scene.add(opening, top, ring, ...jambs, ...bars);
+    }
+    // The gate: oak doors with iron bands on the face of the wall.
+    const doors = inked(new THREE.Mesh(new THREE.BoxGeometry(1.1, WALL_H * .92, .05), toon({ color: 0x5a3418 })), .03);
+    doors.position.set(0, WALL_H * .46, front - .03);
+    const bandLook = toon({ color: 0x2b2622 });
+    for (const y of [.1, .28]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.12, .04, .06), bandLook);
+      band.position.set(0, y, front - .035);
+      scene.add(band);
+    }
+    const split = new THREE.Mesh(new THREE.BoxGeometry(.03, WALL_H * .92, .06), bandLook);
+    split.position.set(0, WALL_H * .46, front - .035);
+    scene.add(doors, split);
+    this.doors = doors;
+    // A tower at each end, with the torches on top.
+    const towerH = 1.75;
+    this.torches.forEach((torch, index) => {
+      const side = index ? 1 : -1;
+      const x = side * (width / 2 + .32);
+      const z = front + .4;
+      const tower = inked(new THREE.Mesh(new THREE.BoxGeometry(.78, towerH, .78), stoneLook), .03);
+      tower.position.set(x, towerH / 2, z);
+      tower.castShadow = true;
+      scene.add(tower);
+      for (const [dx, dz] of [[-.27, -.27], [.27, -.27], [-.27, .27], [.27, .27]]) {
+        const cap = inked(new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .2), stoneLook), .03);
+        cap.position.set(x + dx, towerH + .1, z + dz);
+        scene.add(cap);
+      }
+      const pole = torch.flame.parent;
+      pole.position.set(x, towerH + .45, z);
+      torch.light.position.set(x, towerH + 1.1, z);
+    });
+  }
+
+  // Rings on the wall walk sit on the planks, not on the grass under them.
+  ring(x, z, color, size) {
+    super.ring(x, z, color, size);
+    const last = this.rings.at(-1);
+    if (last && z > worldZ(game.GATE_Y)) last.mesh.position.y = WALK + .03;
   }
 
   // ---------- Input: a stick under the finger, or the keyboard ----------
@@ -493,7 +617,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     fill.position.set(-width / 2, top, 0);
     view.group.add(back, fill);
     Object.assign(view, { bar: back, barFill: fill, barWidth: width, walk: Math.random() * 6 });
-    view.group.position.set(worldX(enemy.x), 0, worldZ(enemy.y));
+    view.group.position.set(worldX(enemy.x), lift(enemy.y), worldZ(enemy.y));
     view.drop = 0;
     return view;
   }
@@ -509,6 +633,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       const moving = Math.abs(view.group.position.z - z) > .0005;
       view.group.position.x += (x - view.group.position.x) * Math.min(1, delta / 60);
       view.group.position.z += (z - view.group.position.z) * Math.min(1, delta / 60);
+      // A charging runner leaps up onto the wall.
+      view.group.position.y += (lift(enemy.y) - view.group.position.y) * Math.min(1, delta / 60);
       // How many arrows it still takes sets the colour of the stand: green, orange, red.
       const hits = Math.ceil(enemy.hp / power);
       view.threat.color.setHex(enemy.kind === "boss" ? 0xd8b04a : hits <= 2 ? THREAT.easy : hits <= 5 ? THREAT.tough : THREAT.deadly);
@@ -567,7 +693,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     for (const arrow of this.game.arrows) {
       let mesh = this.arrowViews.get(arrow);
       if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
-      mesh.position.set(worldX(arrow.x + arrow.vx * blend), .55, worldZ(arrow.y + arrow.vy * blend));
+      mesh.position.set(worldX(arrow.x + arrow.vx * blend), flight(arrow.y + arrow.vy * blend), worldZ(arrow.y + arrow.vy * blend));
       mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
     }
     // Enemy bolts: dark, with a red tip so they stand out.
@@ -590,7 +716,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         this.scene.add(mesh);
         this.boltViews.set(bolt, mesh);
       }
-      mesh.position.set(worldX(bolt.x + bolt.vx * blend), .6, worldZ(bolt.y + bolt.vy * blend));
+      mesh.position.set(worldX(bolt.x + bolt.vx * blend), flight(bolt.y + bolt.vy * blend) + .05, worldZ(bolt.y + bolt.vy * blend));
       mesh.rotation.y = Math.atan2(-bolt.vy, bolt.vx);
     }
   }
@@ -637,7 +763,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), this.markLook);
         rim.rotation.x = fill.rotation.x = -Math.PI / 2;
         group.add(rim, fill);
-        group.position.set(worldX(mark.x), .04, worldZ(mark.y));
+        group.position.set(worldX(mark.x), lift(mark.y) + .04, worldZ(mark.y));
         group.scale.setScalar(mark.radius / 60);
         this.scene.add(group);
         this.markViews.set(mark, view = { group, fill });
@@ -669,7 +795,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       const struck = this.game.enemies.find(enemy => (enemy.x - x) ** 2 + (enemy.y - y) ** 2 < (enemy.radius + 4) ** 2);
       if (struck) {
         this.target.visible = true;
-        this.target.position.set(worldX(x), .03, worldZ(y));
+        this.target.position.set(worldX(x), lift(y) + .03, worldZ(y));
         break;
       }
       if (index % 3 !== drift) continue;
@@ -678,7 +804,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       dot.material = bounced ? this.afterLook : this.dotLook;
       dot.material.opacity = hero.moving ? .3 : .7;
       dot.scale.setScalar(1);
-      dot.position.set(worldX(x), .03, worldZ(y));
+      dot.position.set(worldX(x), lift(y) + .03, worldZ(y));
     }
   }
 
@@ -700,7 +826,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     root.rotation.y += turn * Math.min(1, delta / 70);
     this.run = (this.run ?? 0) + (hero.moving && !still ? delta / 90 : 0);
-    root.position.y = hero.moving && !still ? Math.abs(Math.sin(this.run)) * .08 : this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0;
+    root.position.y = WALK + (hero.moving && !still ? Math.abs(Math.sin(this.run)) * .08 : this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0);
     body.rotation.x = (hero.moving ? .18 : 0) + this.fall * 1.4 - this.recoil * .08;
     // He blinks while he cannot be hurt again.
     root.visible = hero.hurt === 0 || Math.floor(this.clock / 80) % 2 === 0 || !this.playing;
