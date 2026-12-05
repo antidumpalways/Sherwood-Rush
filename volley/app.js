@@ -524,7 +524,7 @@
   function startServerRun(view, mode = "room") {
     // Real-time runs are played on their own page, which loads the run from the server.
     if (view.kind === "action") {
-      location.href = `action.html?mode=${mode === "ranked" ? "daily" : "room"}`;
+      location.href = withSession(`action.html?mode=${mode === "ranked" ? "daily" : "room"}`);
       return;
     }
     if (mode === "room") pendingRoom = null;
@@ -836,7 +836,7 @@
     if (busy || arena.playing) return;
     if (!platformReady) {
       // Guests play today's field unranked.
-      location.href = `action.html?seed=daily-${today()}`;
+      location.href = withSession(`action.html?seed=daily-${today()}`);
       return;
     }
     busy = true;
@@ -878,7 +878,21 @@
     explorerStatus.textContent = text;
   }
 
+  // Storage can be blocked inside the Funtico frame. The session then travels between the lobby
+  // and the play page in the address fragment, which is never sent to a server.
+  function takeCarriedSession() {
+    const match = /(?:^#|&)s=([a-f\d-]{36})$/i.exec(location.hash);
+    if (!match) return null;
+    history.replaceState(null, "", location.pathname + location.search);
+    return match[1];
+  }
+
+  function withSession(url) {
+    return sessionKey ? `${url}#s=${sessionKey}` : url;
+  }
+
   async function prepareExplorer() {
+    const carried = takeCarriedSession();
     const launchUrl = new URL(location.href);
     const token = launchUrl.searchParams.get("token");
     if (launchUrl.searchParams.has("token")) {
@@ -901,7 +915,8 @@
           if (!sessionKey) throw new Error("Could not start a Funtico session.");
           session(sessionKey);
         } else {
-          sessionKey = session();
+          sessionKey = session() || carried;
+          if (carried) session(carried);
         }
         if (!sessionKey) {
           showLobbyStatus("Open Sherwood Volley from Funtico to play Rooms.");
@@ -1042,9 +1057,9 @@
       const details = document.createElement("small");
       const fee = fees.length ? Math.min(...fees) : null;
       details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
-      const rule = sim.TIERS[tier.id];
       const feel = document.createElement("small");
-      feel.textContent = `${rule.waves} waves${rule.hp > 1 ? " · stronger raiders" : ""} · win bonus ${scoreFormat.format(rule.bonus)}`;
+      // Real-time rooms share one ruleset for now; tiers differ by entry fee and rivals.
+      feel.textContent = `${globalThis.ActionSim.WAVES} real-time waves · boss every 5`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
       card.append(emblem, title, details, feel, check);
@@ -1347,6 +1362,7 @@
       if (!busy) void submitRun(run.id);
     });
     element("roomsButton").addEventListener("click", openRooms);
+    element("actionLink").addEventListener("click", event => { event.currentTarget.href = withSession("action.html"); });
     element("tournamentsButton").addEventListener("click", () => void openCompetition("tournaments"));
     element("hallButton").addEventListener("click", () => void openCompetition("hall"));
     element("historyTab").addEventListener("click", openHistory);

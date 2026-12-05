@@ -648,13 +648,22 @@ const mode = ["daily", "room"].includes(params.get("mode")) ? params.get("mode")
 const online = { runId: null, sync: { tick: 0, sent: 0 }, busy: null, ended: false };
 const SYNC_EVERY = 1000;
 
+// The lobby passes the session in the address fragment, because storage can be blocked in the Funtico frame.
+const carried = /(?:^#|&)s=([a-f\d-]{36})$/i.exec(location.hash)?.[1] ?? null;
+if (carried) history.replaceState(null, "", location.pathname + location.search);
+
 function sessionKey() {
   try {
-    return sessionStorage.getItem("sherwood-volley-session");
+    if (carried) sessionStorage.setItem("sherwood-volley-session", carried);
+    return sessionStorage.getItem("sherwood-volley-session") || carried;
   } catch {
-    return null;
+    return carried;
   }
 }
+
+// Back to the lobby, still signed in.
+const lobbyUrl = () => (sessionKey() ? `./#s=${sessionKey()}` : "./");
+document.querySelector("a.back").addEventListener("click", event => { event.currentTarget.href = lobbyUrl(); });
 
 async function request(action, data) {
   const key = sessionKey();
@@ -759,7 +768,7 @@ if (mode === "practice") {
   again.addEventListener("click", () => arena.newRun());
 } else {
   again.textContent = "Back to lobby";
-  again.addEventListener("click", () => { location.href = "./"; });
+  again.addEventListener("click", () => { location.href = lobbyUrl(); });
   element("tag").textContent = mode === "daily" ? "DAILY CHALLENGE" : "ROOM MATCH";
   arena.playing = false;
   element("help").textContent = "Loading your run…";
