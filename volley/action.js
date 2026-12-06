@@ -43,6 +43,10 @@ class ActionArena extends Arena3D {
     this.boltViews = new Map();
     this.warnings = [];
     this.markViews = new Map();
+    this.zoneViews = new Map();
+    this.beams = [];
+    this.fireHeld = false;
+    this.fireQueued = false;
     this.markLook = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .35, depthWrite: false });
     this.markRim = new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide });
     this.dashHeld = false;
@@ -232,6 +236,12 @@ class ActionArena extends Arena3D {
         event.preventDefault();
         return;
       }
+      if (event.key === "e" || event.key === "E") {
+        this.fireHeld = true;
+        this.fireQueued = true;
+        event.preventDefault();
+        return;
+      }
       if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "d", "w", "s", "A", "D", "W", "S"].includes(event.key)) {
         this.keys.add(event.key.toLowerCase());
         event.preventDefault();
@@ -241,6 +251,7 @@ class ActionArena extends Arena3D {
     });
     addEventListener("keyup", event => {
       if (event.key === " " || event.key === "Shift") this.dashHeld = false;
+      if (event.key === "e" || event.key === "E") this.fireHeld = false;
       this.keys.delete(event.key.toLowerCase());
     });
     // The dodge button for touch screens.
@@ -252,6 +263,15 @@ class ActionArena extends Arena3D {
       this.dashQueued = true;
     });
     for (const name of ["pointerup", "pointercancel", "pointerleave"]) dash.addEventListener(name, () => { this.dashHeld = false; });
+    // The second-weapon button.
+    const weapon = element("weaponButton");
+    weapon.addEventListener("pointerdown", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.fireHeld = true;
+      this.fireQueued = true;
+    });
+    for (const name of ["pointerup", "pointercancel", "pointerleave"]) weapon.addEventListener(name, () => { this.fireHeld = false; });
   }
 
   // Where a pointer meets the ground, in field pixels.
@@ -294,7 +314,9 @@ class ActionArena extends Arena3D {
     // A tap shorter than one tick still counts.
     const dash = this.dashHeld || this.dashQueued ? 1 : 0;
     this.dashQueued = false;
-    return [dx, dy, this.aim(), dash];
+    const fire = this.fireHeld || this.fireQueued ? 1 : 0;
+    this.fireQueued = false;
+    return [dx, dy, this.aim(), dash, fire];
   }
 
   // ---------- A run ----------
@@ -326,8 +348,12 @@ class ActionArena extends Arena3D {
     this.playing = true;
     element("overSheet").classList.remove("open");
     element("levelSheet").classList.remove("open");
-    for (const mesh of this.markViews.values()) this.scene.remove(mesh);
+    for (const view of this.markViews.values()) this.scene.remove(view.group);
     this.markViews.clear();
+    for (const view of this.zoneViews.values()) this.scene.remove(view.group);
+    this.zoneViews.clear();
+    for (const beam of this.beams) this.scene.remove(beam.mesh);
+    this.beams = [];
     this.drawHud();
     if (this.musicOn) audio.music(this.act);
     // What is special about this run.
@@ -350,6 +376,35 @@ ${this.game.waveLimit} waves · tougher raiders`, 300, { size: 20, color: "#ffd3
     const hero = this.game.hero;
     this.burst(worldX(hero.x), worldZ(hero.y), this.steelLook, 6, { power: .5, height: .2, size: [.03, .07] });
     audio.play("deal");
+  }
+
+  // The second weapon.
+  event_weapon({ id, x, y, angle }) {
+    const item = game.PERKS.find(entry => entry.id === id);
+    this.announce(item.name.toUpperCase() + "!", 420, { size: 22, color: "#ffb347" });
+    this.flashScreen("#ffb347", .18, 260);
+    this.shakeBy(.35);
+    audio.play("clear");
+    if (id === "ballista") {
+      const length = 13;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(length, .07, .16), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: .95 }));
+      const fromX = worldX(x);
+      const fromZ = worldZ(y);
+      mesh.position.set(fromX + Math.cos(angle) * length / 2, lift(y) + .8, fromZ - Math.sin(angle) * length / 2);
+      mesh.rotation.y = angle;
+      this.scene.add(mesh);
+      this.beams.push({ mesh, life: 320 });
+    } else if (id === "oil") {
+      for (let step = 0; step < 7; step += 1) this.burst(worldX(game.WIDTH * (step + .5) / 7), worldZ(game.GATE_Y), this.steelLook, 4, { power: .5, height: .7, size: [.05, .1] });
+      this.ring(worldX(x), worldZ(y), 0xff8a2a, 3);
+    } else {
+      this.ring(worldX(x), worldZ(y), 0xff6a3d, 2.6);
+    }
+  }
+
+  event_pulse({ x, y, r }) {
+    this.ring(worldX(x), worldZ(y), 0xff8a2a, r / 60 * 1.7);
+    this.burst(worldX(x), worldZ(y), this.sparkLook, 5, { power: .7, height: .5, size: [.03, .07] });
   }
 
   event_combo({ id }) {
@@ -526,6 +581,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   event_perk({ id }) {
     const name = game.PERKS.find(item => item.id === id).name.toUpperCase();
     this.announce(`${name}!`, 470, { size: 22, color: "#ffd35c" });
+    if (game.WEAPONS[id]) this.announce(matchMedia("(pointer: coarse)").matches ? "TAP THE WEAPON BUTTON" : "PRESS E", 330, { size: 16, color: "#ffe6b0", delay: 700 });
   }
 
   event_over({ won, cause }) {
@@ -576,7 +632,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       // A card that completes a pair says which combo it unlocks.
       const completes = game.COMBOS.find(entry => !this.game.combos.includes(entry.id) && entry.parts.includes(id)
         && entry.parts.every(part => part === id || this.game.perks[part]));
-      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${completes ? `COMBO: ${completes.name}` : owned ? `Level ${owned + 1}` : "New"}</em>`;
+      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${item.weapon ? "SECOND WEAPON" : completes ? `COMBO: ${completes.name}` : owned ? `Level ${owned + 1}` : "New"}</em>`;
       button.addEventListener("click", () => {
         element("levelSheet").classList.remove("open");
         const events = [];
@@ -586,7 +642,11 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       });
       return button;
     }));
-    element("levelSheet").classList.add("open");
+    const weapons = this.game.offers.some(id => game.WEAPONS[id]);
+    const sheet = element("levelSheet");
+    sheet.querySelector("h2").textContent = weapons ? "Choose a second weapon" : "Level up!";
+    sheet.querySelector("p").textContent = weapons ? "Its own button, then it needs time to recover. Kept for this run." : "Pick one. It lasts for this run.";
+    sheet.classList.add("open");
     cards.firstElementChild?.focus();
   }
 
@@ -748,6 +808,40 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   }
 
   // Spots a boss has marked: a red disc that fills up until it lands.
+  // Oil along the foot of the wall, fire where the rain falls, and the ballista's flash.
+  drawZones(delta) {
+    const present = new Set(this.game.zones);
+    for (const [zone, view] of this.zoneViews) {
+      if (present.has(zone)) continue;
+      this.scene.remove(view.group);
+      this.zoneViews.delete(zone);
+    }
+    for (const zone of this.game.zones) {
+      let view = this.zoneViews.get(zone);
+      if (!view) {
+        const group = new THREE.Group();
+        const look = new THREE.MeshBasicMaterial({ color: zone.kind === "oil" ? 0xff7a1c : 0xff4a1c, transparent: true, opacity: .4, depthWrite: false });
+        const fill = zone.kind === "oil"
+          ? new THREE.Mesh(new THREE.PlaneGeometry(zone.w / 60, zone.h / 60), look)
+          : new THREE.Mesh(new THREE.CircleGeometry(zone.r / 60, 28), look);
+        fill.rotation.x = -Math.PI / 2;
+        group.add(fill);
+        group.position.set(worldX(zone.x), .05, worldZ(zone.y));
+        this.scene.add(group);
+        this.zoneViews.set(zone, view = { group, look });
+      }
+      const left = zone.timer / zone.total;
+      view.look.opacity = Math.min(.45, left * 1.6) * (.75 + Math.sin(this.clock / 90) * .25);
+    }
+    for (const beam of this.beams) {
+      beam.life -= delta;
+      beam.mesh.material.opacity = Math.max(0, beam.life / 320) * .95;
+      beam.mesh.scale.y = beam.mesh.scale.z = Math.max(.1, beam.life / 320);
+      if (beam.life <= 0) this.scene.remove(beam.mesh);
+    }
+    this.beams = this.beams.filter(beam => beam.life > 0);
+  }
+
   drawMarks() {
     const present = new Set(this.game.marks);
     for (const [mark, view] of this.markViews) {
@@ -885,7 +979,16 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     this.syncArrows();
     this.drawWarnings();
     this.drawMarks();
+    this.drawZones(delta);
     this.drawGuide();
+    const weaponButton = element("weaponButton");
+    weaponButton.classList.toggle("has", Boolean(this.game.weapon));
+    if (this.game.weapon) {
+      const wait = this.game.weaponCool;
+      weaponButton.textContent = game.PERKS.find(item => item.id === this.game.weapon).name.toUpperCase();
+      weaponButton.classList.toggle("ready", wait === 0);
+      weaponButton.style.setProperty("--charge", `${(1 - wait / game.weaponCooldown(this.game)) * 100}%`);
+    }
     const ready = this.game.hero.dashCool === 0;
     const dashButton = element("dashButton");
     dashButton.classList.toggle("ready", ready);

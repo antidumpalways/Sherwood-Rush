@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 3;
+  const RULES = 5;
   const WIDTH = 420;
   const HEIGHT = 600;
   // The archer stands on the wall walk above the gate; raiders break in at the foot of the wall.
@@ -56,8 +56,16 @@
     { id: "ranger", name: "Ranger's Step", text: "Keep shooting while you move, at half speed", max: 1 },
     { id: "storm", name: "Arrow Storm", text: "Every 6th shot looses a fan of 5 extra arrows", max: 2 },
     { id: "spite", name: "Retribution", text: "When hurt, loose a ring of 10 arrows", max: 1 },
-    { id: "mend", name: "Friar's Brew", text: "Heal 2 hearts and repair the gate", max: 9 }
+    { id: "mend", name: "Friar's Brew", text: "Heal 2 hearts and repair the gate", max: 9 },
+    // Second weapons: the first level-up offers all three, and you keep the one you choose.
+    // Fired with its own button (key E), then it needs time to recover.
+    { id: "ballista", name: "Ballista", text: "A huge bolt that pierces every raider in a line", max: 1, weapon: true },
+    { id: "oil", name: "Boiling Oil", text: "Pour oil down the wall: raiders at the gate burn and slow", max: 1, weapon: true },
+    { id: "rain", name: "Fire Rain", text: "Burning arrows fall on the thickest crowd", max: 1, weapon: true },
+    { id: "quarter", name: "Quartermaster", text: "Your second weapon recovers 15% faster", max: 3, needs: "weapon" }
   ];
+  // Cooldowns in ticks.
+  const WEAPONS = { ballista: 840, oil: 1020, rain: 1200 };
   // Taking both perks of a pair unlocks a bonus for the rest of the run.
   const COMBOS = [
     { id: "firestorm", name: "Firestorm", parts: ["fire", "blast"], text: "Explosions set raiders burning and reach further" },
@@ -146,8 +154,8 @@
         dash: 0, dashCool: 0, dashX: 0, dashY: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [],
-      xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0,
-      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0]
+      xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
+      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0]
     };
     startWave(state, []);
     // Veteran: one perk before the first raider arrives.
@@ -309,9 +317,11 @@
   }
 
   function offerPerks(state, events) {
-    const open = PERKS.filter(item => perk(state, item.id) < item.max);
+    // The first level-up is the choice of a second weapon.
     const offers = [];
+    const open = PERKS.filter(item => !item.weapon && perk(state, item.id) < item.max && (item.needs !== "weapon" || state.weapon));
     const size = state.talents.draw ? 4 : 3;
+    if (!state.weapon && state.level >= 2) offers.push(...PERKS.filter(item => item.weapon).map(item => item.id));
     while (offers.length < size && offers.length < open.length) {
       const pick = open[Math.floor(random(state) * open.length)].id;
       if (!offers.includes(pick)) offers.push(pick);
@@ -333,6 +343,10 @@
   function choose(state, id, events = []) {
     if (state.phase !== "level" || !state.offers.includes(id)) return false;
     state.perks[id] = perk(state, id) + 1;
+    if (WEAPONS[id]) {
+      state.weapon = id;
+      state.weaponCool = 300;
+    }
     if (id === "mend") {
       state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 2);
       state.gate = Math.min(state.gateMax, state.gate + 4);
@@ -466,6 +480,15 @@
         state.enemies.splice(state.enemies.indexOf(enemy), 1);
         return;
       }
+      // It reaches the wall: it strikes the gate, and the archer too if he stands in its way.
+      if (enemy.y >= GATE_Y) {
+        state.enemies.splice(state.enemies.indexOf(enemy), 1);
+        state.gate -= kind.gate;
+        state.streak = 0;
+        events.push({ type: "breach", enemy, damage: kind.gate });
+        if (canHurt(hero) && (enemy.x - hero.x) ** 2 + (enemy.y - hero.y) ** 2 < (enemy.radius + HERO.radius + 50) ** 2) damageHero(state, events);
+        return;
+      }
     } else if (enemy.kind === "runner" && enemy.y >= enemy.stopAt) {
       // Stops, picks the archer's spot, and charges after a short warning.
       if (enemy.windup === 0) enemy.windup = 50;
@@ -563,20 +586,88 @@
     return Math.round(DASH.cool * (1 - state.talents.feet * .2));
   }
 
-  // One tick. `move` is [dx, dy, aim, dash]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
-  // the aim in tenths of a degree from 50 to 1750 (or -1 to aim at the nearest raider), and 1 while dodge is held.
+  function weaponCooldown(state) {
+    return Math.round(WEAPONS[state.weapon] * (1 - perk(state, "quarter") * .15));
+  }
+
+  // Fires the second weapon. Returns false when there is nothing to use it on.
+  function useWeapon(state, events) {
+    const hero = state.hero;
+    const power = 8 + state.wave * 2;
+    if (state.weapon === "ballista") {
+      const target = nearest(state);
+      const aim = state.input[2];
+      const angle = aim >= 0 ? aim * Math.PI / 1800 : target ? Math.atan2(hero.y - target.y, target.x - hero.x) : Math.PI / 2;
+      const ux = Math.cos(angle);
+      const uy = -Math.sin(angle);
+      events.push({ type: "weapon", id: "ballista", x: hero.x, y: hero.y - 10, angle });
+      for (const enemy of [...state.enemies]) {
+        const along = (enemy.x - hero.x) * ux + (enemy.y - hero.y) * uy;
+        const across = Math.abs((enemy.x - hero.x) * uy - (enemy.y - hero.y) * ux);
+        if (along > 0 && across < enemy.radius + 16) hurt(state, enemy, power, "ballista", events);
+      }
+      return true;
+    }
+    if (state.weapon === "oil") {
+      state.zones.push({ kind: "oil", x: WIDTH / 2, y: GATE_Y - 40, w: WIDTH, h: 80, timer: 420, total: 420 });
+      events.push({ type: "weapon", id: "oil", x: WIDTH / 2, y: GATE_Y - 40 });
+      return true;
+    }
+    if (state.weapon === "rain") {
+      // The raider with the most others around it marks the middle of the storm.
+      let best = null;
+      let crowd = -1;
+      for (const enemy of state.enemies) {
+        if (enemy.y < 0) continue;
+        const near = state.enemies.filter(other => (other.x - enemy.x) ** 2 + (other.y - enemy.y) ** 2 < 90 ** 2).length;
+        if (near > crowd || (near === crowd && enemy.y > best.y)) { best = enemy; crowd = near; }
+      }
+      if (!best) return false;
+      state.zones.push({ kind: "rain", x: best.x, y: best.y, r: 95, timer: 240, total: 240 });
+      events.push({ type: "weapon", id: "rain", x: best.x, y: best.y });
+      return true;
+    }
+    return false;
+  }
+
+  // Oil and fire on the ground.
+  function tickZones(state, events) {
+    for (const zone of state.zones) {
+      zone.timer -= 1;
+      const power = Math.max(2, Math.round(2 + state.wave * .4));
+      for (const enemy of [...state.enemies]) {
+        if (zone.kind === "oil" && enemy.y > zone.y - zone.h / 2 && enemy.y < zone.y + zone.h / 2) {
+          enemy.slow = Math.max(enemy.slow, 30);
+          enemy.burn = Math.max(enemy.burn, 60);
+        } else if (zone.kind === "rain" && zone.timer % 15 === 0 && (enemy.x - zone.x) ** 2 + (enemy.y - zone.y) ** 2 < (zone.r + enemy.radius) ** 2) {
+          enemy.burn = Math.max(enemy.burn, 120);
+          if (state.enemies.includes(enemy)) hurt(state, enemy, power, "rain", events);
+        }
+      }
+      if (zone.kind === "rain" && zone.timer % 15 === 0) events.push({ type: "pulse", x: zone.x, y: zone.y, r: zone.r });
+    }
+    state.zones = state.zones.filter(zone => zone.timer > 0);
+  }
+
+  // One tick. `move` is [dx, dy, aim, dash, fire]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
+  // the aim in tenths of a degree from 50 to 1750 (or -1 to aim at the nearest raider), 1 while dodge is held,
+  // and 1 while the second-weapon button is held.
   function step(state, move, events = []) {
     if (state.phase !== "play") return events;
-    const [rawX, rawY, rawAim, rawDash] = Array.isArray(move) ? move : [];
+    const [rawX, rawY, rawAim, rawDash, rawFire] = Array.isArray(move) ? move : [];
     const dx = Math.max(-10, Math.min(10, Math.round(rawX) || 0));
     const dy = Math.max(-10, Math.min(10, Math.round(rawY) || 0));
     const aim = Number.isFinite(rawAim) && rawAim >= 0 ? Math.max(50, Math.min(1750, Math.round(rawAim))) : -1;
     const dash = rawDash ? 1 : 0;
+    const fire = rawFire ? 1 : 0;
     const pressed = dash === 1 && state.input[3] !== 1;
-    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3]) {
-      state.input = [dx, dy, aim, dash];
-      state.inputs.push([state.tick, dx, dy, aim, dash]);
+    const fired = fire === 1 && state.input[4] !== 1;
+    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3] || fire !== state.input[4]) {
+      state.input = [dx, dy, aim, dash, fire];
+      state.inputs.push([state.tick, dx, dy, aim, dash, fire]);
     }
+    if (state.weaponCool > 0) state.weaponCool -= 1;
+    if (fired && state.weapon && state.weaponCool === 0 && useWeapon(state, events)) state.weaponCool = weaponCooldown(state);
     const hero = state.hero;
     const length = Math.hypot(dx, dy);
     hero.moving = length > 1;
@@ -629,6 +720,7 @@
       }
     }
     state.marks = state.marks.filter(mark => mark.timer > 0);
+    tickZones(state, events);
 
     if (state.streakTimer > 0 && --state.streakTimer === 0) state.streak = 0;
 
@@ -666,7 +758,7 @@
   }
 
   // Plays logged inputs forward until `upto`, the way a server checks a run.
-  // Entries are [tick, dx, dy, aim, dash] or [tick, "perk", id], in the order the browser recorded them.
+  // Entries are [tick, dx, dy, aim, dash, fire] or [tick, "perk", id], in the order the browser recorded them.
   // Returns false when they do not fit the run; the state may then be partly advanced.
   function replay(state, entries, upto) {
     if (!Array.isArray(entries) || !Number.isSafeInteger(upto)) return false;
@@ -682,7 +774,7 @@
       if (state.tick >= upto) break;
       let move = state.input;
       if (Array.isArray(entry) && entry[0] === state.tick && entry[1] !== "perk") {
-        if (entry.length !== 5 || !entry.every(Number.isFinite)) return false;
+        if (entry.length !== 6 || !entry.every(Number.isFinite)) return false;
         move = entry.slice(1);
         index += 1;
       }
@@ -693,7 +785,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
+    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown
   });
 })();
