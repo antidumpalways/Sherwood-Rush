@@ -18,6 +18,17 @@ function readProgress() {
   }
 }
 
+// The places the player owns (the Castle Wall is free), and the one chosen last.
+function unlockedPlaces() {
+  const kept = readProgress().places ?? {};
+  return Object.keys(game.PLACES).filter(id => game.PLACES[id].cost === 0 || kept[id]);
+}
+
+function chosenPlace() {
+  const last = readProgress().lastPlace;
+  return unlockedPlaces().includes(last) ? last : "wall";
+}
+
 function writeProgress(progress) {
   try {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
@@ -171,6 +182,52 @@ class ActionArena extends Arena3D {
       pole.position.set(x, towerH + .45, z);
       torch.light.position.set(x, towerH + 1.1, z);
     });
+  }
+
+  // The scenery of the chosen place. The Castle Wall needs none; the bridge adds a river and a plank lane.
+  buildPlace(place) {
+    if (this.placeGroup) this.scene.remove(this.placeGroup);
+    this.placeGroup = null;
+    if (place !== "bridge") return;
+    const group = new THREE.Group();
+    const lane = game.PLACES.bridge.lane;
+    const left = worldX(lane[0]);
+    const right = worldX(lane[1]);
+    const front = worldZ(game.GATE_Y);
+    const top = worldZ(0);
+    const water = new THREE.MeshBasicMaterial({ color: 0x3a74a6 });
+    this.waterLook = water;
+    for (const [from, to] of [[worldX(0), left], [right, worldX(game.WIDTH)]]) {
+      const river = new THREE.Mesh(new THREE.PlaneGeometry(to - from, front - top), water);
+      river.rotation.x = -Math.PI / 2;
+      river.position.set((from + to) / 2, .03, (front + top) / 2);
+      group.add(river);
+    }
+    const planks = toon({ color: 0x9a6a38 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(right - left, .08, front - top), planks);
+    deck.position.set((left + right) / 2, .04, (front + top) / 2);
+    deck.receiveShadow = true;
+    group.add(deck);
+    const seam = new THREE.MeshBasicMaterial({ color: 0x5a3818 });
+    for (let z = top + .3; z < front; z += .3) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(right - left, .02), seam);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set((left + right) / 2, .085, z);
+      group.add(line);
+    }
+    const timber = toon({ color: 0x5a3a1c });
+    for (const x of [left - .04, right + .04]) {
+      const rail = inked(new THREE.Mesh(new THREE.BoxGeometry(.06, .06, front - top), timber), .02);
+      rail.position.set(x, .38, (front + top) / 2);
+      group.add(rail);
+      for (let z = top + .25; z < front; z += 1) {
+        const post = inked(new THREE.Mesh(new THREE.BoxGeometry(.08, .42, .08), timber), .02);
+        post.position.set(x, .21, z);
+        group.add(post);
+      }
+    }
+    this.scene.add(group);
+    this.placeGroup = group;
   }
 
   // Rings on the wall walk sit on the planks, not on the grass under them.
@@ -335,7 +392,12 @@ class ActionArena extends Arena3D {
     // Guests play today's daily rule unranked. Practice uses the talents bought in the lobby.
     this.game = saved ? structuredClone(saved) : date
       ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date) })
-      : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true });
+      : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace() });
+    this.buildPlace(this.game.place ?? "wall");
+    const query = new URLSearchParams(location.search);
+    if (!["daily", "room"].includes(query.get("mode")) && !query.get("seed")) {
+      element("tag").textContent = `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
+    }
     this.coinsGiven = false;
     this.pendingTicks = 0;
     this.freeze = 0;
@@ -1149,10 +1211,39 @@ async function finishOnline() {
   }
 }
 
+// The cards of the place picker, shown when more than one place is owned.
+function showPlaces() {
+  const sheet = element("placeSheet");
+  element("placeCards").replaceChildren(...unlockedPlaces().map(id => {
+    const place = game.PLACES[id];
+    const button = document.createElement("button");
+    button.innerHTML = `<b>${place.name}</b><small>${place.text}</small><em>${id === chosenPlace() ? "LAST PLAYED" : "&nbsp;"}</em>`;
+    button.addEventListener("click", () => {
+      const progress = readProgress();
+      progress.lastPlace = id;
+      writeProgress(progress);
+      sheet.classList.remove("open");
+      element("overSheet").classList.remove("open");
+      arena.newRun();
+    });
+    return button;
+  }));
+  sheet.classList.add("open");
+  element("placeCards").firstElementChild?.focus();
+}
+
 const again = element("again");
 if (mode === "practice") {
-  element("tag").textContent = params.get("seed") ? "DAILY · UNRANKED" : "ENDLESS";
+  element("tag").textContent = params.get("seed") ? "DAILY · UNRANKED" : element("tag").textContent;
   again.addEventListener("click", () => arena.newRun());
+  // With more than one place owned, the player picks one before the run starts, or after a run.
+  if (!params.get("seed") && unlockedPlaces().length > 1) {
+    arena.playing = false;
+    showPlaces();
+    const change = element("changePlace");
+    change.hidden = false;
+    change.addEventListener("click", () => showPlaces());
+  }
 } else {
   again.textContent = "Back to lobby";
   again.addEventListener("click", () => { location.href = lobbyUrl(); });

@@ -116,7 +116,7 @@
   let savedSolo = null;
   let notice = "";
   // talents belong to the classic game, realTalents to the real-time game. Coins are shared.
-  let progress = { coins: 0, talents: {}, realTalents: {}, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
+  let progress = { coins: 0, talents: {}, realTalents: {}, places: {}, lastPlace: "wall", endless: null, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
   let colorHelp = false;
   let dailyRequest = 0;
   let introducing = "";
@@ -137,6 +137,7 @@
       if (kept) {
         progress = {
           coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents }, realTalents: { ...kept.realTalents },
+          places: { ...kept.places }, lastPlace: typeof kept.lastPlace === "string" ? kept.lastPlace : "wall", endless: kept.endless ?? null,
           seen: Array.isArray(kept.seen) ? kept.seen : [],
           stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
@@ -431,6 +432,7 @@
     element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
     renderTree(element("talentTree"), globalThis.ActionSim.TALENTS, progress.realTalents);
     renderTree(element("classicTree"), TALENTS, progress.talents);
+    renderPlaces();
     // Pairs of perks that unlock a bonus.
     element("comboList").replaceChildren(...globalThis.ActionSim.COMBOS.map(item => {
       const entry = document.createElement("li");
@@ -444,6 +446,41 @@
       entry.append(title, parts, detail);
       return entry;
     }));
+  }
+
+  // Places to fight in Play: the Castle Wall is free, the rest are bought with coins.
+  function renderPlaces() {
+    const places = globalThis.ActionSim.PLACES;
+    element("placeList").replaceChildren(...Object.entries(places).map(([id, place]) => {
+      const owned = place.cost === 0 || progress.places[id];
+      const item = document.createElement("li");
+      const title = document.createElement("b");
+      title.textContent = place.name;
+      const detail = document.createElement("small");
+      detail.textContent = place.text;
+      const label = owned ? "UNLOCKED" : `UNLOCK · ${scoreFormat.format(place.cost)}`;
+      const buy = roomButton(label, () => {
+        if (owned || progress.coins < place.cost) return;
+        progress.coins -= place.cost;
+        progress.places[id] = true;
+        progress.lastPlace = id;
+        saveProgress();
+        renderTalents();
+      }, !owned);
+      buy.disabled = Boolean(owned) || progress.coins < place.cost;
+      item.append(title, detail, buy);
+      return item;
+    }));
+  }
+
+  function showArmoryTab(tab) {
+    const places = tab === "places";
+    element("placesPane").hidden = !places;
+    element("talentsPane").hidden = places;
+    element("tabPlaces").classList.toggle("on", places);
+    element("tabTalents").classList.toggle("on", !places);
+    element("tabPlaces").setAttribute("aria-selected", String(places));
+    element("tabTalents").setAttribute("aria-selected", String(!places));
   }
 
   function renderTree(container, talents, owned) {
@@ -508,6 +545,7 @@
     leaveResult();
     showView("arena");
     renderTalents();
+    showArmoryTab("talents");
     showPanel("talentsScreen");
     element("talentsTitle").focus({ preventScroll: true });
   }
@@ -1427,6 +1465,8 @@
     element("historyTab").addEventListener("click", openHistory);
     element("viewHistoryButton").addEventListener("click", openHistory);
     element("talentsButton").addEventListener("click", openTalents);
+    element("tabTalents").addEventListener("click", () => showArmoryTab("talents"));
+    element("tabPlaces").addEventListener("click", () => showArmoryTab("places"));
     element("colorButton").addEventListener("click", () => setColorHelp(!colorHelp));
     element("coachSkip").addEventListener("click", () => {
       run.tutorial = false;

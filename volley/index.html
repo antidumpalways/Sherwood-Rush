@@ -101,7 +101,7 @@
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
                 <button class="secondary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Classic</b><small id="campaignHint">Turn-based levels</small></span></button>
-                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Talents</b><small id="talentsHint">Every upgrade</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Armory</b><small id="talentsHint">Talents and places</small></span></button>
                 <button class="secondary-button" id="startButton" type="button" hidden><span><b>Practice</b></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
               </div>
@@ -159,8 +159,17 @@
 
           <div class="panel-screen" id="talentsScreen" hidden>
             <p class="studio-credit">PERMANENT UPGRADES</p>
-            <h2 id="talentsTitle" tabindex="-1">Talents</h2>
+            <h2 id="talentsTitle" tabindex="-1">Armory</h2>
             <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
+            <div class="armory-tabs" role="tablist">
+              <button class="armory-tab on" id="tabTalents" type="button" role="tab" aria-selected="true">TALENTS</button>
+              <button class="armory-tab" id="tabPlaces" type="button" role="tab" aria-selected="false">PLACES</button>
+            </div>
+            <div id="placesPane" hidden>
+              <p class="explorer-status">Pick where to fight in Play. Rooms and Daily always use the Castle Wall, so ranked scores stay fair.</p>
+              <ul class="place-list" id="placeList"></ul>
+            </div>
+            <div id="talentsPane">
             <div class="talent-tree" id="talentTree"></div>
             <h3 class="perk-heading">Run upgrades</h3>
             <p class="explorer-status">Offered three at a time when you level up in a run. Each lasts until the run ends.</p>
@@ -173,6 +182,7 @@
               <div class="talent-tree" id="classicTree"></div>
             </details>
             <p class="explorer-status">Earn coins from every Play run. Talents work in Play only, so Rooms and Daily stay fair.</p>
+            </div>
             <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
 

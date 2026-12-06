@@ -53,6 +53,7 @@
     .dash.weapon { display: none; right: calc(max(18px, env(safe-area-inset-right)) + 96px); width: 72px; height: 72px; font-size: 10px; background: conic-gradient(rgba(214, 120, 28, .95) var(--charge, 100%), rgba(43, 28, 16, .85) 0); }
     .dash.weapon.has { display: block; }
     @media (pointer: fine) { .dash.weapon { right: calc(max(18px, env(safe-area-inset-right)) + 76px); width: 58px; height: 58px; font-size: 9px; } }
+    .seal.alt { margin-left: 8px; background: #5a3a1c; box-shadow: 0 3px 0 #2a1a0c; }
     .tag { position: fixed; right: 10px; bottom: 10px; color: #cdb994; font: 700 10px Cinzel, serif; letter-spacing: .12em; opacity: .7; z-index: 3; pointer-events: none; }
     @media (max-width: 520px) { .chip { min-width: 52px; padding: 3px 6px; } .chip strong { font-size: 15px; } .tag { display: none; } }
   </style>
@@ -71,7 +72,8 @@
   <button class="dash weapon" id="weaponButton" type="button" aria-label="Second weapon">WEAPON</button>
   <div class="help" id="help">Drag to move · stand still to shoot</div>
   <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div></div></div>
-  <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><button class="seal" id="again">Play again</button></div></div>
+  <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><button class="seal" id="again">Play again</button><button class="seal alt" id="changePlace" type="button" hidden>Change place</button></div></div>
+  <div class="sheet" id="placeSheet"><div class="panel"><h2>Where to fight?</h2><p>Places you have unlocked in the Armory.</p><div class="cards" id="placeCards"></div></div></div>
   <a class="back" href="./">‹ Lobby</a>
   <div class="tag" id="tag">PRACTICE</div>
   <script src="sim.js"></script>

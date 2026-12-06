@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 5;
+  const RULES = 6;
   const WIDTH = 420;
   const HEIGHT = 600;
   // The archer stands on the wall walk above the gate; raiders break in at the foot of the wall.
@@ -76,6 +76,16 @@
     { id: "deadeye", name: "Deadeye", parts: ["keen", "storm"], text: "Arrow Storm arrows always strike double" }
   ];
 
+  // Places to play in Play (practice). Rooms and Daily always use the Castle Wall, so ranked scores stay comparable.
+  // cost is in coins; lane squeezes where raiders arrive (field pixels); count, bolt and score scale the run.
+  const PLACES = {
+    wall: { name: "Castle Wall", text: "The gate of Sherwood. A wide field and a balanced fight.", cost: 0 },
+    bridge: {
+      name: "Forest Bridge", cost: 400, lane: [105, 315], count: 1.25, bolt: 1.1, score: 1.15, ballista: 1.5,
+      text: "A narrow bridge over a river. Raiders crowd into one lane, 25% more of them. Ballista hits 50% harder. Score +15%."
+    }
+  };
+
   // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
   // hp and speed scale every raider; early brings archers and runners that many waves sooner.
   const TIERS = {
@@ -130,20 +140,23 @@
 
   // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, practice only),
   // endless (practice only: waves never stop, waveLimit 0).
-  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false } = {}) {
+  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall" } = {}) {
     const tierRule = TIERS[tier] ?? null;
     const daily = DAILY[rule] ?? null;
+    // Ranked runs (a room or the daily) are always at the Castle Wall.
+    const ground = tierRule || daily ? PLACES.wall : PLACES[place] ?? PLACES.wall;
     const owned = id => Math.max(0, Math.min(talents?.[id] | 0, TALENTS.find(item => item.id === id).costs.length));
     const hearts = daily?.hearts ?? HERO.hp + owned("hide");
     const gate = GATE_HP + owned("stone") * 3;
     const state = {
       seed: String(seed), rng: hashSeed(seed), tick: 0, phase: "play", won: false,
-      tier: tierRule ? Number(tier) : null, rule: daily ? rule : null,
+      tier: tierRule ? Number(tier) : null, rule: daily ? rule : null, place: ground === PLACES.wall ? "wall" : place,
       waveLimit: endless && !tierRule && !daily ? 0 : tierRule?.waves ?? WAVES,
       mods: {
         hp: (tierRule?.hp ?? 1) * (daily?.hp ?? 1), speed: (tierRule?.speed ?? 1) * (daily?.speed ?? 1),
-        early: (tierRule?.early ?? 0) + (daily?.early ?? 0), bolt: tierRule?.bolt ?? 1,
-        score: (tierRule?.score ?? 1) * (daily?.score ?? 1), count: daily?.count ?? 1, kinds: daily?.kinds ?? {}
+        early: (tierRule?.early ?? 0) + (daily?.early ?? 0), bolt: (tierRule?.bolt ?? 1) * (ground.bolt ?? 1),
+        score: (tierRule?.score ?? 1) * (daily?.score ?? 1) * (ground.score ?? 1), count: (daily?.count ?? 1) * (ground.count ?? 1),
+        kinds: daily?.kinds ?? {}, lane: ground.lane ?? null, ballista: ground.ballista ?? 1
       },
       talents: {
         steady: owned("steady"), feet: owned("feet"), veteran: owned("veteran"), bounty: owned("bounty"),
@@ -207,7 +220,8 @@
     const kind = KINDS[order.kind];
     const scale = (1 + (state.wave - 1) * .13) * state.mods.hp;
     const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1)));
-    const x = order.x ?? kind.radius + random(state) * (WIDTH - kind.radius * 2);
+    const lane = state.mods.lane;
+    const x = order.x ?? (lane ? lane[0] + random(state) * (lane[1] - lane[0]) : kind.radius + random(state) * (WIDTH - kind.radius * 2));
     const enemy = {
       id: state.nextId++, kind: order.kind, variant: order.variant ?? null, x, y: order.y ?? -kind.radius,
       hp, maxHp: hp, radius: kind.radius, cool: 90 + Math.floor(random(state) * 90), slow: 0, burn: 0, frozen: 0,
@@ -593,7 +607,7 @@
   // Fires the second weapon. Returns false when there is nothing to use it on.
   function useWeapon(state, events) {
     const hero = state.hero;
-    const power = 8 + state.wave * 2;
+    const power = Math.round((8 + state.wave * 2) * (state.weapon === "ballista" ? state.mods.ballista ?? 1 : 1));
     if (state.weapon === "ballista") {
       const target = nearest(state);
       const aim = state.input[2];
@@ -785,7 +799,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
     createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown
   });
 })();
