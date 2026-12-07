@@ -587,8 +587,14 @@ class Arena3D {
     this.speedText = make("arena-speed");
     this.comboText = make("arena-combo");
     this.finger = make("arena-finger");
-    this.splitText = make("arena-split");
-    this.splitText.textContent = "TAP TO SPLIT";
+    // Split is its own button, so a stray tap on the field never uses it.
+    this.splitButton = document.createElement("button");
+    this.splitButton.type = "button";
+    this.splitButton.className = "arena-split";
+    this.splitButton.innerHTML = "<b>SPLIT ARROW</b><small>Your arrow becomes 3<span> · Space</span></small>";
+    this.splitButton.hidden = true;
+    this.splitButton.addEventListener("click", () => this.split());
+    layer.appendChild(this.splitButton);
     this.veil = make("arena-veil");
     this.danger = make("arena-danger");
     this.popups = Array.from({ length: 36 }, () => ({ element: make("arena-popup"), life: 0, at: new THREE.Vector3() }));
@@ -597,10 +603,6 @@ class Arena3D {
   bindInput() {
     const canvas = this.canvas;
     canvas.addEventListener("pointerdown", event => {
-      if (this.canSplit()) {
-        this.split();
-        return;
-      }
       // A tap meant for the split that comes just late must not fire a new shot.
       if (!this.canAim() || this.clock - this.volleyEnded < 400) return;
       audio.unlock();
@@ -1471,9 +1473,8 @@ class Arena3D {
       this.comboText.style.opacity = Math.max(0, Number(this.comboText.style.opacity || 0) - delta / 500);
     }
 
-    // While the split is ready, a hint pulses at the bottom of the field.
-    const ready = this.canSplit();
-    this.splitText.style.opacity = ready ? .75 + (reducedMotion.matches ? 0 : Math.sin(this.clock / 140) * .25) : 0;
+    // The split button is there only while the split can be used.
+    this.splitButton.hidden = !this.canSplit();
 
     // A finger shows the first drag of a run.
     const teaching = this.canAim() && state.wave === 1 && !this.aiming;

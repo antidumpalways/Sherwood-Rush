@@ -76,15 +76,39 @@
     { id: "deadeye", name: "Deadeye", parts: ["keen", "storm"], text: "Arrow Storm arrows always strike double" }
   ];
 
-  // Places to play in Play (practice). Rooms and Daily always use the Castle Wall, so ranked scores stay comparable.
-  // cost is in coins; lane squeezes where raiders arrive (field pixels); count, bolt and score scale the run.
+  // Battlefields for Play (practice). Rooms and Daily always use the Castle Wall, so ranked scores stay comparable.
+  // campaign: campaign levels to clear before it opens; tokens: only for Funtico tokens (not sold yet).
+  // lane squeezes where raiders arrive (field pixels); count, bolt, speed and score scale the run.
   const PLACES = {
-    wall: { name: "Castle Wall", text: "The gate of Sherwood. A wide field and a balanced fight.", cost: 0 },
+    wall: { name: "Castle Wall", text: "The gate of Sherwood. A wide field and a balanced fight." },
     bridge: {
-      name: "Forest Bridge", cost: 400, lane: [105, 315], count: 1.25, bolt: 1.1, score: 1.15, ballista: 1.5,
+      name: "Forest Bridge", campaign: 3, lane: [105, 315], count: 1.25, bolt: 1.1, score: 1.15, ballista: 1.5,
       text: "A narrow bridge over a river. Raiders crowd into one lane, 25% more of them. Ballista hits 50% harder. Score +15%."
-    }
+    },
+    night: {
+      name: "Night Siege", campaign: 8, speed: 1.08, score: 1.25, night: true, kinds: { bowman: 2 },
+      text: "A siege after dark. Raiders march faster and many more bowmen shoot from the shadows. Score +25%."
+    },
+    frozen: { name: "Frozen Lake", tokens: true, text: "A fight on thin ice at the edge of winter." },
+    village: { name: "Burning Village", tokens: true, text: "Hold the line while the village burns behind you." }
   };
+
+  // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
+  // foes: the kinds that march; a level usually brings one new kind, explained by its tip.
+  const LEVELS = [
+    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, tip: "Stand still to shoot. Move to get out of the way." },
+    { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, tip: "Shields turn arrows aside from the front. Shoot from the side." },
+    { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], hp: .9, tip: "Sappers explode when they fall. Drop them inside a crowd." },
+    { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .7, speed: .9, bolt: .75, count: .8, tip: "A red line warns of a shot. DODGE through it." },
+    { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], kinds: { bowman: 1 }, hp: .75, speed: .9, bolt: .8, count: .75, tip: "Many bowmen today. Keep moving." },
+    { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1 }, hp: .85, tip: "Runners stop, then charge at you. Dodge sideways." },
+    { name: "Green Mist", waves: 6, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .85, tip: "Healers mend the others. Shoot them first." },
+    { name: "Black Knight", waves: 6, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .8, bolt: .85, count: .85, tip: "Knights are slow and very tough." },
+    { name: "Blood March", waves: 7, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1, tip: "Every kind of raider, and tougher." },
+    { name: "Siege Night", waves: 7, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.08, night: true, tip: "They march faster in the dark." },
+    { name: "Sir Guy", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.04, boss: "chief", tip: "Sir Guy calls for help and fills the air with bolts." },
+    { name: "Last Stand", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1.05, speed: 1.06, boss: "chief", tip: "Hold the gate. Sherwood is behind you." }
+  ];
 
   // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
   // hp and speed scale every raider; early brings archers and runners that many waves sooner.
@@ -138,25 +162,28 @@
     return DAILY_ORDER[hashSeed(`daily-rule:${date}`) % DAILY_ORDER.length];
   }
 
-  // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, practice only),
-  // endless (practice only: waves never stop, waveLimit 0).
-  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall" } = {}) {
+  // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, not in ranked runs),
+  // endless (practice only: waves never stop, waveLimit 0), stage (campaign level number).
+  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall", stage = 0 } = {}) {
     const tierRule = TIERS[tier] ?? null;
     const daily = DAILY[rule] ?? null;
-    // Ranked runs (a room or the daily) are always at the Castle Wall.
-    const ground = tierRule || daily ? PLACES.wall : PLACES[place] ?? PLACES.wall;
+    const level = tierRule || daily ? null : LEVELS[stage - 1] ?? null;
+    // Ranked runs (a room or the daily) and campaign levels are always at the Castle Wall.
+    const ground = tierRule || daily || level ? PLACES.wall : PLACES[place] ?? PLACES.wall;
     const owned = id => Math.max(0, Math.min(talents?.[id] | 0, TALENTS.find(item => item.id === id).costs.length));
     const hearts = daily?.hearts ?? HERO.hp + owned("hide");
     const gate = GATE_HP + owned("stone") * 3;
     const state = {
       seed: String(seed), rng: hashSeed(seed), tick: 0, phase: "play", won: false,
       tier: tierRule ? Number(tier) : null, rule: daily ? rule : null, place: ground === PLACES.wall ? "wall" : place,
-      waveLimit: endless && !tierRule && !daily ? 0 : tierRule?.waves ?? WAVES,
+      stage: level ? stage : 0,
+      waveLimit: level ? level.waves : endless && !tierRule && !daily ? 0 : tierRule?.waves ?? WAVES,
       mods: {
-        hp: (tierRule?.hp ?? 1) * (daily?.hp ?? 1), speed: (tierRule?.speed ?? 1) * (daily?.speed ?? 1),
-        early: (tierRule?.early ?? 0) + (daily?.early ?? 0), bolt: (tierRule?.bolt ?? 1) * (ground.bolt ?? 1),
-        score: (tierRule?.score ?? 1) * (daily?.score ?? 1) * (ground.score ?? 1), count: (daily?.count ?? 1) * (ground.count ?? 1),
-        kinds: daily?.kinds ?? {}, lane: ground.lane ?? null, ballista: ground.ballista ?? 1
+        hp: (tierRule?.hp ?? 1) * (daily?.hp ?? 1) * (level?.hp ?? 1),
+        speed: (tierRule?.speed ?? 1) * (daily?.speed ?? 1) * (ground.speed ?? 1) * (level?.speed ?? 1),
+        early: (tierRule?.early ?? 0) + (daily?.early ?? 0), bolt: (tierRule?.bolt ?? 1) * (ground.bolt ?? 1) * (level?.bolt ?? 1),
+        score: (tierRule?.score ?? 1) * (daily?.score ?? 1) * (ground.score ?? 1), count: (daily?.count ?? 1) * (ground.count ?? 1) * (level?.count ?? 1),
+        kinds: daily?.kinds ?? level?.kinds ?? ground.kinds ?? {}, lane: ground.lane ?? null, ballista: ground.ballista ?? 1
       },
       talents: {
         steady: owned("steady"), feet: owned("feet"), veteran: owned("veteran"), bounty: owned("bounty"),
@@ -185,6 +212,8 @@
   }
 
   function isBossWave(state, wave) {
+    // A campaign level has a boss only if it names one, and it comes with the last wave.
+    if (state.stage) return wave === state.waveLimit && Boolean(LEVELS[state.stage - 1].boss);
     return wave % BOSS_EVERY === 0 || wave === state.waveLimit;
   }
 
@@ -198,11 +227,11 @@
     const boss = isBossWave(state, wave);
     if (boss) {
       const round = Math.ceil(wave / BOSS_EVERY) - 1;
-      queue.push({ kind: "boss", variant: BOSSES[round % BOSSES.length], delay: 60 });
+      queue.push({ kind: "boss", variant: LEVELS[state.stage - 1]?.boss ?? BOSSES[round % BOSSES.length], delay: 60 });
     }
     const count = Math.round((6 + wave * 2) * state.mods.count);
     const reach = wave + state.mods.early;
-    const kinds = Object.keys(KINDS).filter(kind => KINDS[kind].from <= reach);
+    const kinds = LEVELS[state.stage - 1]?.foes ?? Object.keys(KINDS).filter(kind => KINDS[kind].from <= reach);
     // Daily rules make some kinds more common.
     const pool = kinds.flatMap(kind => Array(1 + (state.mods.kinds[kind] ?? 0)).fill(kind));
     for (let index = 0; index < count; index += 1) {
@@ -748,7 +777,8 @@
       if (last && !state.enemies.length) {
         state.phase = "over";
         state.won = true;
-        state.score += Math.round((5000 + state.gate * 200 + state.hero.hp * 300) * state.mods.score);
+        // A short campaign level pays a matching share of the victory bonus, so it cannot be farmed for coins.
+        state.score += Math.round((5000 + state.gate * 200 + state.hero.hp * 300) * state.mods.score * (state.stage ? state.waveLimit / WAVES : 1));
         events.push({ type: "over", won: true });
       } else if (!last) {
         state.score += Math.round(100 * state.wave * state.mods.score);
@@ -766,9 +796,41 @@
     return events;
   }
 
-  // Coins for a practice run, spent on talents.
+  // Whether a fallen run can be picked up again: endless Play only, once per run.
+  function canContinue(state) {
+    return state.phase === "over" && !state.won && state.waveLimit === 0 && !state.revived;
+  }
+
+  // Continue with half the hearts and half the gate. Raiders are pushed back so the run can recover.
+  // Not part of the input log: ranked runs cannot continue.
+  function revive(state) {
+    if (!canContinue(state)) return false;
+    state.revived = true;
+    state.phase = "play";
+    state.hero.hp = Math.max(1, Math.ceil(state.hero.maxHp / 2));
+    state.hero.hurt = 120;
+    state.hero.dash = 0;
+    state.gate = Math.max(1, Math.ceil(state.gateMax / 2));
+    state.bolts = [];
+    state.marks = [];
+    state.streak = 0;
+    for (const enemy of state.enemies) {
+      enemy.y = Math.min(enemy.y, 120);
+      enemy.charge = null;
+      enemy.windup = 0;
+    }
+    return true;
+  }
+
+  // Campaign stars: one for winning, one for keeping half the gate, one for keeping half the hearts.
+  function stars(state) {
+    if (!state.stage || !state.won) return 0;
+    return 1 + (state.gate * 2 >= state.gateMax ? 1 : 0) + (state.hero.hp * 2 >= state.hero.maxHp ? 1 : 0);
+  }
+
+  // Coins for a practice or campaign run, spent on talents.
   function coinsFor(state) {
-    return Math.round((state.score / 25 + state.wave * 10 + (state.won ? 150 : 0)) * (1 + state.talents.plunder * .2));
+    return Math.round((state.score / 25 + state.wave * 10 + (state.won && !state.stage ? 150 : 0)) * (1 + state.talents.plunder * .2));
   }
 
   // Plays logged inputs forward until `upto`, the way a server checks a run.
@@ -799,7 +861,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
+    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, canContinue, revive, stars
   });
 })();

@@ -107,6 +107,8 @@
   let explorerReady = Promise.resolve();
   let launchError = "";
   let launchHint = "";
+  // null while Funtico is being asked, then whether the player is signed in.
+  let signedIn = null;
   let sessionKey;
   let roomsRequest = 0;
   let competitionRequest = 0;
@@ -142,11 +144,23 @@
           stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
       }
+      refundOldTalents();
       const solo = JSON.parse(localStorage.getItem(SOLO_KEY) || "null");
       if (solo?.rules === sim.RULES && Array.isArray(solo.state?.blocks)) savedSolo = solo;
     } catch {
       // The game still works when browser storage is blocked.
     }
+  }
+
+  // Campaign is real-time now and uses the same talents as Play, so coins spent on the old
+  // turn-based talents are paid back, once.
+  function refundOldTalents() {
+    const paid = TALENTS.reduce((sum, talent) =>
+      sum + talent.costs.slice(0, progress.talents[talent.id] | 0).reduce((total, cost) => total + cost, 0), 0);
+    if (!paid) return;
+    progress.coins += paid;
+    progress.talents = {};
+    save(PROGRESS_KEY, JSON.stringify(progress));
   }
 
   function today(offset = 0) {
@@ -248,6 +262,7 @@
     const shots = state.volleys;
     const pickup = state.pickups[0];
     if (state.phase === "flying") {
+      if (shots === 2) return { text: "Optional: press SPLIT ARROW while it flies, and your arrow becomes 3." };
       return shots === 1 ? { text: "Arrows bounce! Every touch takes 1 off a raider's number." } : null;
     }
     if (shots === 0) return { text: "Drag from your archer, then let go to shoot.", ring: { x: state.launchX / 100, y: 574, w: 76, h: 76 } };
@@ -431,7 +446,6 @@
   function renderTalents() {
     element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
     renderTree(element("talentTree"), globalThis.ActionSim.TALENTS, progress.realTalents);
-    renderTree(element("classicTree"), TALENTS, progress.talents);
     renderPlaces();
     // Pairs of perks that unlock a bonus.
     element("comboList").replaceChildren(...globalThis.ActionSim.COMBOS.map(item => {
@@ -448,39 +462,50 @@
     }));
   }
 
-  // Places to fight in Play: the Castle Wall is free, the rest are bought with coins.
+  // Battlefields for Play. The Castle Wall is free, some open with campaign progress,
+  // and some are only for Funtico tokens.
   function renderPlaces() {
-    const places = globalThis.ActionSim.PLACES;
-    element("placeList").replaceChildren(...Object.entries(places).map(([id, place]) => {
-      const owned = place.cost === 0 || progress.places[id];
+    const cleared = Object.keys(progress.stars).length;
+    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).map(([id, place]) => {
+      const owned = Boolean(progress.places[id]) || (!place.tokens && cleared >= (place.campaign ?? 0));
       const item = document.createElement("li");
+      item.classList.toggle("locked", !owned);
+      const kind = document.createElement("span");
+      kind.className = "pips";
+      kind.textContent = place.tokens ? "TOKEN BATTLEFIELD" : place.campaign ? "CAMPAIGN REWARD" : "FREE";
       const title = document.createElement("b");
       title.textContent = place.name;
       const detail = document.createElement("small");
       detail.textContent = place.text;
-      const label = owned ? "UNLOCKED" : `UNLOCK · ${scoreFormat.format(place.cost)}`;
-      const buy = roomButton(label, () => {
-        if (owned || progress.coins < place.cost) return;
-        progress.coins -= place.cost;
-        progress.places[id] = true;
-        progress.lastPlace = id;
-        saveProgress();
-        renderTalents();
-      }, !owned);
-      buy.disabled = Boolean(owned) || progress.coins < place.cost;
-      item.append(title, detail, buy);
+      item.append(kind, title, detail);
+      if (owned) {
+        const chosen = progress.lastPlace === id;
+        const pick = roomButton(chosen ? "SELECTED" : "SELECT", () => {
+          progress.lastPlace = id;
+          saveProgress();
+          renderPlaces();
+        }, !chosen);
+        pick.disabled = chosen;
+        item.append(pick);
+      } else if (place.tokens) {
+        const soon = roomButton("FUNTICO TOKENS · COMING SOON", () => {});
+        soon.disabled = true;
+        item.append(soon);
+      } else {
+        const play = roomButton(`CLEAR ${place.campaign} CAMPAIGN LEVELS · ${Math.min(cleared, place.campaign)}/${place.campaign}`, openCampaign);
+        item.append(play);
+      }
       return item;
     }));
   }
 
   function showArmoryTab(tab) {
-    const places = tab === "places";
-    element("placesPane").hidden = !places;
-    element("talentsPane").hidden = places;
-    element("tabPlaces").classList.toggle("on", places);
-    element("tabTalents").classList.toggle("on", !places);
-    element("tabPlaces").setAttribute("aria-selected", String(places));
-    element("tabTalents").setAttribute("aria-selected", String(!places));
+    for (const [name, button, pane] of [["talents", "tabTalents", "talentsPane"], ["perks", "tabPerks", "perksPane"], ["combos", "tabCombos", "combosPane"], ["places", "tabPlaces", "placesPane"]]) {
+      element(pane).hidden = name !== tab;
+      element(button).classList.toggle("on", name === tab);
+      element(button).setAttribute("aria-selected", String(name === tab));
+    }
+    element("armoryBody").scrollTop = 0;
   }
 
   function renderTree(container, talents, owned) {
@@ -793,9 +818,9 @@
     leaveResult();
     showView("arena");
     const total = Object.values(progress.stars).reduce((sum, stars) => sum + stars, 0);
-    element("campaignStars").textContent = `${total} / ${sim.LEVELS.length * 3} stars`;
+    element("campaignStars").textContent = `${total} / ${globalThis.ActionSim.LEVELS.length * 3} stars`;
     let next;
-    element("levelGrid").replaceChildren(...sim.LEVELS.map((level, index) => {
+    element("levelGrid").replaceChildren(...globalThis.ActionSim.LEVELS.map((level, index) => {
       const number = index + 1;
       const stars = progress.stars[number] || 0;
       const item = document.createElement("li");
@@ -810,7 +835,8 @@
       const score = document.createElement("em");
       score.textContent = button.disabled ? "Locked" : "★".repeat(stars) + "☆".repeat(3 - stars);
       button.append(title, name, score);
-      button.addEventListener("click", () => startLevel(number));
+      // Campaign levels are played in the real-time game.
+      button.addEventListener("click", () => { location.href = withSession(`action.html?level=${number}`); });
       if (!button.disabled && !stars) next ??= button;
       item.append(button);
       return item;
@@ -839,7 +865,7 @@
   }
 
   function showRule(id) {
-    const rule = sim.MUTATORS[id];
+    const rule = globalThis.ActionSim.DAILY[id];
     const line = element("dailyRule");
     line.hidden = !rule;
     if (!rule) return;
@@ -849,7 +875,7 @@
   }
 
   function showStreak(count) {
-    element("dailyStreak").textContent = count ? `${count}-day streak` : "No streak yet. Play today to start one.";
+    element("dailyStreak").textContent = count ? `${count}-day streak` : "No streak yet";
   }
 
   // The daily screen: today's run, the leaderboard when signed in, and the missions.
@@ -863,28 +889,31 @@
     element("dailyDate").textContent = `DAILY CHALLENGE · ${today()}`;
     element("dailyBoard").replaceChildren();
     showStreak(streakCount());
-    // Daily rules belong to the classic game; the real-time daily has none.
-    showRule(null);
+    showRule(globalThis.ActionSim.dailyRuleFor(today()));
     renderMissions();
-    play.disabled = false;
+    // The Daily is ranked, so it opens only once signed in.
+    play.disabled = true;
     play.textContent = "PLAY TODAY'S RUN";
-    status.textContent = "15 real-time waves, the same for every guest. Open from Funtico to join the leaderboard.";
+    status.textContent = "Connecting…";
     showPanel("dailyScreen");
     element("dailyTitle").focus({ preventScroll: true });
     await explorerReady;
-    if (request !== dailyRequest || !platformReady) return;
-    play.disabled = true;
+    if (request !== dailyRequest) return;
+    if (!platformReady) {
+      status.textContent = "Sign in on Funtico to play the Daily.";
+      return;
+    }
     status.textContent = "Loading the leaderboard…";
     try {
       const result = await explorerRequest("daily", {});
       if (request !== dailyRequest) return;
       showStreak(result.streak);
-      showRule(null);
+      showRule(result.mutator?.id);
       play.disabled = result.done;
       play.textContent = result.done ? "PLAYED TODAY" : result.run ? "CONTINUE TODAY'S RUN" : "PLAY TODAY'S RUN";
       status.textContent = result.entry
         ? `Your score ${scoreFormat.format(result.entry.score)} · rank #${result.rank} of ${result.players}. A new siege starts at 00:00 UTC.`
-        : "One ranked run per day. 15 real-time waves, the same for everyone.";
+        : result.board.length ? "Today's best scores:" : "No scores yet today. Be the first!";
       element("dailyBoard").replaceChildren(...result.board.map(entry => {
         const item = document.createElement("li");
         item.classList.toggle("you", entry.you);
@@ -905,11 +934,7 @@
     if (busy || arena.playing) return;
     await explorerReady;
     if (busy || arena.playing) return;
-    if (!platformReady) {
-      // Guests play today's field unranked.
-      location.href = withSession(`action.html?seed=daily-${today()}`);
-      return;
-    }
+    if (!platformReady) return;
     busy = true;
     element("dailyPlay").disabled = true;
     let view;
@@ -1016,7 +1041,8 @@
           if (carried) session(carried);
         }
         if (!sessionKey) {
-          showLobbyStatus(`Open Sherwood Volley from Funtico to play Rooms. ${launchHint}`.trim());
+          // The lobby shows the sign-in notice; the detail is only for troubleshooting.
+          console.info(launchHint);
           return;
         }
       }
@@ -1034,6 +1060,22 @@
     }
   }
 
+  // Ranked modes need a Funtico sign-in. For guests their buttons are locked and say so.
+  function renderAccess() {
+    const streak = streakCount();
+    const labels = {
+      roomsButton: "15–20 wave match", dailyButton: streak ? `${streak}-day streak` : "One ranked run a day",
+      tournamentsButton: "Browse events", hallButton: "Top scores"
+    };
+    for (const [id, label] of Object.entries(labels)) {
+      const button = element(id);
+      button.disabled = signedIn !== true;
+      button.classList.toggle("locked", signedIn === false);
+      button.querySelector("small").textContent = signedIn === true ? label : signedIn === null ? "Connecting…" : "Sign in to play";
+    }
+    element("signInNotice").hidden = signedIn !== false;
+  }
+
   // The two cards in the lobby that continue unfinished runs.
   function renderResume() {
     const room = element("resumeRoom");
@@ -1048,15 +1090,16 @@
       element("discardRoomButton").hidden = !failed;
     }
     const solo = element("resumeSolo");
-    solo.hidden = !savedSolo || (savedSolo.mode === "daily" && savedSolo.state.seed !== dailySeed());
+    // A saved turn-based campaign run has no place in the real-time campaign, so it is not offered.
+    solo.hidden = !savedSolo || savedSolo.mode === "campaign" || (savedSolo.mode === "daily" && savedSolo.state.seed !== dailySeed());
     if (!solo.hidden) {
       const { level, wave, score } = savedSolo.state;
       element("resumeSoloText").textContent = `Saved ${modeName(savedSolo)} run · ${level ? `level ${level} · ` : ""}wave ${wave} · ${scoreFormat.format(score)} points`;
     }
     const cleared = Object.keys(progress.stars).length;
-    element("campaignHint").textContent = cleared ? `Turn-based · ${cleared}/${sim.LEVELS.length}` : "Turn-based levels";
-    const streak = streakCount();
-    element("dailyHint").textContent = streak ? `${streak}-day streak` : "One ranked run a day";
+    const levels = globalThis.ActionSim.LEVELS.length;
+    element("campaignHint").textContent = cleared ? `${cleared}/${levels} levels cleared` : `${levels} levels`;
+    renderAccess();
   }
 
   async function refreshPending() {
@@ -1238,7 +1281,7 @@
     await explorerReady;
     if (request !== roomsRequest) return;
     if (!platformReady) {
-      roomStatus.textContent = launchError || `Open Sherwood Volley from Funtico to see available rooms. ${launchHint}`.trim();
+      roomStatus.textContent = launchError || "Sign in on Funtico to see the rooms.";
       return;
     }
     try {
@@ -1287,7 +1330,7 @@
     await explorerReady;
     if (request !== competitionRequest) return;
     if (!platformReady) {
-      status.textContent = launchError || "Open Sherwood Volley from Funtico to view this list.";
+      status.textContent = launchError || "Sign in on Funtico to view this list.";
       return;
     }
     try {
@@ -1460,6 +1503,8 @@
     });
     element("roomsButton").addEventListener("click", openRooms);
     element("actionLink").addEventListener("click", event => { event.currentTarget.href = withSession("action.html"); });
+    element("armoryPlay").addEventListener("click", event => { event.currentTarget.href = withSession("action.html"); });
+    element("armoryCampaign").addEventListener("click", openCampaign);
     element("tournamentsButton").addEventListener("click", () => void openCompetition("tournaments"));
     element("hallButton").addEventListener("click", () => void openCompetition("hall"));
     element("historyTab").addEventListener("click", openHistory);
@@ -1467,6 +1512,8 @@
     element("talentsButton").addEventListener("click", openTalents);
     element("tabTalents").addEventListener("click", () => showArmoryTab("talents"));
     element("tabPlaces").addEventListener("click", () => showArmoryTab("places"));
+    element("tabPerks").addEventListener("click", () => showArmoryTab("perks"));
+    element("tabCombos").addEventListener("click", () => showArmoryTab("combos"));
     element("colorButton").addEventListener("click", () => setColorHelp(!colorHelp));
     element("coachSkip").addEventListener("click", () => {
       run.tutorial = false;
@@ -1474,10 +1521,6 @@
       saveProgress();
       updateHud();
       arena.focus();
-    });
-    element("tutorialReplay").addEventListener("click", () => {
-      helpDialog.close();
-      startLevel(1, true);
     });
     for (const id of ["brandButton", "roomsBack", "competitionBack", "campaignBack", "dailyBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
       element(id).addEventListener("click", goToLobby);
@@ -1536,7 +1579,8 @@
       const turn = event.shiftKey ? 50 : 10;
       if (event.key === "ArrowLeft") arena.aimBy(turn);
       else if (event.key === "ArrowRight") arena.aimBy(-turn);
-      else if (event.key === " " || event.key === "Enter") arena.shoot();
+      // A held key must not shoot and then split on its own repeat.
+      else if (event.key === " " || event.key === "Enter") { if (!event.repeat) arena.shoot(); }
       else return;
       event.preventDefault();
     });
@@ -1574,7 +1618,17 @@
           element("loadingScreen").hidden = true;
           renderResume();
           arena.refresh();
-          explorerReady = prepareExplorer();
+          // The end screen of a run can send the player straight to the Armory.
+          const wantsArmory = location.hash.startsWith("#armory");
+          const wantsCampaign = location.hash.startsWith("#campaign");
+          explorerReady = prepareExplorer().finally(() => {
+            signedIn = platformReady;
+            renderAccess();
+          });
+          if (wantsArmory || wantsCampaign) {
+            if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+            (wantsArmory ? openTalents : openCampaign)();
+          }
         }, Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
       },
       onChange: () => updateHud(),

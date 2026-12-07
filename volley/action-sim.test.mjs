@@ -72,3 +72,40 @@ test('a charging runner that reaches the wall hits the gate instead of running b
   assert.equal(state.enemies.filter(enemy => enemy.kind === 'runner').length, 0);
   assert.ok(state.gate < 50);
 });
+
+test('an endless run can continue once with half the hearts and gate; ranked runs cannot', () => {
+  const state = S.createGame('continue', { endless: true });
+  state.phase = 'over'; state.hero.hp = 0; state.gate = 3;
+  assert.equal(S.revive(state), true);
+  assert.equal(state.phase, 'play');
+  assert.equal(state.hero.hp, Math.ceil(state.hero.maxHp / 2));
+  assert.equal(state.gate, Math.ceil(state.gateMax / 2));
+  state.phase = 'over';
+  assert.equal(S.revive(state), false);
+  const room = S.createGame('continue-room', { tier: 0 });
+  room.phase = 'over';
+  assert.equal(S.revive(room), false);
+});
+
+test('battlefields change Play only; ranked runs stay on the Castle Wall', () => {
+  const night = S.createGame('field', { endless: true, place: 'night' });
+  assert.equal(night.place, 'night');
+  assert.ok(night.mods.speed > 1 && night.mods.score > 1);
+  const room = S.createGame('field-room', { tier: 3, place: 'night' });
+  assert.equal(room.place, 'wall');
+  assert.equal(room.mods.speed, 1);
+});
+
+test('campaign levels use their own foes, boss and stars', () => {
+  const first = S.createGame('c1', { stage: 1 });
+  assert.equal(first.waveLimit, 3);
+  assert.ok(first.queue.every(order => order.kind === 'spear'));
+  const sheriff = S.createGame('c4', { stage: 4 });
+  assert.ok(!sheriff.queue.some(order => order.kind === 'boss'), 'the boss waits for the last wave');
+  assert.equal(S.stars(first), 0);
+  Object.assign(first, { won: true, phase: 'over' });
+  assert.equal(S.stars(first), 3);
+  first.gate = 1;
+  assert.equal(S.stars(first), 2);
+  assert.equal(S.createGame('r', { tier: 3, stage: 4 }).stage, 0);
+});

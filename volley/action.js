@@ -18,10 +18,13 @@ function readProgress() {
   }
 }
 
-// The places the player owns (the Castle Wall is free), and the one chosen last.
+// The battlefields the player can use (free, bought, or opened by campaign progress), and the one chosen last.
 function unlockedPlaces() {
-  const kept = readProgress().places ?? {};
-  return Object.keys(game.PLACES).filter(id => game.PLACES[id].cost === 0 || kept[id]);
+  const progress = readProgress();
+  const cleared = Object.keys(progress.stars ?? {}).length;
+  return Object.entries(game.PLACES)
+    .filter(([id, place]) => progress.places?.[id] || (!place.tokens && cleared >= (place.campaign ?? 0)))
+    .map(([id]) => id);
 }
 
 function chosenPlace() {
@@ -36,6 +39,21 @@ function writeProgress(progress) {
     // Nothing to keep it in.
   }
 }
+// Keys for dodge and the second weapon, chosen on a computer. Movement and aim stay as they are.
+const KEYS_KEY = "sherwood-volley-keys";
+const DEFAULT_KEYS = { dodge: "Space", weapon: "KeyE" };
+// Keys that already do something else, or that the browser uses.
+const TAKEN_KEYS = /^(Key[WASD]$|Arrow|Escape|Tab|Enter|NumpadEnter|Meta|Control|Alt|F\d)/;
+function readKeys() {
+  try {
+    return { ...DEFAULT_KEYS, ...JSON.parse(localStorage.getItem(KEYS_KEY) || "null") };
+  } catch {
+    return { ...DEFAULT_KEYS };
+  }
+}
+let boundKeys = readKeys();
+const keyName = code => code.replace(/^(Key|Digit)/, "").replace(/^(Shift)(Left|Right)$/, "$2 $1").toUpperCase();
+const isDodge = event => event.code === boundKeys.dodge || (event.key === "Shift" && event.code !== boundKeys.weapon);
 const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
 const element = id => document.getElementById(id);
 const random = (low, high) => low + Math.random() * (high - low);
@@ -287,13 +305,15 @@ class ActionArena extends Arena3D {
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
     addEventListener("keydown", event => {
-      if (event.key === " " || event.key === "Shift") {
+      // While the keys are being set, presses belong to that sheet.
+      if (element("keysSheet").classList.contains("open")) return;
+      if (isDodge(event)) {
         this.dashHeld = true;
         this.dashQueued = true;
         event.preventDefault();
         return;
       }
-      if (event.key === "e" || event.key === "E") {
+      if (event.code === boundKeys.weapon) {
         this.fireHeld = true;
         this.fireQueued = true;
         event.preventDefault();
@@ -307,8 +327,8 @@ class ActionArena extends Arena3D {
       }
     });
     addEventListener("keyup", event => {
-      if (event.key === " " || event.key === "Shift") this.dashHeld = false;
-      if (event.key === "e" || event.key === "E") this.fireHeld = false;
+      if (isDodge(event)) this.dashHeld = false;
+      if (event.code === boundKeys.weapon) this.fireHeld = false;
       this.keys.delete(event.key.toLowerCase());
     });
     // The dodge button for touch screens.
@@ -390,19 +410,23 @@ class ActionArena extends Arena3D {
     const seed = new URLSearchParams(location.search).get("seed");
     const date = /^daily-(\d{4}-\d{2}-\d{2})$/.exec(seed ?? "")?.[1];
     // Guests play today's daily rule unranked. Practice uses the talents bought in the lobby.
+    const stage = campaignStage();
     this.game = saved ? structuredClone(saved) : date
       ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date) })
-      : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace() });
+      : stage ? game.createGame(`campaign-${stage}-${Date.now()}`, { talents: readProgress().realTalents ?? {}, stage })
+        : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace() });
     this.buildPlace(this.game.place ?? "wall");
     const query = new URLSearchParams(location.search);
     if (!["daily", "room"].includes(query.get("mode")) && !query.get("seed")) {
-      element("tag").textContent = `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
+      element("tag").textContent = this.game.stage
+        ? `CAMPAIGN ${this.game.stage} · ${game.LEVELS[this.game.stage - 1].name.toUpperCase()}`
+        : `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
     }
-    this.coinsGiven = false;
+    this.coinsPaid = 0;
     this.pendingTicks = 0;
     this.freeze = 0;
     this.slowTime = 0;
-    this.act = Math.max(0, Math.min(2, Math.floor((this.game.wave - 1) / 5)));
+    this.act = this.actFor(this.game.wave);
     this.actNow = this.act;
     this.actFrom = this.act;
     this.actBlend = 1;
@@ -421,11 +445,55 @@ class ActionArena extends Arena3D {
     // What is special about this run.
     const rule = game.DAILY[this.game.rule];
     const tier = game.TIERS[this.game.tier];
-    if (rule) this.announce(`${rule.name.toUpperCase()}
+    const level = game.LEVELS[this.game.stage - 1];
+    if (level) this.announce(`LEVEL ${this.game.stage}: ${level.name.toUpperCase()}
+${level.tip}`, 300, { size: 18, color: "#ffd35c", delay: 300 });
+    else if (rule) this.announce(`${rule.name.toUpperCase()}
 ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     else if (tier && tier.name !== "Explorer") this.announce(`${tier.name.toUpperCase()} ROOM
 ${this.game.waveLimit} waves · tougher raiders`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     if (this.game.phase === "level") this.showPerks();
+  }
+
+  // Pick the fallen run up again, with half the hearts and half the gate.
+  continueRun() {
+    if (!game.revive(this.game)) return;
+    element("overSheet").classList.remove("open");
+    this.playing = true;
+    this.fall = 0;
+    this.dashHeld = this.fireHeld = false;
+    if (this.musicOn) audio.music(this.act);
+    this.announce("BACK ON THE WALL!", 330, { size: 24, color: "#ffd35c" });
+    this.drawHud();
+  }
+
+  // Practice runs pay coins for talents, and Endless keeps a personal record.
+  bank() {
+    const { score, wave, waveLimit } = this.game;
+    // A continued run is paid only for what it earned since the last fall.
+    const total = game.coinsFor(this.game);
+    const coins = total - this.coinsPaid;
+    this.coinsPaid = total;
+    const progress = readProgress();
+    progress.coins = Math.max(0, Number(progress.coins) || 0) + coins;
+    let best = "";
+    // Campaign: keep the best stars, and pay a bonus for a first win and for each new star.
+    const stars = game.stars(this.game);
+    if (stars) {
+      const before = progress.stars?.[this.game.stage] || 0;
+      const bonus = (before ? 0 : 100) + 50 * Math.max(0, stars - before);
+      progress.stars = { ...progress.stars, [this.game.stage]: Math.max(before, stars) };
+      progress.coins += bonus;
+      best = bonus ? ` · level bonus +${bonus}` : "";
+    }
+    if (waveLimit === 0) {
+      const record = progress.endless ?? { wave: 0, score: 0 };
+      if (wave > record.wave || score > record.score) best = " · NEW BEST!";
+      progress.endless = { wave: Math.max(record.wave, wave), score: Math.max(record.score, score) };
+      if (!best) best = ` · best: wave ${progress.endless.wave}, ${progress.endless.score.toLocaleString("en-US")}`;
+    }
+    writeProgress(progress);
+    return { coins, best };
   }
 
   // ---------- Events from the rules ----------
@@ -612,8 +680,14 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     audio.play("blocked");
   }
 
+  // The sky changes every five waves; at the Night Siege it is always night.
+  actFor(wave) {
+    if (game.PLACES[this.game.place]?.night || game.LEVELS[this.game.stage - 1]?.night) return 1;
+    return Math.max(0, Math.min(2, Math.floor((wave - 1) / 5)));
+  }
+
   event_wave({ wave, boss }) {
-    const act = Math.min(2, Math.floor((wave - 1) / 5));
+    const act = this.actFor(wave);
     if (act !== this.act) {
       this.actFrom = this.actNow ?? this.act;
       this.act = act;
@@ -643,7 +717,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   event_perk({ id }) {
     const name = game.PERKS.find(item => item.id === id).name.toUpperCase();
     this.announce(`${name}!`, 470, { size: 22, color: "#ffd35c" });
-    if (game.WEAPONS[id]) this.announce(matchMedia("(pointer: coarse)").matches ? "TAP THE WEAPON BUTTON" : "PRESS E", 330, { size: 16, color: "#ffe6b0", delay: 700 });
+    if (game.WEAPONS[id]) this.announce(matchMedia("(pointer: coarse)").matches ? "TAP THE WEAPON BUTTON" : `PRESS ${keyName(boundKeys.weapon)}`, 330, { size: 16, color: "#ffe6b0", delay: 700 });
   }
 
   event_over({ won, cause }) {
@@ -659,26 +733,19 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.fall = .001;
     }
     const { score, wave, kills, level, waveLimit } = this.game;
-    // Practice runs pay coins for talents.
-    let coins = 0;
-    let best = "";
-    if (mode === "practice" && !this.coinsGiven) {
-      this.coinsGiven = true;
-      coins = game.coinsFor(this.game);
-      const progress = readProgress();
-      progress.coins = Math.max(0, Number(progress.coins) || 0) + coins;
-      // Endless keeps a personal record.
-      if (waveLimit === 0) {
-        const record = progress.endless ?? { wave: 0, score: 0 };
-        if (wave > record.wave || score > record.score) best = " · NEW BEST!";
-        progress.endless = { wave: Math.max(record.wave, wave), score: Math.max(record.score, score) };
-        if (!best) best = ` · best: wave ${progress.endless.wave}, ${progress.endless.score.toLocaleString("en-US")}`;
-      }
-      writeProgress(progress);
-    }
+    const { coins, best } = mode === "practice" ? this.bank() : { coins: 0, best: "" };
     setTimeout(() => {
       element("overTitle").textContent = won ? "The gate held!" : cause === "gate" ? "The gate fell" : "The archer fell";
+      if (this.game.stage) {
+        const stars = game.stars(this.game);
+        if (won) element("overTitle").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  Level ${this.game.stage} cleared`;
+        const next = won && this.game.stage < game.LEVELS.length;
+        element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
+      }
       element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} coins for talents` : ""}${best}`;
+      element("continueRun").hidden = mode !== "practice" || !game.canContinue(this.game);
+      // The way to the permanent upgrades, with what there is to spend.
+      element("armoryHint").textContent = `upgrades · ${Math.max(0, Number(readProgress().coins) || 0).toLocaleString("en-US")} coins`;
       element("overSheet").classList.add("open");
       element("again").focus();
       this.onOver?.();
@@ -1085,9 +1152,18 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
 }
 
 const arena = new ActionArena(element("arena"));
-element("help").textContent = matchMedia("(pointer: coarse)").matches
+const helpText = () => matchMedia("(pointer: coarse)").matches
   ? "Drag to move · tap to aim · DODGE through danger"
-  : "WASD to move · mouse to aim · Space to dodge";
+  : `WASD to move · mouse to aim · ${keyName(boundKeys.dodge)} to dodge`;
+// The keys are written under the two buttons.
+function showKeys() {
+  element("dashButton").dataset.key = keyName(boundKeys.dodge);
+  element("weaponButton").dataset.key = keyName(boundKeys.weapon);
+  element("dodgeKey").textContent = keyName(boundKeys.dodge);
+  element("weaponKey").textContent = keyName(boundKeys.weapon);
+}
+element("help").textContent = helpText();
+showKeys();
 addEventListener("resize", () => arena.refresh());
 globalThis.actionArena = arena;
 
@@ -1112,7 +1188,124 @@ function sessionKey() {
 
 // Back to the lobby, still signed in.
 const lobbyUrl = () => (sessionKey() ? `./#s=${sessionKey()}` : "./");
-document.querySelector("a.back").addEventListener("click", event => { event.currentTarget.href = lobbyUrl(); });
+// Leaving in the middle of a run asks first. The run is paused while the question is open.
+let pausedFrom = null;
+
+function keepPlaying() {
+  element("leaveSheet").classList.remove("open");
+  arena.playing = pausedFrom;
+  pausedFrom = null;
+}
+
+function askToLeave() {
+  const run = arena.game;
+  const ranked = mode !== "practice";
+  pausedFrom = arena.playing;
+  arena.playing = false;
+  arena.keys.clear();
+  arena.dashHeld = arena.fireHeld = false;
+  element("leaveScore").textContent = run.score.toLocaleString("en-US");
+  element("leaveWave").textContent = `Wave ${run.wave} · ${run.kills} raiders down`;
+  element("leaveText").textContent = !ranked ? "Your score and the coins you earned are saved."
+    : mode === "room" ? "Your score is sent to the room and this entry cannot be played again."
+      : "This is your one Daily run for today; the score is sent as it stands.";
+  element("leaveEnd").textContent = ranked ? "End run & send score" : "End run & save score";
+  element("leaveLater").hidden = !ranked;
+  element("leaveSheet").classList.add("open");
+  element("leaveStay").focus();
+}
+
+// Setting the keys pauses the run. waitingFor is the action whose new key is awaited.
+let waitingFor = null;
+function closeKeys() {
+  waitingFor = null;
+  element("keysSheet").classList.remove("open");
+  arena.playing = pausedFrom;
+  pausedFrom = null;
+}
+function awaitKey(action) {
+  waitingFor = action;
+  showKeys();
+  element("keysNote").textContent = "Press the new key…";
+  element(`${action}Key`).textContent = "…";
+}
+element("keysButton").addEventListener("click", event => {
+  event.currentTarget.blur();
+  if (pausedFrom !== null) return;
+  pausedFrom = arena.playing;
+  arena.playing = false;
+  arena.keys.clear();
+  arena.dashHeld = arena.fireHeld = false;
+  element("keysNote").textContent = "Click a key to change it.";
+  showKeys();
+  element("keysSheet").classList.add("open");
+  element("keysDone").focus();
+});
+element("keysDone").addEventListener("click", closeKeys);
+element("keysReset").addEventListener("click", () => {
+  waitingFor = null;
+  saveKeys({ ...DEFAULT_KEYS });
+});
+for (const action of ["dodge", "weapon"]) element(`${action}Key`).addEventListener("click", () => awaitKey(action));
+function saveKeys(keys) {
+  boundKeys = keys;
+  try {
+    localStorage.setItem(KEYS_KEY, JSON.stringify(keys));
+  } catch {
+    // Kept until the page closes.
+  }
+  element("keysNote").textContent = "Saved.";
+  element("help").textContent = helpText();
+  showKeys();
+}
+addEventListener("keydown", event => {
+  if (!waitingFor || !element("keysSheet").classList.contains("open") || event.code === "Escape") return;
+  event.preventDefault();
+  if (!event.code || TAKEN_KEYS.test(event.code)) {
+    element("keysNote").textContent = "That key is already used. Try another.";
+    return;
+  }
+  const other = waitingFor === "dodge" ? "weapon" : "dodge";
+  const keys = { ...boundKeys, [waitingFor]: event.code };
+  // The same key cannot do both: the two swap.
+  if (keys[other] === event.code) keys[other] = boundKeys[waitingFor];
+  waitingFor = null;
+  saveKeys(keys);
+}, true);
+
+document.querySelector("a.back").addEventListener("click", event => {
+  event.currentTarget.href = lobbyUrl();
+  // Nothing to lose before the run starts or after it ends.
+  const underway = arena.game.phase !== "over" && arena.game.tick > 0 && (mode === "practice" || (online.runId && !online.ended));
+  if (!underway) return;
+  event.preventDefault();
+  if (pausedFrom === null) askToLeave();
+});
+element("leaveStay").addEventListener("click", keepPlaying);
+addEventListener("keydown", event => {
+  if (event.key !== "Escape" || pausedFrom === null) return;
+  if (element("keysSheet").classList.contains("open")) closeKeys();
+  else keepPlaying();
+});
+// Ranked runs may also be left unfinished and picked up from the lobby.
+element("leaveLater").addEventListener("click", async () => {
+  await flush().catch(() => {});
+  location.href = lobbyUrl();
+});
+element("leaveEnd").addEventListener("click", () => {
+  element("leaveSheet").classList.remove("open");
+  pausedFrom = null;
+  if (mode === "practice") {
+    arena.bank();
+    location.href = lobbyUrl();
+    return;
+  }
+  element("levelSheet").classList.remove("open");
+  element("overTitle").textContent = "Run ended";
+  element("overText").textContent = `Score ${arena.game.score.toLocaleString("en-US")}`;
+  element("overSheet").classList.add("open");
+  void finishOnline();
+});
 
 async function request(action, data) {
   const key = sessionKey();
@@ -1211,6 +1404,18 @@ async function finishOnline() {
   }
 }
 
+// The campaign level asked for in the address (action.html?level=3), if it is open to this player.
+function campaignStage() {
+  const query = new URLSearchParams(location.search);
+  if (query.get("mode") || query.get("seed")) return 0;
+  const wanted = Number(query.get("level"));
+  if (!game.LEVELS[wanted - 1]) return 0;
+  const stars = readProgress().stars ?? {};
+  let open = 1;
+  while (open < game.LEVELS.length && stars[open] > 0) open += 1;
+  return Math.min(wanted, open);
+}
+
 // The cards of the place picker, shown when more than one place is owned.
 function showPlaces() {
   const sheet = element("placeSheet");
@@ -1233,11 +1438,24 @@ function showPlaces() {
 }
 
 const again = element("again");
+element("toLobby").addEventListener("click", () => { location.href = lobbyUrl(); });
+element("toArmory").addEventListener("click", () => { location.href = sessionKey() ? `./#armory&s=${sessionKey()}` : "./#armory"; });
+element("continueRun").addEventListener("click", () => arena.continueRun());
+element("toCampaign").addEventListener("click", () => { location.href = sessionKey() ? `./#campaign&s=${sessionKey()}` : "./#campaign"; });
 if (mode === "practice") {
+  element("toLobby").hidden = false;
+  element("toArmory").hidden = false;
   element("tag").textContent = params.get("seed") ? "DAILY · UNRANKED" : element("tag").textContent;
-  again.addEventListener("click", () => arena.newRun());
+  element("toCampaign").hidden = !campaignStage();
+  again.addEventListener("click", () => {
+    const { stage, won } = arena.game;
+    // After a win the address moves on, so a reload stays on the new level.
+    if (stage && won && stage < game.LEVELS.length) history.replaceState(null, "", `?level=${stage + 1}`);
+    if (stage) again.textContent = "Play again";
+    arena.newRun();
+  });
   // With more than one place owned, the player picks one before the run starts, or after a run.
-  if (!params.get("seed") && unlockedPlaces().length > 1) {
+  if (!params.get("seed") && !campaignStage() && unlockedPlaces().length > 1) {
     arena.playing = false;
     showPlaces();
     const change = element("changePlace");
@@ -1255,9 +1473,7 @@ if (mode === "practice") {
     stopWith("Open from Funtico", "Open Sherwood Volley from Funtico to play Daily and Rooms. Practice is free from the lobby.");
   } else {
     loadRun().then(view => {
-      element("help").textContent = matchMedia("(pointer: coarse)").matches
-        ? "Drag to move · tap to aim · DODGE through danger"
-        : "WASD to move · mouse to aim · Space to dodge";
+      element("help").textContent = helpText();
       if (view.over || arena.game.phase === "over") {
         stopWith("Run finished", `Score ${arena.game.score.toLocaleString("en-US")}`);
         void finishOnline();

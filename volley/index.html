@@ -96,14 +96,18 @@
               </div>
               <div class="start-actions">
                 <a class="primary-button" id="actionLink" href="action.html"><svg class="crest" aria-hidden="true"><use href="#crest-bow"/></svg><span><b>Play</b><small>Endless, free</small></span></a>
+                <button class="secondary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Campaign</b><small id="campaignHint">Turn-based levels</small></span></button>
                 <button class="secondary-button" id="roomsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-rooms"/></svg><span><b>Rooms</b><small>15-wave match</small></span></button>
                 <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">One ranked run a day</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
-                <button class="secondary-button" id="campaignButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-campaign"/></svg><span><b>Classic</b><small id="campaignHint">Turn-based levels</small></span></button>
-                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Armory</b><small id="talentsHint">Talents and places</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Armory</b><small id="talentsHint">Talents and battlefields</small></span></button>
                 <button class="secondary-button" id="startButton" type="button" hidden><span><b>Practice</b></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
+              </div>
+              <div class="sign-in" id="signInNotice" hidden>
+                <p><b>Sign in to compete</b> in Rooms, Daily and more.</p>
+                <a class="primary-button" href="https://staging.funtico.com/games/sherwood-rush/" target="_top">Sign in</a>
               </div>
               <div class="lobby-links">
                 <button class="nav-button" id="tutorialButton" type="button" aria-haspopup="dialog">How to Play</button>
@@ -140,7 +144,7 @@
             <h2 id="campaignTitle" tabindex="-1">Defend Sherwood</h2>
             <p class="coin-balance" id="campaignStars">0 / 36 stars</p>
             <ol class="level-grid" id="levelGrid"></ol>
-            <p class="explorer-status">Clear every raider after the last wave. Finish quickly for three stars.</p>
+            <p class="explorer-status">Clear the last wave to win. Keep half the gate and half your hearts for three stars.</p>
             <button class="secondary-button" id="campaignBack" type="button">BACK TO LOBBY</button>
           </div>
 
@@ -149,6 +153,12 @@
             <h2 id="dailyTitle" tabindex="-1">Today's siege</h2>
             <p class="coin-balance" id="dailyStreak">No streak yet</p>
             <p class="daily-rule" id="dailyRule"></p>
+            <ul class="daily-how">
+              <li><b>Same siege for everyone:</b> 15 waves and one special rule, new at 00:00 UTC.</li>
+              <li><b>One try a day:</b> your score goes on today's leaderboard.</li>
+              <li><b>Fair for all:</b> Armory talents do not count.</li>
+              <li><b>Streak:</b> play on days in a row to grow it.</li>
+            </ul>
             <button class="primary-button" id="dailyPlay" type="button">PLAY TODAY'S RUN</button>
             <p class="explorer-status" id="dailyStatus" role="status"></p>
             <ul class="competition-list" id="dailyBoard"></ul>
@@ -163,27 +173,35 @@
             <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
             <div class="armory-tabs" role="tablist">
               <button class="armory-tab on" id="tabTalents" type="button" role="tab" aria-selected="true">TALENTS</button>
-              <button class="armory-tab" id="tabPlaces" type="button" role="tab" aria-selected="false">PLACES</button>
+              <button class="armory-tab" id="tabPerks" type="button" role="tab" aria-selected="false">RUN PERKS</button>
+              <button class="armory-tab" id="tabCombos" type="button" role="tab" aria-selected="false">COMBOS</button>
+              <button class="armory-tab" id="tabPlaces" type="button" role="tab" aria-selected="false">BATTLEFIELDS</button>
             </div>
-            <div id="placesPane" hidden>
-              <p class="explorer-status">Pick where to fight in Play. Rooms and Daily always use the Castle Wall, so ranked scores stay fair.</p>
-              <ul class="place-list" id="placeList"></ul>
+            <div class="armory-body" id="armoryBody">
+              <div id="talentsPane">
+                <div class="talent-tree" id="talentTree"></div>
+              </div>
+              <div id="perksPane" hidden>
+                <p class="explorer-status">Offered three at a time when you level up in a run. Each lasts until the run ends.</p>
+                <ul class="perk-list" id="perkList"></ul>
+              </div>
+              <div id="combosPane" hidden>
+                <p class="explorer-status">Take both perks of a pair in one run to unlock a bonus.</p>
+                <ul class="perk-list" id="comboList"></ul>
+              </div>
+              <div id="placesPane" hidden>
+                <p class="explorer-status">Pick where to fight in Play. Rooms and Daily always use the Castle Wall, so ranked scores stay fair.</p>
+                <ul class="place-list" id="placeList"></ul>
+              </div>
             </div>
-            <div id="talentsPane">
-            <div class="talent-tree" id="talentTree"></div>
-            <h3 class="perk-heading">Run upgrades</h3>
-            <p class="explorer-status">Offered three at a time when you level up in a run. Each lasts until the run ends.</p>
-            <ul class="perk-list" id="perkList"></ul>
-            <h3 class="perk-heading">Combos</h3>
-            <p class="explorer-status">Take both perks of a pair in one run to unlock a bonus.</p>
-            <ul class="perk-list" id="comboList"></ul>
-            <details class="classic-talents">
-              <summary>Classic talents (turn-based game)</summary>
-              <div class="talent-tree" id="classicTree"></div>
-            </details>
-            <p class="explorer-status">Earn coins from every Play run. Talents work in Play only, so Rooms and Daily stay fair.</p>
+            <div class="armory-footer">
+              <p>Earn coins from Play and Campaign. Talents work in both, so Rooms and Daily stay fair.</p>
+              <div class="armory-actions">
+                <a class="primary-button" id="armoryPlay" href="action.html">PLAY</a>
+                <button class="secondary-button" id="armoryCampaign" type="button">CAMPAIGN</button>
+                <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
+              </div>
             </div>
-            <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
           </div>
 
           <div class="panel-screen" id="resultScreen" hidden>
@@ -239,35 +257,28 @@
     <form method="dialog"><button class="secondary-button">CLOSE</button></form>
     <h2 id="helpTitle">How to play</h2>
     <ol>
+      <li><b>On a computer:</b> Space dodges and E fires your second weapon. Change them with the <b>Keys</b> button in the game.</li>
       <li><b>Move with WASD or by dragging,</b> and stand still to shoot. Aim with the mouse, or tap where to aim; otherwise the archer aims at the nearest raider.</li>
       <li><b>Dodge red lines.</b> Bowmen and bosses warn before they shoot. Raiders who reach the gate wear it down; you lose when the gate or your hearts run out.</li>
       <li><b>Level up</b> from kills and pick a perk. Perks last for the run.</li>
       <li><b>Play is endless:</b> waves keep coming until you fall. Beat your best wave.</li>
       <li><b>Rooms last 15–20 waves by tier, Daily 15,</b> with a boss every 5. The server replays your moves, so every score is checked.</li>
     </ol>
-    <h3>Classic (turn-based)</h3>
+    <h3>Campaign</h3>
     <ol>
-      <li><b>Drag to aim, release to shoot.</b> Release below your archer to cancel.</li>
-      <li><b>Arrows bounce.</b> Every touch takes 1 off a raider's number, so one arrow can hit many times.</li>
-      <li><b>Raiders step closer</b> after every volley. You lose when one crosses the gate line. There is no timer.</li>
-      <li><b>Campaign:</b> after the last wave, clear every raider to win.</li>
-      <li><b>Your run is saved after every shot,</b> so you can close the game and continue later.</li>
-      <li><b>Catch the +1 ring</b> to carry one more arrow.</li>
-      <li><b>Every 5 waves</b> pick one of three upgrades. <b>Every 10 waves</b> a boss arrives.</li>
-      <li><b>10 hits in one volley</b> raise the score multiplier, up to ×5.</li>
-      <li><b>Synergies:</b> some pairs of upgrades, such as Piercing and Fire, unlock a bonus for the rest of the run. Cards that complete a pair are marked.</li>
-      <li><b>Daily rules:</b> the Daily challenge changes its rules every day, for everyone.</li>
+      <li><b>12 levels,</b> played the same way as Play. Each one ends when its last wave is cleared.</li>
+      <li><b>Stars:</b> one for winning, one for keeping half the gate, one for keeping half your hearts.</li>
+      <li><b>Clearing levels opens battlefields</b> for Play.</li>
     </ol>
-    <p><button class="secondary-button" id="tutorialReplay" type="button">REPLAY THE TUTORIAL</button></p>
     <h3>Raiders</h3>
     <ul>
-      <li><b>Armored:</b> twice the health.</li>
-      <li><b>Powder Keg:</b> explodes when broken and hurts everything around it.</li>
-      <li><b>Shaman:</b> heals its neighbours after every shot.</li>
-      <li><b>Shieldbearer:</b> arrows from below bounce off. Strike its side or top, or pierce it.</li>
+      <li><b>Shield bearer:</b> turns arrows aside from the front. Shoot from the side.</li>
+      <li><b>Sapper:</b> explodes when it falls and hurts everything around it.</li>
+      <li><b>Bowman:</b> shoots from afar, after a red warning line.</li>
+      <li><b>Runner:</b> stops, then charges at you.</li>
+      <li><b>Healer:</b> mends the raiders around it.</li>
+      <li><b>Knight:</b> slow and very tough.</li>
     </ul>
-    <p class="legend"><span class="easy">Easy · 1 dot</span><span class="tough">Tough · 2 dots</span><span class="deadly">Very tough · 3 dots</span></p>
-    <p>Colours compare a raider's health with the arrows you carry. The ◐ button switches to a color-blind palette that also marks each raider with dots. Keyboard: left and right arrows aim, space shoots.</p>
     <p>Music by RandomMind. Sound effects and particle sprites by Kenney (kenney.nl). All released under CC0.</p>
   </dialog>
 

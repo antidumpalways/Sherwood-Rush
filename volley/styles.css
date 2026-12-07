@@ -406,8 +406,17 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .arena-finger { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff4d6; background: rgba(255,244,214,.35); box-shadow: 0 0 0 3px #1a0f06; opacity: 0; transition: opacity .2s; }
 .arena-veil { inset: 0; width: 100%; height: 100%; opacity: 0; }
 .arena-danger { inset: 0; width: 100%; height: 100%; opacity: 0; box-shadow: inset 0 -70px 60px -30px rgba(200, 30, 15, .9); }
-.arena-split { left: 50% !important; top: auto !important; bottom: 14px; transform: translateX(-50%); padding: 4px 14px; border: 2px solid #2a1a0c; border-radius: 99px;
-  background: #ffd35c; color: #2a1a0c; font-weight: 800; font-size: 14px; letter-spacing: .12em; box-shadow: 0 3px 0 rgba(0,0,0,.45); opacity: 0; white-space: nowrap; }
+.arena-split { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); display: grid; justify-items: center; min-height: 48px; padding: 6px 22px; pointer-events: auto;
+  border: 2px solid #2a1a0c; border-radius: 14px; background: #ffd35c; color: #2a1a0c; font-family: inherit; box-shadow: 0 3px 0 rgba(0,0,0,.45); white-space: nowrap; cursor: pointer; }
+.arena-split[hidden] { display: none; }
+.arena-split b { font-size: 15px; font-weight: 800; letter-spacing: .12em; }
+.arena-split small { font: 600 11px Inter, system-ui, sans-serif; }
+.arena-split:active { transform: translateX(-50%) translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.45); }
+@media (hover: none) { .arena-split span { display: none; } }
+/* On narrow screens it sits to the right, clear of the Skip tutorial button. */
+@media (max-width: 600px) {
+  .arena-split, .arena-split:active { left: auto; right: 6px; transform: none; padding: 6px 12px; }
+}
 .start-actions .action-link { color: var(--ink); }
 .new-tag { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: #8c2a1c; color: #fff4d6; font: 700 .55rem var(--display); font-style: normal; letter-spacing: .08em; vertical-align: middle; }
 
@@ -416,6 +425,7 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .perk-list li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 248, 225, .55); }
 .perk-list .pips { font-size: .7rem; letter-spacing: .06em; color: #8a6200; }
 
+.daily-how { width: min(100%, 420px); margin: 4px auto 12px; padding: 10px 14px 10px 30px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 248, 225, .55); text-align: left; font-size: .85rem; line-height: 1.5; }
 .classic-talents { margin: 14px 0; text-align: left; }
 .classic-talents summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 
@@ -426,3 +436,47 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .place-list { display: grid; gap: 10px; margin: 8px 0 12px; padding: 0; list-style: none; text-align: left; }
 .place-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 248, 225, .55); }
 .place-list li small { opacity: .85; }
+
+/* Guests: ranked modes are locked, and the lobby says how to unlock them. */
+.start-actions .secondary-button.locked { opacity: .5; filter: grayscale(.7); cursor: not-allowed; }
+.sign-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; padding: 6px 10px; border: 1px dashed #8c2a1c; border-radius: 8px; background: rgba(255, 248, 225, .8); text-align: left; }
+.sign-in[hidden] { display: none; }
+.sign-in p { flex: 1 1 150px; margin: 0; font-size: .8rem; line-height: 1.35; }
+.sign-in .primary-button { flex: 0 0 auto; width: auto; min-height: 0; padding: 8px 14px; font-size: .75rem; text-decoration: none; }
+
+/* The Armory: title and tabs stay on top, the list scrolls in the middle, and the footer
+   with the way back into a game is always in view. */
+#talentsScreen { justify-content: flex-start; overflow: hidden; padding-bottom: 0; }
+#talentsScreen > .armory-body {
+  display: flex; flex-direction: column; align-items: center; flex: 1 1 0; min-height: 0; align-self: stretch; overflow-y: auto; overscroll-behavior: contain; padding: 10px 6px 22px;
+  /* The list fades into the parchment at both ends. */
+  -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 24px), transparent);
+}
+.armory-body > * { flex-shrink: 0; width: min(100%, 760px); }
+#talentsScreen > .armory-footer { max-width: none; align-self: stretch; margin: 0 -22px; padding: 8px 22px calc(10px + env(safe-area-inset-bottom)); border-top: 2px solid rgba(107, 74, 38, .45); background: #f1dfae; box-shadow: 0 -6px 14px rgba(120, 70, 20, .18); }
+.armory-footer p { margin: 0 auto 8px; max-width: 620px; font-size: .75rem; line-height: 1.35; opacity: .85; }
+.armory-actions { display: flex; justify-content: center; gap: 8px; }
+.armory-actions > * { flex: 1 1 0; min-width: 0; max-width: 190px; min-height: 44px; margin: 0; padding: 8px 6px; font-size: .75rem; line-height: 1.2; text-align: center; text-decoration: none; }
+.armory-actions .primary-button { display: inline-flex; align-items: center; justify-content: center; }
+/* Short screens give the list more room. */
+@media (max-height: 560px) {
+  #talentsScreen { padding-top: 8px; }
+  #talentsScreen > .studio-credit, .armory-footer p { display: none; }
+  #talentsScreen > h2 { margin: 0; font-size: 1.2rem; }
+  #talentsScreen > .coin-balance, #talentsScreen > .armory-tabs { margin-bottom: 4px; }
+}
+/* Scrollbars drawn like a leather strap on the parchment, instead of the browser's own. */
+.panel-screen::-webkit-scrollbar, .armory-body::-webkit-scrollbar { width: 10px; }
+.panel-screen::-webkit-scrollbar-track, .armory-body::-webkit-scrollbar-track { margin: 10px 0; border-radius: 99px; background: rgba(107, 74, 38, .14); }
+.panel-screen::-webkit-scrollbar-thumb, .armory-body::-webkit-scrollbar-thumb { border: 2px solid #f1dfae; border-radius: 99px; background: linear-gradient(#a8814a, #6b4a26); }
+@supports not selector(::-webkit-scrollbar) {
+  .panel-screen, .armory-body { scrollbar-width: thin; scrollbar-color: #8a6a3c transparent; }
+}
+
+/* Four Armory tabs fit one row on wide screens and wrap in pairs on narrow ones. */
+.armory-tabs { flex-wrap: wrap; max-width: 520px; }
+.armory-tab { padding: 8px 14px; font-size: .72rem; }
+@media (max-width: 480px) { .armory-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 320px; } }
+.place-list li.locked { border-style: dashed; background: rgba(255, 248, 225, .3); }
+.place-list li .pips { color: var(--gold-ink); font-size: .68rem; letter-spacing: .1em; }
