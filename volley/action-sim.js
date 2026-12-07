@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 6;
+  const RULES = 7;
   const WIDTH = 420;
   const HEIGHT = 600;
   // The archer stands on the wall walk above the gate; raiders break in at the foot of the wall.
@@ -16,6 +16,9 @@
   const BOLT = { speed: 3.6, radius: 5 };
   // A dodge roll: a burst of speed during which nothing can hurt the archer.
   const DASH = { ticks: 11, speed: 3.2, cool: 80 };
+  // The quiver reloads by itself when empty (ticks long). A press while the reload is between
+  // `from` and `to` finishes it at once and charges the next shots with +1 damage. One try per reload.
+  const QUIVER = { size: 16, ticks: 75, from: 34, to: 52, charged: 5 };
   const WAVES = 15;
   const BOSS_EVERY = 5;
   const TICKS_PER_SECOND = 60;
@@ -191,11 +194,12 @@
       },
       hero: {
         x: WIDTH / 2, y: 560, hp: hearts, maxHp: hearts, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0,
-        dash: 0, dashCool: 0, dashX: 0, dashY: 0
+        dash: 0, dashCool: 0, dashX: 0, dashY: 0,
+        arrows: QUIVER.size, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [],
       xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
-      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0]
+      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0]
     };
     startWave(state, []);
     // Veteran: one perk before the first raider arrives.
@@ -286,10 +290,37 @@
     });
   }
 
+  function startReload(state, events) {
+    state.hero.reload = 1;
+    state.hero.reloadTried = false;
+    events.push({ type: "reload" });
+  }
+
+  function finishReload(state, perfect, events) {
+    Object.assign(state.hero, { reload: 0, arrows: QUIVER.size, charged: perfect ? QUIVER.charged : 0 });
+    events.push({ type: perfect ? "perfect" : "reloaded" });
+  }
+
+  // `pressed` is a fresh press of the reload button.
+  function tickReload(state, pressed, events) {
+    const hero = state.hero;
+    if (hero.reload === 0) {
+      if (pressed && hero.arrows < QUIVER.size) startReload(state, events);
+      return;
+    }
+    if (pressed && !hero.reloadTried) {
+      hero.reloadTried = true;
+      if (hero.reload >= QUIVER.from && hero.reload <= QUIVER.to) return finishReload(state, true, events);
+      events.push({ type: "fumble" });
+    }
+    hero.reload += 1;
+    if (hero.reload > QUIVER.ticks) finishReload(state, false, events);
+  }
+
   function heroShoots(state, events) {
     const hero = state.hero;
     if (hero.cool > 0) hero.cool -= 1;
-    if (hero.cool > 0 || hero.dash > 0) return;
+    if (hero.cool > 0 || hero.dash > 0 || hero.reload > 0) return;
     const onTheMove = hero.moving && !perk(state, "ranger");
     if (onTheMove) return;
     const target = nearest(state);
@@ -298,10 +329,14 @@
     const aim = state.input[2];
     hero.aim = aim >= 0 ? aim * Math.PI / 1800 : Math.atan2(hero.y - target.y, target.x - hero.x);
     const arrows = 1 + perk(state, "multi");
+    const charged = hero.charged > 0;
+    if (charged) hero.charged -= 1;
     for (let index = 0; index < arrows; index += 1) {
       const spread = (index - (arrows - 1) / 2) * .14;
-      shootArrow(state, hero.x, hero.y - 10, hero.aim + spread);
+      shootArrow(state, hero.x, hero.y - 10, hero.aim + spread, charged ? { bonus: 1 } : {});
     }
+    hero.arrows -= 1;
+    if (hero.arrows <= 0) startReload(state, events);
     state.shots += 1;
     // Arrow Storm: every 6th shot (5th at level 2) adds a wide fan.
     const storm = perk(state, "storm");
@@ -311,7 +346,7 @@
     }
     const rate = (1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .1);
     const moving = hero.moving && !combo(state, "wind") ? 2 : 1;
-    hero.cool = Math.round(26 / rate * moving);
+    hero.cool = Math.round(23 / rate * moving);
     events.push({ type: "shoot", angle: hero.aim, count: arrows });
   }
 
@@ -692,22 +727,24 @@
     state.zones = state.zones.filter(zone => zone.timer > 0);
   }
 
-  // One tick. `move` is [dx, dy, aim, dash, fire]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
+  // One tick. `move` is [dx, dy, aim, dash, fire, reload]: the stick direction, each part from -10 to 10 ([0, 0] stands and shoots),
   // the aim in tenths of a degree from 50 to 1750 (or -1 to aim at the nearest raider), 1 while dodge is held,
-  // and 1 while the second-weapon button is held.
+  // 1 while the second-weapon button is held, and 1 while the reload button is held.
   function step(state, move, events = []) {
     if (state.phase !== "play") return events;
-    const [rawX, rawY, rawAim, rawDash, rawFire] = Array.isArray(move) ? move : [];
+    const [rawX, rawY, rawAim, rawDash, rawFire, rawReload] = Array.isArray(move) ? move : [];
     const dx = Math.max(-10, Math.min(10, Math.round(rawX) || 0));
     const dy = Math.max(-10, Math.min(10, Math.round(rawY) || 0));
     const aim = Number.isFinite(rawAim) && rawAim >= 0 ? Math.max(50, Math.min(1750, Math.round(rawAim))) : -1;
     const dash = rawDash ? 1 : 0;
     const fire = rawFire ? 1 : 0;
+    const reload = rawReload ? 1 : 0;
+    const reloading = reload === 1 && state.input[5] !== 1;
     const pressed = dash === 1 && state.input[3] !== 1;
     const fired = fire === 1 && state.input[4] !== 1;
-    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3] || fire !== state.input[4]) {
-      state.input = [dx, dy, aim, dash, fire];
-      state.inputs.push([state.tick, dx, dy, aim, dash, fire]);
+    if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3] || fire !== state.input[4] || reload !== state.input[5]) {
+      state.input = [dx, dy, aim, dash, fire, reload];
+      state.inputs.push([state.tick, dx, dy, aim, dash, fire, reload]);
     }
     if (state.weaponCool > 0) state.weaponCool -= 1;
     if (fired && state.weapon && state.weaponCool === 0 && useWeapon(state, events)) state.weaponCool = weaponCooldown(state);
@@ -738,6 +775,7 @@
     hero.x = Math.max(HERO.radius, Math.min(WIDTH - HERO.radius, hero.x));
     hero.y = Math.max(HERO.top, Math.min(HERO.bottom, hero.y));
     if (hero.hurt > 0) hero.hurt -= 1;
+    tickReload(state, reloading, events);
     heroShoots(state, events);
 
     for (const arrow of [...state.arrows]) moveArrow(state, arrow, events);
@@ -810,6 +848,8 @@
     state.hero.hp = Math.max(1, Math.ceil(state.hero.maxHp / 2));
     state.hero.hurt = 120;
     state.hero.dash = 0;
+    state.hero.reload = 0;
+    state.hero.arrows = QUIVER.size;
     state.gate = Math.max(1, Math.ceil(state.gateMax / 2));
     state.bolts = [];
     state.marks = [];
@@ -834,7 +874,7 @@
   }
 
   // Plays logged inputs forward until `upto`, the way a server checks a run.
-  // Entries are [tick, dx, dy, aim, dash, fire] or [tick, "perk", id], in the order the browser recorded them.
+  // Entries are [tick, dx, dy, aim, dash, fire, reload] or [tick, "perk", id], in the order the browser recorded them.
   // Returns false when they do not fit the run; the state may then be partly advanced.
   function replay(state, entries, upto) {
     if (!Array.isArray(entries) || !Number.isSafeInteger(upto)) return false;
@@ -850,7 +890,7 @@
       if (state.tick >= upto) break;
       let move = state.input;
       if (Array.isArray(entry) && entry[0] === state.tick && entry[1] !== "perk") {
-        if (entry.length !== 6 || !entry.every(Number.isFinite)) return false;
+        if (entry.length !== 7 || !entry.every(Number.isFinite)) return false;
         move = entry.slice(1);
         index += 1;
       }
@@ -861,7 +901,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
     createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, canContinue, revive, stars
   });
 })();

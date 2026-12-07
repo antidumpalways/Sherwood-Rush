@@ -55,7 +55,7 @@ test('a weapon button press is replayed by the server, and old five-part entries
   const copy = structuredClone(live);
   live.enemies = copy.enemies = [{ id: 1, kind: 'spear', x: 210, y: 200, hp: 99, maxHp: 99, radius: 15, slow: 0, burn: 0, frozen: 0, cool: 999, attack: 0, charge: null, windup: 0 }];
   for (let tick = 0; tick < 30; tick += 1) S.step(live, tick === 5 ? [0, 0, -1, 0, 1] : tick === 6 ? [0, 0, -1, 0, 0] : live.input);
-  assert.ok(live.inputs.some(entry => entry.length === 6 && entry[5] === 1));
+  assert.ok(live.inputs.some(entry => entry.length === 7 && entry[5] === 1));
   const check = structuredClone(copy);
   check.inputs = [];
   assert.equal(S.replay(check, live.inputs, 30), true);
@@ -108,4 +108,27 @@ test('campaign levels use their own foes, boss and stars', () => {
   first.gate = 1;
   assert.equal(S.stars(first), 2);
   assert.equal(S.createGame('r', { tier: 3, stage: 4 }).stage, 0);
+});
+
+test('the quiver reloads by itself, and a well-timed press is rewarded once', () => {
+  const state = S.createGame('reload', { endless: true });
+  const events = [];
+  const hold = reload => S.step(state, [0, 0, -1, 0, 0, reload], events);
+  state.hero.arrows = 5;
+  hold(1);
+  assert.ok(state.hero.reload > 0, 'a press starts an early reload');
+  while (state.hero.reload < S.QUIVER.from) hold(0);
+  hold(1);
+  assert.deepEqual([state.hero.reload, state.hero.arrows, state.hero.charged > 0], [0, S.QUIVER.size, true]);
+  state.hero.arrows = 5;
+  hold(0);
+  hold(1);
+  hold(0);
+  hold(1);
+  hold(0);
+  while (state.hero.reload > 0 && state.hero.reload < S.QUIVER.from) hold(0);
+  hold(1);
+  assert.ok(state.hero.reload > 0, 'a second try in the same reload does nothing');
+  for (let tick = 0; tick < S.QUIVER.ticks; tick += 1) hold(0);
+  assert.equal(state.hero.reload, 0);
 });

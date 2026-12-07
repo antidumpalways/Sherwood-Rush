@@ -41,7 +41,7 @@ function writeProgress(progress) {
 }
 // Keys for dodge and the second weapon, chosen on a computer. Movement and aim stay as they are.
 const KEYS_KEY = "sherwood-volley-keys";
-const DEFAULT_KEYS = { dodge: "Space", weapon: "KeyE" };
+const DEFAULT_KEYS = { dodge: "Space", weapon: "KeyE", reload: "KeyR" };
 // Keys that already do something else, or that the browser uses.
 const TAKEN_KEYS = /^(Key[WASD]$|Arrow|Escape|Tab|Enter|NumpadEnter|Meta|Control|Alt|F\d)/;
 function readKeys() {
@@ -53,7 +53,7 @@ function readKeys() {
 }
 let boundKeys = readKeys();
 const keyName = code => code.replace(/^(Key|Digit)/, "").replace(/^(Shift)(Left|Right)$/, "$2 $1").toUpperCase();
-const isDodge = event => event.code === boundKeys.dodge || (event.key === "Shift" && event.code !== boundKeys.weapon);
+const isDodge = event => event.code === boundKeys.dodge || (event.key === "Shift" && event.code !== boundKeys.weapon && event.code !== boundKeys.reload);
 const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
 const element = id => document.getElementById(id);
 const random = (low, high) => low + Math.random() * (high - low);
@@ -313,6 +313,12 @@ class ActionArena extends Arena3D {
         event.preventDefault();
         return;
       }
+      if (event.code === boundKeys.reload) {
+        // Holding the key must not spend the one try of the next reload.
+        if (!event.repeat) this.reloadQueued = true;
+        event.preventDefault();
+        return;
+      }
       if (event.code === boundKeys.weapon) {
         this.fireHeld = true;
         this.fireQueued = true;
@@ -340,6 +346,14 @@ class ActionArena extends Arena3D {
       this.dashQueued = true;
     });
     for (const name of ["pointerup", "pointercancel", "pointerleave"]) dash.addEventListener(name, () => { this.dashHeld = false; });
+    // Reload: the button by the dodge button, or the meter itself while it runs.
+    for (const id of ["reloadButton", "reloadMeter"]) {
+      element(id).addEventListener("pointerdown", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.reloadQueued = true;
+      });
+    }
     // The second-weapon button.
     const weapon = element("weaponButton");
     weapon.addEventListener("pointerdown", event => {
@@ -393,7 +407,9 @@ class ActionArena extends Arena3D {
     this.dashQueued = false;
     const fire = this.fireHeld || this.fireQueued ? 1 : 0;
     this.fireQueued = false;
-    return [dx, dy, this.aim(), dash, fire];
+    const reload = this.reloadQueued ? 1 : 0;
+    this.reloadQueued = false;
+    return [dx, dy, this.aim(), dash, fire, reload];
   }
 
   // ---------- A run ----------
@@ -572,6 +588,25 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   event_heal_hero() {
     this.popup(this.game.hero.x, this.game.hero.y - 30, "+2 ♥", "#8dffc4");
     audio.play("heal");
+  }
+
+  event_reload() {
+    audio.play("deal");
+  }
+
+  event_reloaded() {
+    audio.play("click");
+  }
+
+  event_perfect() {
+    audio.play("pickup");
+    const hero = this.game.hero;
+    this.burst(worldX(hero.x), worldZ(hero.y), this.steelLook, 8, { power: .5, height: .6, size: [.03, .07] });
+    this.announce("PERFECT RELOAD!", 400, { size: 22, color: "#ffd35c" });
+  }
+
+  event_fumble() {
+    audio.play("blocked");
   }
 
   event_shoot() {
@@ -1062,9 +1097,32 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     points.setXYZ(2, 0, .28, -.42);
     points.needsUpdate = true;
     drawArm.position.z = -.1 + this.pull * .14;
-    nocked.visible = !hero.moving && this.playing;
+    // While reloading, the hand goes back to the quiver and no arrow is on the string.
+    if (hero.reload > 0) drawArm.position.z = .16 + (still ? 0 : Math.sin(this.clock / 70) * .07);
+    nocked.visible = !hero.moving && this.playing && !hero.reload;
     nocked.position.z = -.3 + this.pull * .2;
     cape.rotation.x = .12 + (hero.moving ? .35 : 0) + (still ? 0 : Math.sin(this.clock / 300) * .06);
+  }
+
+  drawQuiver() {
+    const { arrows, reload, reloadTried, charged } = this.game.hero;
+    const { size, ticks, from, to } = game.QUIVER;
+    const button = element("reloadButton");
+    const label = reload ? "RELOAD" : `${arrows}/${size}`;
+    if (button.textContent !== label) button.textContent = label;
+    button.style.setProperty("--charge", `${(reload ? reload / ticks : arrows / size) * 100}%`);
+    button.classList.toggle("ready", charged > 0);
+    const meter = element("reloadMeter");
+    meter.hidden = !reload || this.game.phase !== "play";
+    if (meter.hidden) return;
+    meter.style.setProperty("--from", `${from / ticks * 100}%`);
+    meter.style.setProperty("--to", `${to / ticks * 100}%`);
+    meter.style.setProperty("--at", `${reload / ticks * 100}%`);
+    meter.classList.toggle("missed", reloadTried);
+    const how = matchMedia("(pointer: coarse)").matches ? "TAP RELOAD" : `PRESS ${keyName(boundKeys.reload)}`;
+    const hint = reloadTried ? "Missed, reloading…" : `${how} IN THE GOLD`;
+    const text = element("reloadHint");
+    if (text.textContent !== hint) text.textContent = hint;
   }
 
   drawHud() {
@@ -1119,6 +1177,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       weaponButton.style.setProperty("--charge", `${(1 - wait / game.weaponCooldown(this.game)) * 100}%`);
     }
     const ready = this.game.hero.dashCool === 0;
+    this.drawQuiver();
     const dashButton = element("dashButton");
     dashButton.classList.toggle("ready", ready);
     dashButton.style.setProperty("--charge", `${(1 - this.game.hero.dashCool / game.dashCooldown(this.game)) * 100}%`);
@@ -1161,6 +1220,8 @@ function showKeys() {
   element("weaponButton").dataset.key = keyName(boundKeys.weapon);
   element("dodgeKey").textContent = keyName(boundKeys.dodge);
   element("weaponKey").textContent = keyName(boundKeys.weapon);
+  element("reloadButton").dataset.key = keyName(boundKeys.reload);
+  element("reloadKey").textContent = keyName(boundKeys.reload);
 }
 element("help").textContent = helpText();
 showKeys();
@@ -1246,7 +1307,7 @@ element("keysReset").addEventListener("click", () => {
   waitingFor = null;
   saveKeys({ ...DEFAULT_KEYS });
 });
-for (const action of ["dodge", "weapon"]) element(`${action}Key`).addEventListener("click", () => awaitKey(action));
+for (const action of ["dodge", "weapon", "reload"]) element(`${action}Key`).addEventListener("click", () => awaitKey(action));
 function saveKeys(keys) {
   boundKeys = keys;
   try {
@@ -1265,10 +1326,11 @@ addEventListener("keydown", event => {
     element("keysNote").textContent = "That key is already used. Try another.";
     return;
   }
-  const other = waitingFor === "dodge" ? "weapon" : "dodge";
   const keys = { ...boundKeys, [waitingFor]: event.code };
-  // The same key cannot do both: the two swap.
-  if (keys[other] === event.code) keys[other] = boundKeys[waitingFor];
+  // One key cannot do two things: the two actions swap.
+  for (const other of Object.keys(keys)) {
+    if (other !== waitingFor && keys[other] === event.code) keys[other] = boundKeys[waitingFor];
+  }
   waitingFor = null;
   saveKeys(keys);
 }, true);
