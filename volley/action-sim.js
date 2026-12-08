@@ -134,15 +134,17 @@
 
   // Talents bought with coins between runs. They apply to practice runs only, so Rooms and Daily stay fair.
   const TALENTS = [
-    { id: "hide", branch: "archer", name: "Tough Hide", text: "+1 heart per level", costs: [150, 450] },
-    { id: "steady", branch: "archer", name: "Steady Hand", text: "Shoot 10% faster per level", costs: [200, 450, 900] },
-    { id: "feet", branch: "archer", name: "Light Feet", text: "Dodge recovers 20% sooner per level", costs: [250, 600], needs: ["hide", 1] },
-    { id: "stone", branch: "fortress", name: "Stone Gate", text: "+3 gate per level", costs: [200, 500] },
-    { id: "veteran", branch: "fortress", name: "Veteran", text: "Start every run with one perk", costs: [600], needs: ["stone", 1] },
-    { id: "bounty", branch: "fortress", name: "Bounty", text: "Boss kills heal 2 hearts", costs: [500], needs: ["stone", 2] },
-    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [150, 400, 800] },
-    { id: "study", branch: "treasure", name: "Quick Study", text: "+15% experience per level", costs: [300, 700], needs: ["plunder", 1] },
-    { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Level up offers 4 perks", costs: [900], needs: ["plunder", 2] }
+    { id: "hide", branch: "archer", name: "Tough Hide", text: "+1 heart per level", costs: [300, 900, 2200, 5000] },
+    { id: "steady", branch: "archer", name: "Steady Hand", text: "Shoot 8% faster per level", costs: [300, 800, 1800, 3500, 6500] },
+    { id: "quiver", branch: "archer", name: "Deep Quiver", text: "+2 shots before a reload per level", costs: [400, 1200, 3000] },
+    { id: "feet", branch: "archer", name: "Light Feet", text: "Dodge recovers 15% sooner per level", costs: [500, 1500, 4000], needs: ["hide", 1] },
+    { id: "stone", branch: "fortress", name: "Stone Gate", text: "+3 gate per level", costs: [400, 1000, 2200, 4000, 7000] },
+    { id: "engineer", branch: "fortress", name: "Siege Engineer", text: "Second weapon recovers 8% faster per level", costs: [600, 1600, 3500] },
+    { id: "veteran", branch: "fortress", name: "Veteran", text: "Start every run with one perk", costs: [2500], needs: ["stone", 2] },
+    { id: "bounty", branch: "fortress", name: "Bounty", text: "Boss kills heal 2 hearts", costs: [2000], needs: ["stone", 3] },
+    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [400, 1200, 3000] },
+    { id: "study", branch: "treasure", name: "Quick Study", text: "+15% experience per level", costs: [800, 2000], needs: ["plunder", 1] },
+    { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Level up offers 4 perks", costs: [3500], needs: ["plunder", 2] }
   ];
 
   function hashSeed(text) {
@@ -190,12 +192,13 @@
       },
       talents: {
         steady: owned("steady"), feet: owned("feet"), veteran: owned("veteran"), bounty: owned("bounty"),
-        plunder: owned("plunder"), study: owned("study"), draw: owned("draw")
+        plunder: owned("plunder"), study: owned("study"), draw: owned("draw"),
+        quiver: owned("quiver"), engineer: owned("engineer")
       },
       hero: {
         x: WIDTH / 2, y: 560, hp: hearts, maxHp: hearts, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0,
         dash: 0, dashCool: 0, dashX: 0, dashY: 0,
-        arrows: QUIVER.size, reload: 0, reloadTried: false, charged: 0
+        arrows: QUIVER.size + owned("quiver") * 2, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [],
       xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
@@ -290,6 +293,11 @@
     });
   }
 
+  // How many shots the quiver holds. Runs saved before Deep Quiver have no such talent.
+  function quiverSize(state) {
+    return QUIVER.size + (state.talents.quiver ?? 0) * 2;
+  }
+
   function startReload(state, events) {
     state.hero.reload = 1;
     state.hero.reloadTried = false;
@@ -297,7 +305,7 @@
   }
 
   function finishReload(state, perfect, events) {
-    Object.assign(state.hero, { reload: 0, arrows: QUIVER.size, charged: perfect ? QUIVER.charged : 0 });
+    Object.assign(state.hero, { reload: 0, arrows: quiverSize(state), charged: perfect ? QUIVER.charged : 0 });
     events.push({ type: perfect ? "perfect" : "reloaded" });
   }
 
@@ -305,7 +313,7 @@
   function tickReload(state, pressed, events) {
     const hero = state.hero;
     if (hero.reload === 0) {
-      if (pressed && hero.arrows < QUIVER.size) startReload(state, events);
+      if (pressed && hero.arrows < quiverSize(state)) startReload(state, events);
       return;
     }
     if (pressed && !hero.reloadTried) {
@@ -344,7 +352,7 @@
       for (const turn of [-.5, -.25, 0, .25, .5]) shootArrow(state, hero.x, hero.y - 10, hero.aim + turn, combo(state, "deadeye") ? { keen: true } : {});
       events.push({ type: "storm" });
     }
-    const rate = (1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .1);
+    const rate = (1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .08);
     const moving = hero.moving && !combo(state, "wind") ? 2 : 1;
     hero.cool = Math.round(23 / rate * moving);
     events.push({ type: "shoot", angle: hero.aim, count: arrows });
@@ -661,11 +669,11 @@
   }
 
   function dashCooldown(state) {
-    return Math.round(DASH.cool * (1 - state.talents.feet * .2));
+    return Math.round(DASH.cool * (1 - state.talents.feet * .15));
   }
 
   function weaponCooldown(state) {
-    return Math.round(WEAPONS[state.weapon] * (1 - perk(state, "quarter") * .15));
+    return Math.round(WEAPONS[state.weapon] * (1 - perk(state, "quarter") * .15) * (1 - (state.talents.engineer ?? 0) * .08));
   }
 
   // Fires the second weapon. Returns false when there is nothing to use it on.
@@ -849,7 +857,7 @@
     state.hero.hurt = 120;
     state.hero.dash = 0;
     state.hero.reload = 0;
-    state.hero.arrows = QUIVER.size;
+    state.hero.arrows = quiverSize(state);
     state.gate = Math.max(1, Math.ceil(state.gateMax / 2));
     state.bolts = [];
     state.marks = [];
@@ -902,6 +910,6 @@
 
   globalThis.ActionSim = Object.freeze({
     RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, canContinue, revive, stars
+    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();

@@ -132,3 +132,14 @@ test('the quiver reloads by itself, and a well-timed press is rewarded once', ()
   for (let tick = 0; tick < S.QUIVER.ticks; tick += 1) hold(0);
   assert.equal(state.hero.reload, 0);
 });
+
+test('talents take a long while to max out, and the new ones work', () => {
+  const total = S.TALENTS.reduce((sum, talent) => sum + talent.costs.reduce((a, b) => a + b, 0), 0);
+  assert.ok(total > 60000, `total ${total}`);
+  const plain = S.createGame('t', { endless: true });
+  const kitted = S.createGame('t', { endless: true, talents: { quiver: 3, engineer: 3 } });
+  assert.equal(S.quiverSize(kitted), S.quiverSize(plain) + 6);
+  assert.equal(kitted.hero.arrows, S.quiverSize(kitted));
+  plain.weapon = kitted.weapon = 'ballista';
+  assert.ok(S.weaponCooldown(kitted) < S.weaponCooldown(plain));
+});

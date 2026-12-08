@@ -776,6 +776,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         if (won) element("overTitle").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  Level ${this.game.stage} cleared`;
         const next = won && this.game.stage < game.LEVELS.length;
         element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
+        if (next) element("overText").textContent += " · Perks start fresh next level";
       }
       element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} coins for talents` : ""}${best}`;
       element("continueRun").hidden = mode !== "practice" || !game.canContinue(this.game);
@@ -809,7 +810,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     const weapons = this.game.offers.some(id => game.WEAPONS[id]);
     const sheet = element("levelSheet");
     sheet.querySelector("h2").textContent = weapons ? "Choose a second weapon" : "Level up!";
-    sheet.querySelector("p").textContent = weapons ? "Its own button, then it needs time to recover. Kept for this run." : "Pick one. It lasts for this run.";
+    // Run perks reset every time, which players must be told; Armory talents are the lasting upgrades.
+    const span = this.game.stage ? "this level only" : "this run only";
+    const lasting = this.game.tier === null && !this.game.rule ? " Lasting upgrades are in the Armory." : "";
+    sheet.querySelector("p").textContent = `${weapons ? "Its own button, then it needs time to recover. Kept for" : "Pick one. It lasts for"} ${span}.${lasting}`;
     sheet.classList.add("open");
     cards.firstElementChild?.focus();
   }
@@ -1106,7 +1110,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
 
   drawQuiver() {
     const { arrows, reload, reloadTried, charged } = this.game.hero;
-    const { size, ticks, from, to } = game.QUIVER;
+    const { ticks, from, to } = game.QUIVER;
+    const size = game.quiverSize(this.game);
     const button = element("reloadButton");
     const label = reload ? "RELOAD" : `${arrows}/${size}`;
     if (button.textContent !== label) button.textContent = label;

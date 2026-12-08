@@ -50,7 +50,7 @@
     { id: "fortress", name: "Fortress", blurb: "Hold the gate" },
     { id: "treasure", name: "Treasure", blurb: "Coins and choices" }
   ];
-  const ROMAN = ["I", "II", "III"];
+  const ROMAN = ["I", "II", "III", "IV", "V"];
   // needs: [talent, level] that must be bought first. Talents already owned keep working.
   const TALENTS = [
     { id: "quiver", branch: "archer", name: "Deep Quiver", text: "Start with 1 more arrow per level", costs: [150, 400, 900] },
