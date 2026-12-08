@@ -454,6 +454,9 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
   mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 24px), transparent);
 }
 .armory-body > * { flex-shrink: 0; width: min(100%, 760px); }
+/* The line above each tab sits in the middle, and card text starts at the top of every card. */
+.armory-body .explorer-status { max-width: 34rem; margin: 6px auto 12px; text-align: center; text-wrap: balance; }
+.armory-body .perk-list li { align-content: start; }
 #talentsScreen > .armory-footer { max-width: none; align-self: stretch; margin: 0 -22px; padding: 8px 22px calc(10px + env(safe-area-inset-bottom)); border-top: 2px solid rgba(107, 74, 38, .45); background: #f1dfae; box-shadow: 0 -6px 14px rgba(120, 70, 20, .18); }
 .armory-footer p { margin: 0 auto 8px; max-width: 620px; font-size: .75rem; line-height: 1.35; opacity: .85; }
 .armory-actions { display: flex; justify-content: center; gap: 8px; }
