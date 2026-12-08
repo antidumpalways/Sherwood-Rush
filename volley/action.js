@@ -98,6 +98,7 @@ class ActionArena extends Arena3D {
     this.boltViews = new Map();
     this.warnings = [];
     this.markViews = new Map();
+    this.landViews = new Map();
     this.zoneViews = new Map();
     this.beams = [];
     this.fireHeld = false;
@@ -107,6 +108,10 @@ class ActionArena extends Arena3D {
     this.dashHeld = false;
     this.stick = null;
     this.keys = new Set();
+    // Where a charging runner will strike, drawn over the parapet.
+    this.landRim = this.markRim.clone();
+    this.landLook = this.markLook.clone();
+    this.landRim.depthTest = this.landLook.depthTest = false;
     this.boltLook = new THREE.MeshBasicMaterial({ color: 0x2a1a0c });
     this.boltTip = new THREE.MeshBasicMaterial({ color: 0xff4a2a });
     // Drawn through the wall, so a shot at the archer on the walk shows its whole line.
@@ -483,6 +488,8 @@ class ActionArena extends Arena3D {
     element("levelSheet").classList.remove("open");
     for (const view of this.markViews.values()) this.scene.remove(view.group);
     this.markViews.clear();
+    for (const mesh of this.landViews.values()) this.scene.remove(mesh);
+    this.landViews.clear();
     for (const view of this.zoneViews.values()) this.scene.remove(view.group);
     this.zoneViews.clear();
     for (const beam of this.beams) this.scene.remove(beam.mesh);
@@ -1076,6 +1083,39 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
   }
 
+  // A runner that has set off blows up where it meets the wall. The half circle on the walk is the
+  // reach of that blow, and it fills as the runner comes closer.
+  drawLandings() {
+    const charging = new Map(this.game.enemies.filter(enemy => enemy.kind === "runner" && enemy.charge && enemy.charge.vy > 0).map(enemy => [enemy.id, enemy]));
+    for (const [id, group] of this.landViews) {
+      if (charging.has(id)) continue;
+      this.scene.remove(group);
+      this.landViews.delete(id);
+    }
+    // The same reach as the rules use: the runner, the archer and the blow.
+    const reach = (game.KINDS.runner.radius + game.HERO.radius + 50) / 60;
+    for (const [id, enemy] of charging) {
+      let group = this.landViews.get(id);
+      if (!group) {
+        group = new THREE.Group();
+        const rim = new THREE.Mesh(new THREE.RingGeometry(.94, 1, 32, 1, Math.PI, Math.PI), this.landRim);
+        const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32, Math.PI, Math.PI), this.landLook);
+        rim.rotation.x = fill.rotation.x = -Math.PI / 2;
+        rim.renderOrder = fill.renderOrder = 5;
+        group.add(rim, fill);
+        const x = enemy.x + enemy.charge.vx * (game.GATE_Y - enemy.y) / enemy.charge.vy;
+        group.position.set(worldX(x), WALK + .04, worldZ(game.GATE_Y));
+        group.scale.setScalar(reach);
+        group.userData = { fill };
+        this.scene.add(group);
+        this.landViews.set(id, group);
+      }
+      const { fill } = group.userData;
+      const from = enemy.stopAt;
+      fill.scale.setScalar(Math.max(.05, Math.min(1, (enemy.y - from) / (game.GATE_Y - from || 1))));
+    }
+  }
+
   // Dots along the aim, bouncing off the walls, up to the first raider in the way.
   drawGuide() {
     this.dots.forEach(dot => { dot.visible = false; });
@@ -1213,6 +1253,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     this.syncArrows();
     this.drawWarnings();
     this.drawMarks();
+    this.drawLandings();
     this.drawZones(delta);
     this.drawGuide();
     const weaponButton = element("weaponButton");
