@@ -143,3 +143,28 @@ test('talents take a long while to max out, and the new ones work', () => {
   plain.weapon = kitted.weapon = 'ballista';
   assert.ok(S.weaponCooldown(kitted) < S.weaponCooldown(plain));
 });
+
+test('a long backlog goes up in pieces that each fit one request and replay to the same run', () => {
+  const played = S.createGame('backlog', { tier: 3 });
+  let picks = 0;
+  // A stick that twitches without moving logs every tick, the largest log there is, while the archer still shoots.
+  for (let tick = 0; tick < 9000 && played.phase !== 'over'; tick += 1) {
+    if (played.phase === 'level') {
+      S.choose(played, played.offers[0]);
+      picks += 1;
+    }
+    S.step(played, [tick % 2, 0, -1, 0, 0, 0]);
+  }
+  assert.ok(picks > 0 && played.tick > 2000, `picks ${picks}, ticks ${played.tick}`);
+  for (const size of [1200, 7]) {
+    const server = S.createGame('backlog', { tier: 3 });
+    let sent = 0;
+    while (server.tick < played.tick || sent < played.inputs.length) {
+      const { upto, count, inputs } = S.nextChunk(played, server.tick, sent, size);
+      assert.ok(JSON.stringify(inputs).length < 60_000, 'one piece fits the 64 KB request limit');
+      assert.ok(S.replay(server, inputs, upto), `piece up to ${upto}`);
+      sent = count;
+    }
+    assert.deepEqual({ ...server, inputs: [] }, { ...played, inputs: [] });
+  }
+});

@@ -133,8 +133,7 @@
       soundOn = localStorage.getItem(SOUND_KEY) !== "off";
       colorHelp = localStorage.getItem(ACCESS_KEY) === "on";
       bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
-      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-      if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
+      readHistory();
       const kept = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null");
       if (kept) {
         progress = {
@@ -149,6 +148,16 @@
       if (solo?.rules === sim.RULES && Array.isArray(solo.state?.blocks)) savedSolo = solo;
     } catch {
       // The game still works when browser storage is blocked.
+    }
+  }
+
+  // The game page writes its runs here too, so it is read again each time History opens.
+  function readHistory() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+      if (Array.isArray(saved)) runHistory = saved.filter(entry => entry && Number.isFinite(entry.score)).slice(0, 8);
+    } catch {
+      // Keep what this page already has.
     }
   }
 
@@ -679,7 +688,8 @@
   }
 
   function modeName(entry) {
-    return { room: "Room", daily: "Daily", ranked: "Daily", campaign: "Campaign" }[entry.mode] ?? "Practice";
+    const name = { room: "Room", daily: "Daily", ranked: "Daily", campaign: "Campaign", endless: "Endless" }[entry.mode] ?? "Practice";
+    return entry.mode === "campaign" && entry.stage ? `${name} ${entry.stage}` : name;
   }
 
   function finishRun(state = arena.state) {
@@ -1198,8 +1208,8 @@
       const fee = fees.length ? Math.min(...fees) : null;
       details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
       const feel = document.createElement("small");
-      // Real-time rooms share one ruleset for now; tiers differ by entry fee and rivals.
-      feel.textContent = `${globalThis.ActionSim.WAVES} real-time waves · boss every 5`;
+      const rule = globalThis.ActionSim.TIERS[tier.id];
+      feel.textContent = `${rule.waves} real-time waves · boss every 5${rule.hp > 1 ? " · tougher raiders" : ""}`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
       card.append(emblem, title, details, feel, check);
@@ -1432,7 +1442,8 @@
         Number.isNaN(date.getTime()) ? "Unknown date" : dateFormat.format(date),
         scoreFormat.format(entry.score),
         String(Number(entry.wave) || 1),
-        `${Number(entry.volley) || 0} hits`
+        // Runs of the classic game counted hits instead of raiders.
+        Number.isFinite(entry.kills) ? `${entry.kills} down` : `${Number(entry.volley) || 0} hits`
       ]) {
         const cell = document.createElement("span");
         cell.textContent = text;
@@ -1444,6 +1455,7 @@
 
   function openHistory() {
     if (busy || arena.playing) return;
+    readHistory();
     renderHistory();
     showView("history");
     element("historyBackButton").focus();

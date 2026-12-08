@@ -63,6 +63,8 @@
       .dash::after { content: attr(data-key); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); padding: 2px 8px; border-radius: 5px; background: rgba(27, 18, 10, .85); color: #f6e6be; font: 700 11px Cinzel, serif; letter-spacing: .08em; white-space: nowrap; pointer-events: none; }
     }
     @media (pointer: coarse) { .keys-button { display: none; } }
+    .sound-button { top: calc(max(8px, env(safe-area-inset-top)) + 72px); min-width: 44px; padding: 3px 10px; font-size: 16px; cursor: pointer; }
+    @media (pointer: coarse) { .sound-button { top: max(8px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 92px); } }
     /* The quiver sits above the dodge button; the reload meter shows only while reloading. */
     .dash.reload { bottom: calc(max(64px, env(safe-area-inset-bottom) + 50px) + 98px); width: 64px; height: 64px; font-size: 13px; background: conic-gradient(rgba(47, 107, 31, .92) var(--charge, 100%), rgba(43, 28, 16, .85) 0); }
     .reload-meter { position: fixed; left: 50%; bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); transform: translateX(-50%); z-index: 7; width: min(280px, 72vw); padding: 8px 12px 6px; border: 2px solid #6b4a26; border-radius: 12px; background: rgba(27, 18, 10, .88); color: #f6e6be; font: 700 11px Cinzel, serif; letter-spacing: .08em; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -103,6 +105,7 @@
   <div class="sheet" id="placeSheet"><div class="panel"><h2>Choose a battlefield</h2><p>The ones you have unlocked. See the rest in the Armory.</p><div class="cards" id="placeCards"></div></div></div>
   <div class="sheet" id="leaveSheet" role="dialog" aria-modal="true" aria-labelledby="leaveTitle"><div class="panel"><h2 id="leaveTitle">End the run and save the current score?</h2><strong class="leave-score" id="leaveScore">0</strong><p id="leaveWave"></p><p id="leaveText"></p><div class="over-actions"><button class="seal" id="leaveStay" type="button">Keep playing</button><button class="seal alt" id="leaveEnd" type="button">End run &amp; save score</button><button class="seal alt" id="leaveLater" type="button" hidden>Leave, finish later</button></div></div></div>
   <button class="back keys-button" id="keysButton" type="button">Keys</button>
+  <button class="back sound-button" id="soundButton" type="button">🔊</button>
   <div class="sheet" id="keysSheet" role="dialog" aria-modal="true" aria-labelledby="keysTitle"><div class="panel keys-panel"><h2 id="keysTitle">Your keys</h2><p id="keysNote" role="status"></p><div class="key-row"><span>Dodge</span><button type="button" id="dodgeKey">SPACE</button></div><div class="key-row"><span>Second weapon</span><button type="button" id="weaponKey">E</button></div><div class="key-row"><span>Reload</span><button type="button" id="reloadKey">R</button></div><p>Move with WASD or the arrow keys. Aim with the mouse.</p><div class="over-actions"><button class="seal" id="keysDone" type="button">Done</button><button class="seal alt" id="keysReset" type="button">Reset</button></div></div></div>
   <a class="back" href="./">‹ Lobby</a>
   <div class="tag" id="tag">PRACTICE</div>

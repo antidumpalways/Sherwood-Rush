@@ -214,7 +214,7 @@ dialog li b { color: var(--text); }
   .history-head { display: none; }
   .history-row { grid-template-columns: 1fr auto; }
   .history-row span:nth-child(4)::before { content: "Wave "; }
-  .history-row span:nth-child(5) { text-align: right; }
+  .history-row span:nth-child(5) { text-align: left; }
 }
 
 @media (max-height: 560px) {
@@ -333,6 +333,9 @@ body { background: #1b120a repeating-linear-gradient(92deg, rgba(255, 220, 170, 
 .upgrade-card small, .daily-rule, .result-advice, .mission-list li, .competition-list li { color: var(--ink); }
 .upgrade-card em, .tier-crest { background: rgba(107, 74, 38, .12); }
 .history-row { border-bottom-color: rgba(42, 26, 12, .15); }
+/* The history title sits on the dark page, not on parchment. */
+.history-heading h2 { color: #f6e6be; }
+.history-heading p { color: #cdb994; }
 dialog p, dialog li { color: #4a3620; }
 dialog li b { color: var(--ink); }
 dialog::backdrop { background: rgba(20, 12, 6, .8); }

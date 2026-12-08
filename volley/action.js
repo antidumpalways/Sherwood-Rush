@@ -1,6 +1,6 @@
 // Real-time prototype: draws ActionSim with the 3D arena's world, archer and soldiers.
 import * as THREE from "three";
-import { Arena3D, worldX, worldZ, toon, inked, stone, THREAT, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
+import { Arena3D, worldX, worldZ, toon, inked, stone, THREAT, THREAT_CB, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
 
 const game = globalThis.ActionSim;
 const audio = globalThis.VolleyAudio;
@@ -39,6 +39,32 @@ function writeProgress(progress) {
     // Nothing to keep it in.
   }
 }
+// Sound and colour-blind help are the lobby's settings; sound can also be switched here.
+function setting(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+const SOUND_KEY = "sherwood-volley-sound";
+let soundOn = setting(SOUND_KEY) !== "off";
+audio.setEnabled(soundOn);
+const colorHelp = setting("sherwood-volley-color") === "on";
+// The runs listed on the lobby's History screen.
+function remember(entry) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("sherwood-volley-history") || "[]");
+    const others = (Array.isArray(saved) ? saved : []).filter(item => item && item.id !== entry.id);
+    localStorage.setItem("sherwood-volley-history", JSON.stringify([entry, ...others].slice(0, 8)));
+  } catch {
+    // Nothing to keep it in.
+  }
+}
+// A tapped aim holds this many ticks, then the archer aims on his own again.
+const TAP_AIM = 4 * 60;
+// How many ticks one upload carries; a longer backlog goes up in pieces.
+const CHUNK = 20 * 60;
 // Keys for dodge and the second weapon, chosen on a computer. Movement and aim stay as they are.
 const KEYS_KEY = "sherwood-volley-keys";
 const DEFAULT_KEYS = { dodge: "Space", weapon: "KeyE", reload: "KeyR" };
@@ -296,7 +322,10 @@ class ActionArena extends Arena3D {
     const release = event => {
       if (this.stick && !this.stick.moved && performance.now() - this.stick.at < 350) {
         const point = this.groundPoint(event);
-        if (point) this.tapAim = this.aimTo(point);
+        if (point) {
+          this.tapAim = this.aimTo(point);
+          this.tapUntil = this.game.tick + TAP_AIM;
+        }
       }
       this.stick = null;
       stick.style.display = "none";
@@ -385,7 +414,7 @@ class ActionArena extends Arena3D {
 
   aim() {
     if (this.cursor) return this.aimTo(this.cursor);
-    return this.tapAim ?? -1;
+    return this.tapAim !== null && this.game.tick < this.tapUntil ? this.tapAim : -1;
   }
 
   // The stick becomes a direction from -10 to 10 on each axis; a small push stands still.
@@ -439,6 +468,8 @@ class ActionArena extends Arena3D {
         : `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
     }
     this.coinsPaid = 0;
+    this.tapAim = null;
+    this.runKey = `run-${Date.now()}`;
     this.pendingTicks = 0;
     this.freeze = 0;
     this.slowTime = 0;
@@ -510,6 +541,13 @@ ${this.game.waveLimit} waves · tougher raiders`, 300, { size: 20, color: "#ffd3
     }
     writeProgress(progress);
     return { coins, best };
+  }
+
+  // A continued or resumed run replaces its own line.
+  record() {
+    const { stage, waveLimit, score, wave, kills } = this.game;
+    const kind = mode !== "practice" ? mode : new URLSearchParams(location.search).get("seed") ? "practice" : stage ? "campaign" : waveLimit === 0 ? "endless" : "practice";
+    remember({ id: online.runId ?? this.runKey, mode: kind, stage, score, wave, kills, playedAt: new Date().toISOString() });
   }
 
   // ---------- Events from the rules ----------
@@ -769,6 +807,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
     const { score, wave, kills, level, waveLimit } = this.game;
     const { coins, best } = mode === "practice" ? this.bank() : { coins: 0, best: "" };
+    this.record();
     setTimeout(() => {
       element("overTitle").textContent = won ? "The gate held!" : cause === "gate" ? "The gate fell" : "The archer fell";
       if (this.game.stage) {
@@ -789,6 +828,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   }
 
   showPerks() {
+    // The last kill can level up and end the run at once; then there is nothing to pick.
+    if (this.game.phase !== "level") return;
     const cards = element("cards");
     cards.replaceChildren(...this.game.offers.map(id => {
       const item = game.PERKS.find(perk => perk.id === id);
@@ -865,7 +906,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.group.position.y += (lift(enemy.y) - view.group.position.y) * Math.min(1, delta / 60);
       // How many arrows it still takes sets the colour of the stand: green, orange, red.
       const hits = Math.ceil(enemy.hp / power);
-      view.threat.color.setHex(enemy.kind === "boss" ? 0xd8b04a : hits <= 2 ? THREAT.easy : hits <= 5 ? THREAT.tough : THREAT.deadly);
+      const palette = colorHelp ? THREAT_CB : THREAT;
+      view.threat.color.setHex(enemy.kind === "boss" ? 0xd8b04a : hits <= 2 ? palette.easy : hits <= 5 ? palette.tough : palette.deadly);
       view.barFill.scale.x = view.barWidth * Math.max(0, enemy.hp / enemy.maxHp);
       view.punch = Math.max(0, view.punch - delta / 170);
       view.cast = Math.max(0, view.cast - delta / 520);
@@ -1230,6 +1272,28 @@ function showKeys() {
 }
 element("help").textContent = helpText();
 showKeys();
+function showSound() {
+  const button = element("soundButton");
+  button.textContent = soundOn ? "🔊" : "🔇";
+  button.setAttribute("aria-label", soundOn ? "Turn sound off" : "Turn sound on");
+}
+showSound();
+element("soundButton").addEventListener("click", event => {
+  // Space is the dodge key, so the button must not keep the focus.
+  event.currentTarget.blur();
+  soundOn = !soundOn;
+  try {
+    localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off");
+  } catch {
+    // Kept until the page closes.
+  }
+  audio.setEnabled(soundOn);
+  if (soundOn && arena.game.phase !== "over") {
+    arena.musicOn = true;
+    audio.music(arena.act);
+  }
+  showSound();
+});
 addEventListener("resize", () => arena.refresh());
 globalThis.actionArena = arena;
 
@@ -1356,12 +1420,13 @@ addEventListener("keydown", event => {
 });
 // Ranked runs may also be left unfinished and picked up from the lobby.
 element("leaveLater").addEventListener("click", async () => {
-  await flush().catch(() => {});
+  await flushAll();
   location.href = lobbyUrl();
 });
 element("leaveEnd").addEventListener("click", () => {
   element("leaveSheet").classList.remove("open");
   pausedFrom = null;
+  arena.record();
   if (mode === "practice") {
     arena.bank();
     location.href = lobbyUrl();
@@ -1419,9 +1484,8 @@ function flush() {
   const state = arena.game;
   const { tick, sent } = online.sync;
   if (state.tick === tick && state.inputs.length === sent) return Promise.resolve();
-  const upto = state.tick;
-  const count = state.inputs.length;
-  online.busy = request("ticks", { runId: online.runId, rules: game.RULES, from: tick, upto, inputs: state.inputs.slice(sent, count) })
+  const { upto, count, inputs } = game.nextChunk(state, tick, sent, CHUNK);
+  online.busy = request("ticks", { runId: online.runId, rules: game.RULES, from: tick, upto, inputs })
     .then(result => {
       online.sync = { tick: upto, sent: count };
       online.last = result;
@@ -1439,21 +1503,27 @@ function flush() {
   return online.busy;
 }
 
+// Everything played so far, piece by piece, trying again when the connection fails.
+async function flushAll() {
+  for (let failures = 0; online.runId && failures < 6;) {
+    try {
+      await flush();
+      if (arena.game.tick === online.sync.tick && arena.game.inputs.length === online.sync.sent) return;
+    } catch (error) {
+      if (error.fromServer && !error.data?.resync) return;
+      failures += 1;
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  }
+}
+
 // After the last raider or the last heart: send everything, then the score.
 async function finishOnline() {
   if (online.ended) return;
   const text = element("overText");
   const base = text.textContent;
   text.textContent = `${base} · saving…`;
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    try {
-      await flush();
-      if (arena.game.tick === online.sync.tick && arena.game.inputs.length === online.sync.sent) break;
-    } catch (error) {
-      if (error.fromServer && !error.data?.resync) break;
-      await new Promise(done => setTimeout(done, 1500));
-    }
-  }
+  await flushAll();
   try {
     if (mode === "room") {
       const result = await request(online.last?.over ? "finish" : "end", { runId: online.runId });

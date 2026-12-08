@@ -908,8 +908,18 @@
     return state.phase === "over" || index === entries.length;
   }
 
+  // The next piece of an input log to send, at most `size` ticks long, so a run that fell behind
+  // still fits in one request. `from` and `sent` are the tick and the entry count already accepted.
+  function nextChunk(state, from, sent, size) {
+    const upto = Math.min(state.tick, from + size);
+    let count = sent;
+    // A perk picked at the last tick belongs to this piece; a move at that tick belongs to the next.
+    while (count < state.inputs.length && (state.inputs[count][0] < upto || (state.inputs[count][0] === upto && state.inputs[count][1] === "perk"))) count += 1;
+    return { upto, count, inputs: state.inputs.slice(sent, count) };
+  }
+
   globalThis.ActionSim = Object.freeze({
     RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
+    createGame, step, choose, drawing, replay, nextChunk, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();
