@@ -176,10 +176,13 @@ function soldierKit() {
     torso: new THREE.CylinderGeometry(.17, .21, .38, 8),
     belt: new THREE.CylinderGeometry(.215, .215, .05, 8),
     tabard: new THREE.BoxGeometry(.2, .3, .03),
-    head: new THREE.SphereGeometry(.12, 10, 8),
-    brim: new THREE.CylinderGeometry(.21, .21, .03, 12),
+    head: new THREE.SphereGeometry(.145, 12, 10),
+    hand: new THREE.SphereGeometry(.052, 8, 6),
+    boot: new THREE.BoxGeometry(.15, .08, .2),
+    brim: new THREE.CylinderGeometry(.19, .19, .03, 12),
     dome: half,
-    greatHelm: new THREE.CylinderGeometry(.14, .14, .24, 8),
+    greatHelm: new THREE.CylinderGeometry(.165, .165, .13, 8),
+    guardPlate: new THREE.BoxGeometry(.2, .09, .04),
     slit: new THREE.BoxGeometry(.2, .03, .02),
     pauldron: new THREE.SphereGeometry(.09, 8, 6),
     plume: new THREE.ConeGeometry(.05, .2, 6),
@@ -220,6 +223,52 @@ function soldierKit() {
   return kit;
 }
 
+// Faces are small, so they are bold: white eyes, dark pupils, brows, a nose, and often a beard.
+let faceKit;
+// Looks down the +z axis, from the middle of a head of radius .145. `mood` tilts the brows: angry below zero.
+function face({ mood = -1, beard = null, moustache = null } = {}) {
+  faceKit ??= {
+    eye: new THREE.SphereGeometry(.037, 8, 6),
+    pupil: new THREE.SphereGeometry(.021, 8, 6),
+    brow: new THREE.BoxGeometry(.075, .02, .02),
+    nose: new THREE.SphereGeometry(.03, 8, 6),
+    mouth: new THREE.BoxGeometry(.06, .014, .012),
+    moustache: new THREE.BoxGeometry(.06, .026, .025),
+    beard: new THREE.ConeGeometry(.095, .14, 8),
+    white: new THREE.MeshBasicMaterial({ color: 0xfff8ec }),
+    dark: new THREE.MeshBasicMaterial({ color: 0x1c120a }),
+    nosed: toon({ color: 0xcf9468 })
+  };
+  const k = faceKit;
+  const group = new THREE.Group();
+  const add = (geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  for (const side of [-1, 1]) {
+    add(k.eye, k.white, side * .056, .012, .126);
+    add(k.pupil, k.dark, side * .054, .01, .156);
+    add(k.brow, k.dark, side * .058, .058, .142).rotation.z = side * -mood * .38;
+  }
+  add(k.nose, k.nosed, 0, -.028, .148);
+  if (moustache !== null) {
+    const hair = toon({ color: moustache });
+    for (const side of [-1, 1]) add(k.moustache, hair, side * .032, -.058, .14).rotation.z = side * -.3;
+  } else add(k.mouth, k.dark, 0, -.065, .132);
+  if (beard !== null) add(k.beard, toon({ color: beard }), 0, -.14, .085).rotation.x = Math.PI + .25;
+  return group;
+}
+
+const HAIR = [0x3a2212, 0x6b3e1a, 0x1c1410, 0xa8581f, 0x8f8a80];
+// Soldiers differ a little from each other.
+function looks() {
+  const hair = HAIR[Math.floor(Math.random() * HAIR.length)];
+  const style = Math.floor(Math.random() * 4);
+  return { beard: style === 0 ? hair : null, moustache: style < 2 ? hair : null };
+}
+
 // The uniform of each raider; bosses have their own.
 const UNIFORMS = {
   raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x7a6650, keg: 0x6b4a2a, bowman: 0x4a3a5c,
@@ -242,14 +291,14 @@ function soldier(block) {
   const legs = [-1, 1].map(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * .08, .34, 0);
-    if (!robed) pivot.add(part(k.leg, k.trousers));
+    if (!robed) pivot.add(part(k.leg, k.trousers), part(k.boot, k.leather, 0, -.31, .03));
     figure.add(pivot);
     return pivot;
   });
   const arms = [-1, 1].map(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * .22, .68, 0);
-    pivot.add(part(k.arm, cloth));
+    pivot.add(part(k.arm, cloth), part(k.hand, k.skin, 0, -.32, 0));
     figure.add(pivot);
     return pivot;
   });
@@ -257,21 +306,27 @@ function soldier(block) {
   if (!robed) add(part(k.belt, k.leather, 0, .36, 0));
   const tabard = add(part(k.tabard, threat, 0, .52, .19));
   if (robed) tabard.position.set(0, .45, .2);
-  add(part(k.head, k.skin, 0, .82, 0));
-  let top = 1;
+  add(part(k.head, k.skin, 0, .84, 0));
+  const old = type === "shaman";
+  add(face(old ? { mood: .4, beard: 0xd8d4c8, moustache: 0xd8d4c8 }
+    : type === "warlord" ? { beard: 0x2a1a10, moustache: 0x2a1a10 }
+      : type === "chief" ? { moustache: 0x8f3a14 }
+        : type === "armored" || type === "warden" ? {} : looks())).position.set(0, .84, 0);
+  let top = 1.06;
   const plume = (y, material = threat) => {
     const mesh = add(part(k.plume, material, 0, y, -.02));
     mesh.rotation.x = -.25;
   };
   const kettle = () => {
-    add(part(k.brim, k.steel, 0, .89, 0));
-    add(part(k.dome, k.steel, 0, .89, 0));
-    plume(1.04);
+    add(part(k.brim, k.steel, 0, .94, -.01));
+    add(part(k.dome, k.steel, 0, .94, -.01)).scale.setScalar(1.12);
+    plume(1.11);
   };
+  // An open knight's helm: the crown of the head and a chin guard, with the face showing between.
   const greatHelm = (material = k.steel) => {
-    add(part(k.greatHelm, material, 0, .86, 0));
-    add(part(k.slit, k.black, 0, .88, .14));
-    plume(1.06);
+    add(part(k.greatHelm, material, 0, .97, -.02));
+    add(part(k.guardPlate, material, 0, .72, .13));
+    plume(1.12);
   };
   const sword = (pivot, length = 1) => {
     const blade = part(k.blade, k.steel, 0, -.42, .12);
@@ -300,14 +355,14 @@ function soldier(block) {
     shield.add(part(k.stud, k.gold, 0, .04, .04));
     sword(arms[1], .7);
   } else if (type === "shaman") {
-    add(part(k.hood, cloth, 0, .94, -.02));
+    add(part(k.hood, cloth, 0, 1.04, -.05));
     const staff = part(k.staff, k.wood, 0, -.1, .08);
     lantern = part(k.lantern, k.glow, 0, .5, 0);
     staff.add(lantern);
     arms[1].add(staff);
     top = 1.1;
   } else if (type === "keg") {
-    add(part(k.cap, k.leather, 0, .86, 0));
+    add(part(k.cap, k.leather, 0, .9, -.02)).scale.setScalar(1.18);
     // The powder keg is carried in both arms, fuse up.
     const keg = add(part(k.keg, k.wood, 0, .5, .22));
     keg.rotation.x = Math.PI / 2;
@@ -316,7 +371,7 @@ function soldier(block) {
     arms.forEach(arm => { arm.rotation.x = -.9; });
   } else if (type === "bowman") {
     // The Sheriff's bowmen shoot back.
-    add(part(k.hood, cloth, 0, .94, -.02));
+    add(part(k.hood, cloth, 0, 1.04, -.05));
     const bow = part(k.bow, k.wood, 0, -.28, .1);
     bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
     arms[0].add(bow);
@@ -324,9 +379,9 @@ function soldier(block) {
     top = 1.1;
   } else if (type === "warlord") {
     // The Sheriff: feathered hat and a gold chain of office.
-    add(part(k.brim, k.black, 0, .9, 0));
-    add(part(k.hatCrown, k.black, 0, .98, 0));
-    const feather = add(part(k.feather, k.red, .08, 1.1, -.04));
+    add(part(k.brim, k.black, 0, .95, -.01));
+    add(part(k.hatCrown, k.black, 0, 1.03, -.01));
+    const feather = add(part(k.feather, k.red, .08, 1.15, -.04));
     feather.rotation.z = -.5;
     const chain = add(part(k.chain, k.gold, 0, .66, .12));
     chain.rotation.x = Math.PI / 2.4;
@@ -341,10 +396,10 @@ function soldier(block) {
     sword(arms[1]);
   } else if (type === "chief") {
     // Sir Guy: crowned helm, red cape and a mace.
-    add(part(k.dome, k.steel, 0, .89, 0));
+    add(part(k.dome, k.steel, 0, .93, -.01)).scale.setScalar(1.12);
     for (let index = 0; index < 5; index += 1) {
       const angle = index / 5 * Math.PI * 2;
-      add(part(k.spike, k.gold, Math.sin(angle) * .1, 1.0, Math.cos(angle) * .1));
+      add(part(k.spike, k.gold, Math.sin(angle) * .11, 1.07, Math.cos(angle) * .11));
     }
     const cape = add(part(k.cape, k.red, 0, .5, -.2));
     cape.rotation.x = -.15;
@@ -529,9 +584,19 @@ class Arena3D {
     part(new THREE.BoxGeometry(.11, .3, .12), brown, .08, .15, 0);
     part(new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, .48, 0);
     part(new THREE.CylinderGeometry(.215, .215, .05, 8), brown, 0, .34, 0);
-    part(new THREE.SphereGeometry(.13, 10, 8), skin, 0, .78, -.02);
-    const hood = part(new THREE.ConeGeometry(.17, .34, 8), green, 0, .9, .04);
+    part(new THREE.SphereGeometry(.145, 12, 10), skin, 0, .8, -.02);
+    // He looks the way he shoots, down the -z axis.
+    const looksAt = face({ mood: -.4, beard: 0x7a4a1c, moustache: 0x7a4a1c });
+    looksAt.position.set(0, .8, -.02);
+    looksAt.rotation.y = Math.PI;
+    body.add(looksAt);
+    for (const x of [-.08, .08]) part(new THREE.BoxGeometry(.13, .07, .18), brown, x, .02, -.03);
+    const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
     hood.rotation.x = -.35;
+    const quill = part(new THREE.ConeGeometry(.03, .26, 5), toon({ color: 0xc0392b }), .12, 1.08, .06);
+    quill.rotation.z = -.7;
+    part(new THREE.SphereGeometry(.05, 8, 6), skin, .06, .62, -.39);
+    part(new THREE.SphereGeometry(.05, 8, 6), skin, -.06, .62, -.24);
     const cape = part(new THREE.BoxGeometry(.32, .38, .03), toon({ color: 0x8c2a1c }), 0, .52, .19);
     cape.rotation.x = .12;
     const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .17);
