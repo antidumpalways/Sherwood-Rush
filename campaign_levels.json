@@ -1,0 +1,569 @@
+{
+  "FileVersion": 1,
+  "Levels": [
+    {
+      "Name": "First Watch",
+      "Description": "Stand still to shoot. Move to get out of the way.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 28,
+      "LevelData": {
+        "level": 1,
+        "waves": 3,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Shield Wall",
+      "Description": "Shields turn arrows aside from the front. Shoot from the side.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 29,
+      "LevelData": {
+        "level": 2,
+        "waves": 3,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Powder Cellar",
+      "Description": "Sappers explode when they fall. Drop them inside a crowd.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 44,
+      "LevelData": {
+        "level": 3,
+        "waves": 4,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "The Sheriff",
+      "Description": "A red line warns of a shot. DODGE through it.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 34,
+      "LevelData": {
+        "level": 4,
+        "waves": 4,
+        "boss": "THE SHERIFF"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Long Bows",
+      "Description": "Many bowmen today. Keep moving.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 44,
+      "LevelData": {
+        "level": 5,
+        "waves": 5,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "The Runners",
+      "Description": "Runners stop, then charge at you. Dodge sideways.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 56,
+      "LevelData": {
+        "level": 6,
+        "waves": 5,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Green Mist",
+      "Description": "Healers mend the others. Shoot them first.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 78,
+      "LevelData": {
+        "level": 7,
+        "waves": 6,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Black Knight",
+      "Description": "Knights are slow and very tough.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 68,
+      "LevelData": {
+        "level": 8,
+        "waves": 6,
+        "boss": "THE BLACK KNIGHT"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Blood March",
+      "Description": "Every kind of raider, and tougher.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 98,
+      "LevelData": {
+        "level": 9,
+        "waves": 7,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Siege Night",
+      "Description": "They march faster in the dark.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 97,
+      "LevelData": {
+        "level": 10,
+        "waves": 7,
+        "boss": "none"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Sir Guy",
+      "Description": "Sir Guy calls for help and fills the air with bolts.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 118,
+      "LevelData": {
+        "level": 11,
+        "waves": 8,
+        "boss": "SIR GUY"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    },
+    {
+      "Name": "Last Stand",
+      "Description": "Hold the gate. Sherwood is behind you.",
+      "IsEnabled": true,
+      "MinDurationSeconds": 160,
+      "LevelData": {
+        "level": 12,
+        "waves": 10,
+        "boss": "SIR GUY"
+      },
+      "StarRules": {
+        "Win": [
+          {
+            "Metric": "won",
+            "Op": "==",
+            "Value": 1
+          }
+        ],
+        "Stars": [
+          {
+            "Star": 1,
+            "Conditions": []
+          },
+          {
+            "Star": 2,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 1
+              }
+            ]
+          },
+          {
+            "Star": 3,
+            "Conditions": [
+              {
+                "Metric": "goals",
+                "Op": ">=",
+                "Value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "Rewards": []
+    }
+  ]
+}

@@ -902,6 +902,31 @@
     }));
     showPanel("campaignScreen");
     (next ?? element("campaignTitle")).focus({ preventScroll: false });
+    void explorerReady.then(showFunticoCampaign);
+  }
+
+  // Signed in, Funtico decides which levels are open and how many stars each has.
+  async function showFunticoCampaign() {
+    if (!platformReady || element("campaignScreen").hidden) return;
+    let campaign;
+    try {
+      campaign = await explorerRequest("campaign", {});
+    } catch {
+      return;
+    }
+    if (!campaign.available || element("campaignScreen").hidden) return;
+    const cards = element("levelGrid").querySelectorAll(".level-card");
+    for (const { level, locked, stars } of campaign.levels) {
+      const card = cards[level - 1];
+      if (!card) continue;
+      card.disabled = locked;
+      card.querySelector("em").textContent = locked ? "Locked" : "★".repeat(stars) + "☆".repeat(3 - stars);
+      // Kept here too, for the play page and the cosmetics.
+      if (stars > (progress.stars[level] || 0)) progress.stars[level] = stars;
+    }
+    saveProgress();
+    const total = campaign.levels.reduce((sum, item) => sum + item.stars, 0);
+    element("campaignStars").textContent = `${total} / ${globalThis.ActionSim.LEVELS.length * 3} stars`;
   }
 
   function renderMissions() {

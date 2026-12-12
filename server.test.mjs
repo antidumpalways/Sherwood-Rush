@@ -48,7 +48,17 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
       if (fake.endFails) throw new Error('end');
       fake.scores.push(score);
     },
-    async GetLeaderboard() { return { UserPlace: 1, IsPending: false }; }
+    async GetLeaderboard() { return { UserPlace: 1, IsPending: false }; },
+    // Level 1 is open and the rest are locked, as for a new player.
+    async GetCampaignLevels() {
+      return { IsAvailable: !fake.noCampaign, Levels: live.LEVELS.map((level, index) => ({ Id: index + 101, Name: level.name, Status: index ? 0 : 1, BestStars: 0 })) };
+    },
+    async StartCampaignLevel(id) { (fake.started ??= []).push(id); },
+    async CompleteCampaignLevel(metrics) {
+      if (fake.completeFails) throw Object.assign(new Error('complete'), { Code: fake.completeFails });
+      (fake.completed ??= []).push(metrics);
+      return { IsWin: metrics.won === 1, Stars: metrics.won ? 1 + metrics.goals : 0 };
+    }
   };
   const origin = `http://127.0.0.1:${++port}`;
   const server = createExplorerServer(null, null, {
@@ -576,4 +586,47 @@ test('real-time: daily dimainkan sampai selesai dan masuk papan', async () => {
   const status = (await t.call('daily', {}, t.key)).body;
   assert.equal(status.done, true);
   assert.equal(status.board[0].score, state.score);
+});
+
+test('campaign: server memutar ulang level dan menghitung metriknya sendiri', async () => {
+  const t = await setup({ realTime: true });
+  const start = extra => t.call('campaign-start', { rules: live.RULES, level: 1, ...extra }, t.key);
+  assert.equal((await start({ level: 0 })).status, 400);
+  assert.equal((await start({ level: live.LEVELS.length + 1 })).status, 400);
+  assert.equal((await start({ rules: live.RULES - 1 })).body.outdated, true);
+  assert.equal((await start({ level: 2 })).body.locked, true);
+  const listed = (await t.call('campaign', {}, t.key)).body;
+  assert.deepEqual([listed.available, listed.levels.length, listed.levels[1].locked], [true, live.LEVELS.length, true]);
+  // Talents above the highest level are cut back.
+  const cheat = await start({ talents: { hide: 99, stone: 99 } });
+  const most = live.createGame('x', { stage: 1, talents: { hide: 99, stone: 99 } });
+  assert.equal(cheat.body.state.hero.maxHp, most.hero.maxHp);
+  const { body } = await start();
+  assert.equal(body.state.stage, 1);
+  // A room is still open to a player in the middle of a level.
+  assert.equal((await t.join(t.key)).status, 200);
+  // Starting again drops the older attempt.
+  assert.equal((await t.call('ticks', { runId: cheat.body.runId, rules: live.RULES, from: 0, upto: 10, inputs: [] }, t.key)).status, 409);
+  const state = structuredClone(body.state);
+  const sync = { tick: 0, sent: 0 };
+  let last;
+  while (state.phase !== 'over') {
+    playTicks(state, 600);
+    last = await sendTicks(t, t.key, body.runId, state, sync);
+    assert.equal(last.status, 200, JSON.stringify(last.body));
+    assert.equal(last.body.campaign === undefined, state.phase !== 'over');
+  }
+  const result = last.body.campaign;
+  assert.equal(result.level, 1);
+  assert.equal(result.won, state.won ? 1 : 0);
+  assert.equal(result.won ? 1 + result.goals : 0, live.stars(state), 'the metrics give the same stars as the game');
+  assert.equal(t.fake.started.at(-1), 101);
+  // Funtico is told once; a network failure can be sent again.
+  const finish = () => t.call('campaign-finish', { runId: body.runId }, t.key);
+  t.fake.completeFails = 'Unknown';
+  assert.equal((await finish()).body.canRetry, true);
+  t.fake.completeFails = null;
+  assert.deepEqual((await finish()).body, { won: state.won, stars: live.stars(state) });
+  assert.deepEqual((await finish()).body, { won: state.won, stars: live.stars(state) });
+  assert.deepEqual(t.fake.completed, [result]);
 });

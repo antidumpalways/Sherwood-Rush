@@ -1548,7 +1548,9 @@ function flush() {
       online.last = result;
     })
     .catch(async error => {
-      if (error.data?.resync) {
+      if (error.data?.resync && online.campaign) {
+        stopWith("Level lost", "The connection to this level was lost. Start it again.");
+      } else if (error.data?.resync) {
         // The server's run is the real one; play on from there.
         await loadRun().catch(() => {});
       } else if (error.data?.outdated || error.status === 401) {
@@ -1631,6 +1633,59 @@ function showPlaces() {
   element("placeCards").firstElementChild?.focus();
 }
 
+// ---------- Campaign on Funtico: the server plays the level too, and Funtico keeps the stars ----------
+const campaignButtons = ["again", "toCampaign", "toLobby", "toArmory"];
+const holdButtons = held => { for (const id of campaignButtons) element(id).disabled = held; };
+
+// Signed in, a level starts on the server. Without Funtico it is played here and only kept on this device.
+async function startCampaign() {
+  const stage = campaignStage();
+  arena.playing = false;
+  element("overSheet").classList.remove("open");
+  element("levelSheet").classList.remove("open");
+  element("help").textContent = "Loading the level…";
+  await online.busy?.catch(() => {});
+  Object.assign(online, { runId: null, sync: { tick: 0, sent: 0 }, ended: false, last: null, campaign: false });
+  try {
+    const view = await request("campaign-start", { rules: game.RULES, level: stage, talents: readProgress().realTalents ?? {} });
+    Object.assign(online, { runId: view.runId, sync: { tick: view.state.tick, sent: 0 }, campaign: true });
+    arena.newRun(view.state);
+  } catch (error) {
+    if (error.data?.locked || error.data?.outdated || error.status === 401) {
+      stopWith("Level not started", error.message);
+      return;
+    }
+    arena.newRun();
+    arena.announce("NOT SAVED TO FUNTICO", 200, { size: 18, color: "#ffb347" });
+  }
+  element("help").textContent = helpText();
+}
+
+// Won or lost, the level is reported once. A failed send can be tried again.
+async function finishCampaign() {
+  if (!online.campaign || online.ended) return;
+  const text = element("overText");
+  const base = text.textContent;
+  holdButtons(true);
+  text.textContent = `${base} · saving…`;
+  await flushAll();
+  for (let tries = 0; ; tries += 1) {
+    try {
+      const result = await request("campaign-finish", { runId: online.runId });
+      online.ended = true;
+      text.textContent = result.won ? `${base} · ${result.stars}★ saved on Funtico` : base;
+      break;
+    } catch (error) {
+      if (tries >= 2 || error.data?.canRetry === false) {
+        text.textContent = `${base} · ${error.fromServer ? error.message : "No connection. This level was not recorded."}`;
+        break;
+      }
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  }
+  holdButtons(false);
+}
+
 const again = element("again");
 element("toLobby").addEventListener("click", () => { location.href = lobbyUrl(); });
 element("toArmory").addEventListener("click", () => { location.href = sessionKey() ? `./#armory&s=${sessionKey()}` : "./#armory"; });
@@ -1646,8 +1701,15 @@ if (mode === "practice") {
     // After a win the address moves on, so a reload stays on the new level.
     if (stage && won && stage < game.LEVELS.length) history.replaceState(null, "", `?level=${stage + 1}`);
     if (stage) again.textContent = "Play again";
-    arena.newRun();
+    if (stage && sessionKey()) void startCampaign();
+    else arena.newRun();
   });
+  if (campaignStage() && sessionKey()) {
+    arena.onOver = () => void finishCampaign();
+    setInterval(() => { if (online.campaign && arena.game.phase !== "over") flush().catch(() => {}); }, SYNC_EVERY);
+    addEventListener("pagehide", () => { if (online.campaign) flush().catch(() => {}); });
+    void startCampaign();
+  }
   // With more than one place owned, the player picks one before the run starts, or after a run.
   if (!params.get("seed") && !campaignStage() && unlockedPlaces().length > 1) {
     arena.playing = false;

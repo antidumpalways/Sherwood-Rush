@@ -21,6 +21,14 @@ export function actionGame(seed, { tier = null, rule = null } = {}) {
   return { ...live.createGame(seed, { tier, rule, opening: true }), inputs: [] };
 }
 
+// What a finished campaign run reports. Stars are not sent: a win is one star and each goal one more,
+// so the rules on Funtico can grade the metrics themselves.
+export function campaignResult(state) {
+  const gate = Math.round(state.gate * 100 / state.gateMax);
+  const hearts = Math.round(state.hero.hp * 100 / state.hero.maxHp);
+  return { level: state.stage, won: state.won ? 1 : 0, gate_percent: gate, hearts_percent: hearts, goals: Number(gate >= 50) + Number(hearts >= 50) };
+}
+
 const host = '127.0.0.1';
 const port = 4174;
 const origin = `http://${host}:${port}`;
@@ -60,7 +68,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start'];
+const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Volley from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -129,6 +137,19 @@ async function readJson(request, maxLength = 1024) {
   } catch {
     return null;
   }
+}
+
+// The levels on Funtico, matched to the game's own by name.
+async function campaignLevels(sdk) {
+  const campaign = await sdk.GetCampaignLevels(false);
+  const levels = (campaign.Levels ?? []).map(item => ({
+    id: item.Id,
+    level: live.LEVELS.findIndex(own => own.name === item.Name) + 1,
+    // Status: 0 locked, 1 open, 2 completed.
+    locked: item.Status === 0,
+    stars: item.BestStars ?? 0
+  })).filter(item => item.level > 0);
+  return { available: campaign.IsAvailable === true, levels };
 }
 
 export async function readRank(sdk, session) {
@@ -365,11 +386,73 @@ export function createExplorerServer(sdk, playerId, {
       return sendJson(response, 200, runView(run));
     }
 
+    // Campaign: Funtico keeps the locks and the stars, and grades each run from what this server played.
+    if (action === 'campaign') {
+      try {
+        return sendJson(response, 200, await campaignLevels(sdk));
+      } catch (error) {
+        log('load campaign', error);
+        return sendJson(response, 502, { error: 'Funtico campaign progress could not be loaded.' });
+      }
+    }
+
+    // The seed is the server's; the talents are the browser's own claim, held to the highest levels there are.
+    if (action === 'campaign-start') {
+      const body = await readJson(request);
+      if (body?.rules !== live.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
+      if (!Number.isInteger(body.level) || !live.LEVELS[body.level - 1]) return sendJson(response, 400, { error: 'Choose a level first.' });
+      try {
+        const { available, levels } = await campaignLevels(sdk);
+        const level = levels.find(item => item.level === body.level);
+        if (!available || !level) return sendJson(response, 409, { error: 'This level is not on Funtico.', unavailable: true });
+        if (level.locked) return sendJson(response, 409, { error: 'Win the level before this one first.', locked: true });
+        await sdk.StartCampaignLevel(level.id);
+      } catch (error) {
+        log('start campaign level', error);
+        return sendJson(response, 502, { error: 'Funtico could not start this level.' });
+      }
+      const run = {
+        id: randomUUID(), kind: 'action', ended: false, failed: 0,
+        state: { ...live.createGame(randomUUID(), { stage: body.level, talents: body.talents, opening: true }), inputs: [] }
+      };
+      // Kept apart from the room run, so a campaign level never blocks a room.
+      store.update(playerId, { campaignRun: run });
+      return sendJson(response, 200, runView(run));
+    }
+
+    if (action === 'campaign-finish') {
+      const body = await readJson(request);
+      const run = store.get(playerId).campaignRun;
+      if (!run || run.id !== body?.runId) return sendJson(response, 409, { error: goneMessage });
+      // Sent once; asking again gets the same answer.
+      if (run.result) return sendJson(response, 200, run.result);
+      if (run.state.phase !== 'over') return sendJson(response, 400, { error: 'The run is not finished yet.' });
+      const key = String(playerId);
+      if (submitting.has(key)) return sendJson(response, 409, { error: 'The score is already being sent.' });
+      submitting.add(key);
+      try {
+        const graded = await sdk.CompleteCampaignLevel(campaignResult(run.state));
+        const result = { won: graded.IsWin === true, stars: graded.Stars };
+        store.update(playerId, { campaignRun: { ...run, result } });
+        return sendJson(response, 200, result);
+      } catch (error) {
+        log('send campaign result', error);
+        // A result that is too soon, or whose attempt Funtico no longer has, can never be accepted.
+        const gone = ['CompletionTooFast', 'AttemptNotFound', 'NoActiveAttempt'].includes(error?.Code);
+        return sendJson(response, 502, {
+          error: gone ? 'Funtico did not accept this run. Play the level again to record it.' : 'Funtico did not confirm the level.',
+          canRetry: !gone
+        });
+      } finally {
+        submitting.delete(key);
+      }
+    }
+
     const body = await readJson(request, action === 'ticks' ? 65_536 : 1024);
     if (typeof body?.runId !== 'string') {
       return sendJson(response, 400, { error: 'The run ID is invalid.' });
     }
-    const { activeRun, latestResult, dailyRun } = store.get(playerId);
+    const { activeRun, latestResult, dailyRun, campaignRun } = store.get(playerId);
     const current = activeRun?.id === body.runId ? activeRun : undefined;
     // The daily run is ranked by this server, not by Funtico.
     const today = dailyRun?.id === body.runId ? dailyRun : undefined;
@@ -392,9 +475,13 @@ export function createExplorerServer(sdk, playerId, {
 
     if (action === 'ticks') {
       if (body.rules !== live.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
-      const run = current ?? today;
+      const campaign = campaignRun?.id === body.runId ? campaignRun : undefined;
+      const run = current ?? today ?? campaign;
       if (run?.kind !== 'action') return sendJson(response, 409, { error: goneMessage, resync: true });
-      const saved = state => ({ accepted: true, tick: state.tick, over: state.phase === 'over', won: state.won, score: state.score });
+      const saved = state => ({
+        accepted: true, tick: state.tick, over: state.phase === 'over', won: state.won, score: state.score,
+        ...(state.stage && state.phase === 'over' ? { campaign: campaignResult(state) } : {})
+      });
       const { from, upto, inputs } = body;
       if (!Number.isSafeInteger(from) || !Number.isSafeInteger(upto) || upto < from || upto - from > maxTicksPerRequest || !Array.isArray(inputs)) {
         return sendJson(response, 400, { error: 'The run data is invalid.' });
@@ -406,6 +493,7 @@ export function createExplorerServer(sdk, playerId, {
       if (!live.replay(state, inputs, upto)) return sendJson(response, 400, { error: 'This move is not allowed.', resync: true });
       state.inputs = [];
       if (current) store.update(playerId, { activeRun: { ...run, state } });
+      else if (campaign) store.update(playerId, { campaignRun: { ...run, state } });
       else daily.save(player, { ...run, state });
       return sendJson(response, 200, saved(state));
     }
