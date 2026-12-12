@@ -5,7 +5,9 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 7;
+  const RULES = 8;
+  // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
+  const REROLLS = 2;
   const WIDTH = 420;
   const HEIGHT = 600;
   // The archer stands on the wall walk above the gate; raiders break in at the foot of the wall.
@@ -142,7 +144,7 @@
     { id: "engineer", branch: "fortress", name: "Siege Engineer", text: "Second weapon recovers 8% faster per level", costs: [600, 1600, 3500] },
     { id: "veteran", branch: "fortress", name: "Veteran", text: "Start every run with one perk", costs: [2500], needs: ["stone", 2] },
     { id: "bounty", branch: "fortress", name: "Bounty", text: "Boss kills heal 2 hearts", costs: [2000], needs: ["stone", 3] },
-    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [400, 1200, 3000] },
+    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more Silver Arrows per level", costs: [400, 1200, 3000] },
     { id: "study", branch: "treasure", name: "Quick Study", text: "+15% experience per level", costs: [800, 2000], needs: ["plunder", 1] },
     { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Level up offers 4 perks", costs: [3500], needs: ["plunder", 2] }
   ];
@@ -169,7 +171,7 @@
 
   // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, not in ranked runs),
   // endless (practice only: waves never stop, waveLimit 0), stage (campaign level number).
-  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall", stage = 0 } = {}) {
+  function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall", stage = 0, opening = false } = {}) {
     const tierRule = TIERS[tier] ?? null;
     const daily = DAILY[rule] ?? null;
     const level = tierRule || daily ? null : LEVELS[stage - 1] ?? null;
@@ -201,12 +203,13 @@
         arrows: QUIVER.size + owned("quiver") * 2, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [],
-      xp: 0, level: 1, next: 5, offers: [], perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
+      xp: 0, level: 1, next: 5, offers: [], picks: 0, rerolls: REROLLS, rerolled: 0, perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
       score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0]
     };
     startWave(state, []);
-    // Veteran: one perk before the first raider arrives.
-    if (state.talents.veteran) offerPerks(state, []);
+    // Perks chosen before the first raider arrives: the opening pick, and one more with Veteran.
+    state.picks = (opening ? 1 : 0) + (state.talents.veteran ? 1 : 0);
+    startingPick(state, []);
     return state;
   }
 
@@ -402,19 +405,48 @@
     }
   }
 
-  function offerPerks(state, events) {
+  function startingPick(state, events) {
+    if (state.picks <= 0 || state.phase !== "play") return;
+    state.picks -= 1;
+    offerPerks(state, events);
+  }
+
+  function offerPerks(state, events, roll = () => random(state), skip = []) {
     // The first level-up is the choice of a second weapon.
     const offers = [];
-    const open = PERKS.filter(item => !item.weapon && perk(state, item.id) < item.max && (item.needs !== "weapon" || state.weapon));
+    // Healing is pointless before the first raider.
+    const open = PERKS.filter(item => !item.weapon && perk(state, item.id) < item.max && (item.needs !== "weapon" || state.weapon)
+      && (item.id !== "mend" || state.tick > 0));
     const size = state.talents.draw ? 4 : 3;
     if (!state.weapon && state.level >= 2) offers.push(...PERKS.filter(item => item.weapon).map(item => item.id));
-    while (offers.length < size && offers.length < open.length) {
-      const pick = open[Math.floor(random(state) * open.length)].id;
+    // A reroll shows other cards, as long as enough of them are left.
+    const fresh = open.filter(item => !skip.includes(item.id));
+    const from = fresh.length >= size - offers.length ? fresh : open;
+    while (offers.length < size && from.some(item => !offers.includes(item.id))) {
+      const pick = from[Math.floor(roll() * from.length)].id;
       if (!offers.includes(pick)) offers.push(pick);
     }
     state.offers = offers;
     state.phase = "level";
     events.push({ type: "level", level: state.level });
+  }
+
+  // Cards that a reroll would change. The three second weapons always stay.
+  function canReroll(state) {
+    return state.phase === "level" && (state.rerolls ?? 0) > 0 && state.offers.some(id => !WEAPONS[id]);
+  }
+
+  // New cards in place of the ones shown. Drawn from their own generator, so using a reroll
+  // never changes which raiders come later.
+  function reroll(state, events = []) {
+    if (!canReroll(state)) return false;
+    state.rerolls -= 1;
+    state.rerolled += 1;
+    const own = { rng: hashSeed(`${state.seed}:reroll:${state.level}:${state.rerolled}`) };
+    offerPerks(state, [], () => random(own), state.offers);
+    state.inputs.push([state.tick, "reroll"]);
+    events.push({ type: "reroll" });
+    return true;
   }
 
   function gainXp(state, amount, events) {
@@ -447,6 +479,7 @@
     state.phase = "play";
     state.inputs.push([state.tick, "perk", id]);
     events.push({ type: "perk", id });
+    startingPick(state, events);
     // Experience left over may already be enough for the next level.
     gainXp(state, 0, events);
     return true;
@@ -882,7 +915,7 @@
   }
 
   // Plays logged inputs forward until `upto`, the way a server checks a run.
-  // Entries are [tick, dx, dy, aim, dash, fire, reload] or [tick, "perk", id], in the order the browser recorded them.
+  // Entries are [tick, dx, dy, aim, dash, fire, reload], [tick, "perk", id] or [tick, "reroll"], in the order the browser recorded them.
   // Returns false when they do not fit the run; the state may then be partly advanced.
   function replay(state, entries, upto) {
     if (!Array.isArray(entries) || !Number.isSafeInteger(upto)) return false;
@@ -890,14 +923,14 @@
     while (state.phase !== "over") {
       const entry = entries[index];
       if (state.phase === "level") {
-        if (!Array.isArray(entry) || entry[1] !== "perk" || entry[0] !== state.tick) break;
-        if (!choose(state, entry[2])) return false;
+        if (!Array.isArray(entry) || typeof entry[1] !== "string" || entry[0] !== state.tick) break;
+        if (entry[1] === "reroll" ? !reroll(state) : entry[1] !== "perk" || !choose(state, entry[2])) return false;
         index += 1;
         continue;
       }
       if (state.tick >= upto) break;
       let move = state.input;
-      if (Array.isArray(entry) && entry[0] === state.tick && entry[1] !== "perk") {
+      if (Array.isArray(entry) && entry[0] === state.tick && typeof entry[1] !== "string") {
         if (entry.length !== 7 || !entry.every(Number.isFinite)) return false;
         move = entry.slice(1);
         index += 1;
@@ -913,13 +946,13 @@
   function nextChunk(state, from, sent, size) {
     const upto = Math.min(state.tick, from + size);
     let count = sent;
-    // A perk picked at the last tick belongs to this piece; a move at that tick belongs to the next.
-    while (count < state.inputs.length && (state.inputs[count][0] < upto || (state.inputs[count][0] === upto && state.inputs[count][1] === "perk"))) count += 1;
+    // A perk or reroll at the last tick belongs to this piece; a move at that tick belongs to the next.
+    while (count < state.inputs.length && (state.inputs[count][0] < upto || (state.inputs[count][0] === upto && typeof state.inputs[count][1] === "string"))) count += 1;
     return { upto, count, inputs: state.inputs.slice(sent, count) };
   }
 
   globalThis.ActionSim = Object.freeze({
     RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
-    createGame, step, choose, drawing, replay, nextChunk, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
+    createGame, step, choose, reroll, canReroll, drawing, replay, nextChunk, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();

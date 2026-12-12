@@ -573,6 +573,10 @@ class Arena3D {
     archer.add(body);
     const green = toon({ color: 0x3f7a34 });
     const brown = toon({ color: 0x6b4421 });
+    // Worn looks recolour these.
+    const bowWood = toon({ color: 0x6b4421 });
+    const capeCloth = toon({ color: 0x8c2a1c });
+    const feather = toon({ color: 0xc0392b });
     const skin = toon({ color: 0xe2b48a });
     const part = (geometry, material, x, y, z) => {
       const mesh = inked(new THREE.Mesh(geometry, material), .035);
@@ -593,17 +597,17 @@ class Arena3D {
     for (const x of [-.08, .08]) part(new THREE.BoxGeometry(.13, .07, .18), brown, x, .02, -.03);
     const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
     hood.rotation.x = -.35;
-    const quill = part(new THREE.ConeGeometry(.03, .26, 5), toon({ color: 0xc0392b }), .12, 1.08, .06);
+    const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06);
     quill.rotation.z = -.7;
     part(new THREE.SphereGeometry(.05, 8, 6), skin, .06, .62, -.39);
     part(new THREE.SphereGeometry(.05, 8, 6), skin, -.06, .62, -.24);
-    const cape = part(new THREE.BoxGeometry(.32, .38, .03), toon({ color: 0x8c2a1c }), 0, .52, .19);
+    const cape = part(new THREE.BoxGeometry(.32, .38, .03), capeCloth, 0, .52, .19);
     cape.rotation.x = .12;
     const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .17);
     quiver.rotation.z = -.4;
     part(new THREE.BoxGeometry(.08, .08, .34), green, .06, .62, -.2);
     const drawArm = part(new THREE.BoxGeometry(.08, .08, .26), green, -.06, .62, -.1);
-    const bow = inked(new THREE.Mesh(new THREE.TorusGeometry(.34, .022, 6, 18, Math.PI), brown), .02);
+    const bow = inked(new THREE.Mesh(new THREE.TorusGeometry(.34, .022, 6, 18, Math.PI), bowWood), .02);
     bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
     bow.position.set(0, .62, -.42);
     body.add(bow);
@@ -618,6 +622,29 @@ class Arena3D {
     archer.scale.setScalar(1.5);
     this.scene.add(archer);
     this.archer = { root: archer, body, drawArm, stringGeometry, cape, nocked };
+    this.wardrobe = { cloth: green, cape: capeCloth, quill: feather, bow: bowWood };
+  }
+
+  // Puts the worn looks on the archer and the wall. Colours only, so no rule changes.
+  dress(colors) {
+    for (const [part, material] of Object.entries(this.wardrobe)) if (colors[part] !== undefined) material.color.setHex(colors[part]);
+    if (this.banners) this.scene.remove(this.banners);
+    this.banners = null;
+    if (colors.banner === undefined) return;
+    this.banners = new THREE.Group();
+    const wood = toon({ color: 0x4a2c12 });
+    const cloth = toon({ color: colors.banner });
+    const gold = toon({ color: 0xf2c14e });
+    for (const x of [-COLS / 2 + .35, COLS / 2 - .35]) {
+      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.5, 6), wood), .02);
+      pole.position.set(x, .75, 1.12);
+      const flag = inked(new THREE.Mesh(new THREE.BoxGeometry(.42, .55, .03), cloth), .025);
+      flag.position.set(x + .22 * -Math.sign(x), 1.2, 1.12);
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(.1, 5), gold);
+      mark.position.set(flag.position.x, 1.22, 1.14);
+      this.banners.add(pole, flag, mark);
+    }
+    this.scene.add(this.banners);
   }
 
   buildGuide() {

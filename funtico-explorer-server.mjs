@@ -18,7 +18,7 @@ const maxTicksPerRequest = 60 * 120;
 // A new real-time run. The server keeps no input log; it has already played them.
 // Rooms pass their tier and the daily run its rule. Talents are never used here, so server runs stay fair.
 export function actionGame(seed, { tier = null, rule = null } = {}) {
-  return { ...live.createGame(seed, { tier, rule }), inputs: [] };
+  return { ...live.createGame(seed, { tier, rule, opening: true }), inputs: [] };
 }
 
 const host = '127.0.0.1';
@@ -39,6 +39,9 @@ const assets = {
   '/action.html': ['action.html', 'text/html; charset=utf-8'],
   '/action.js': ['action.js', 'text/javascript; charset=utf-8'],
   '/action-sim.js': ['action-sim.js', 'text/javascript; charset=utf-8'],
+  '/icons.js': ['icons.js', 'text/javascript; charset=utf-8'],
+  '/demos.js': ['demos.js', 'text/javascript; charset=utf-8'],
+  '/cosmetics.js': ['cosmetics.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };

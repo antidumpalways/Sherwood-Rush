@@ -100,9 +100,9 @@
   <button class="dash reload" id="reloadButton" type="button" aria-label="Reload">16/16</button>
   <button class="reload-meter" id="reloadMeter" type="button" hidden><span class="track"><i></i></span><span id="reloadHint">Reloading</span></button>
   <div class="help" id="help">Drag to move · stand still to shoot</div>
-  <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div></div></div>
+  <div class="sheet" id="levelSheet"><div class="panel"><h2>Level up!</h2><p>Pick one. It lasts for this run.</p><div class="cards" id="cards"></div><button class="seal alt reroll" id="rerollButton" type="button" hidden></button></div></div>
   <div class="sheet" id="overSheet"><div class="panel"><h2 id="overTitle">The gate fell</h2><p id="overText"></p><div class="over-actions"><button class="seal" id="again" type="button">Play again</button><button class="seal gold" id="toCampaign" type="button" hidden>Levels</button><button class="seal gold" id="continueRun" type="button" hidden>Continue<small>half hearts · half gate</small></button><button class="seal gold" id="toArmory" type="button" hidden>Armory<small id="armoryHint">upgrades</small></button><button class="seal alt" id="toLobby" type="button" hidden>Lobby</button><button class="seal alt" id="changePlace" type="button" hidden>Change battlefield</button></div></div></div>
-  <div class="sheet" id="placeSheet"><div class="panel"><h2>Choose a battlefield</h2><p>The ones you have unlocked. See the rest in the Armory.</p><div class="cards" id="placeCards"></div></div></div>
+  <div class="sheet" id="placeSheet"><div class="panel"><h2>Choose a battlefield</h2><p>The ones you have unlocked. See the rest in your Inventory.</p><div class="cards" id="placeCards"></div></div></div>
   <div class="sheet" id="leaveSheet" role="dialog" aria-modal="true" aria-labelledby="leaveTitle"><div class="panel"><h2 id="leaveTitle">End the run and save the current score?</h2><strong class="leave-score" id="leaveScore">0</strong><p id="leaveWave"></p><p id="leaveText"></p><div class="over-actions"><button class="seal" id="leaveStay" type="button">Keep playing</button><button class="seal alt" id="leaveEnd" type="button">End run &amp; save score</button><button class="seal alt" id="leaveLater" type="button" hidden>Leave, finish later</button></div></div></div>
   <button class="back keys-button" id="keysButton" type="button">Keys</button>
   <button class="back sound-button" id="soundButton" type="button">🔊</button>
@@ -112,6 +112,9 @@
   <script src="sim.js"></script>
   <script src="audio.js"></script>
   <script src="action-sim.js"></script>
+  <script src="icons.js"></script>
+  <script src="demos.js"></script>
+  <script src="cosmetics.js"></script>
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
   <script type="module" src="action.js"></script>
 </body>

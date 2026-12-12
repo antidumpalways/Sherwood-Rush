@@ -1,0 +1,35 @@
+// Looks for the archer. They never change a rule, so ranked runs stay fair.
+// Until Funtico keeps the inventory, they open from the campaign progress saved on this device.
+(() => {
+  "use strict";
+
+  const SLOTS = { cloak: "Cloak", trail: "Arrow trail", bow: "Bow", banner: "Banner" };
+
+  // level: the campaign level that opens it; stars: the total stars that open it.
+  const ITEMS = [
+    { id: "cloak_greenwood", slot: "cloak", name: "Greenwood Cloak", colors: { cloth: 0x3f7a34, cape: 0x8c2a1c, quill: 0xc0392b } },
+    { id: "cloak_sheriff", slot: "cloak", name: "Sheriff's Crimson", level: 4, colors: { cloth: 0x9b1c1c, cape: 0x2b1a12, quill: 0xf2c14e } },
+    { id: "cloak_legend", slot: "cloak", name: "Legend of Sherwood", stars: 36, colors: { cloth: 0xc9971f, cape: 0x1f5c2e, quill: 0xfff4d6 } },
+    { id: "bow_yew", slot: "bow", name: "Yew Bow", colors: { bow: 0x6b4421 } },
+    { id: "bow_blackknight", slot: "bow", name: "Black Knight's Bow", level: 8, colors: { bow: 0x1c1c22 } },
+    { id: "trail_none", slot: "trail", name: "No trail", colors: {} },
+    { id: "trail_flaming", slot: "trail", name: "Flaming Fletching", level: 12, colors: { trail: 0xff8a2a } },
+    { id: "banner_none", slot: "banner", name: "No banner", colors: {} },
+    { id: "banner_guy", slot: "banner", name: "Guy's Banner", level: 11, colors: { banner: 0x2d3f8a } }
+  ];
+
+  const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
+  const owns = (item, stars) => item.level ? (stars?.[item.level] ?? 0) > 0 : item.stars ? total(stars) >= item.stars : true;
+
+  // The item worn in each slot; anything not owned falls back to the first of its slot.
+  function worn(progress) {
+    return Object.fromEntries(Object.keys(SLOTS).map(slot => {
+      const chosen = ITEMS.find(item => item.id === progress?.equipped?.[slot] && item.slot === slot && owns(item, progress.stars));
+      return [slot, chosen ?? ITEMS.find(item => item.slot === slot)];
+    }));
+  }
+
+  const colors = progress => Object.assign({}, ...Object.values(worn(progress)).map(item => item.colors));
+
+  globalThis.VolleyCosmetics = Object.freeze({ SLOTS, ITEMS, owns, total, worn, colors });
+})();

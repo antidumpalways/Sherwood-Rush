@@ -462,9 +462,9 @@ class ActionArena extends Arena3D {
     // Guests play today's daily rule unranked. Practice uses the talents bought in the lobby.
     const stage = campaignStage();
     this.game = saved ? structuredClone(saved) : date
-      ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date) })
-      : stage ? game.createGame(`campaign-${stage}-${Date.now()}`, { talents: readProgress().realTalents ?? {}, stage })
-        : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace() });
+      ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date), opening: true })
+      : stage ? game.createGame(`campaign-${stage}-${Date.now()}`, { talents: readProgress().realTalents ?? {}, stage, opening: true })
+        : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace(), opening: true });
     this.buildPlace(this.game.place ?? "wall");
     const query = new URLSearchParams(location.search);
     if (!["daily", "room"].includes(query.get("mode")) && !query.get("seed")) {
@@ -473,6 +473,8 @@ class ActionArena extends Arena3D {
         : `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
     }
     this.coinsPaid = 0;
+    this.wornLooks = globalThis.VolleyCosmetics.colors(readProgress());
+    this.dress(this.wornLooks);
     this.tapAim = null;
     this.runKey = `run-${Date.now()}`;
     this.pendingTicks = 0;
@@ -787,9 +789,12 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   }
 
   event_level({ level }) {
-    this.announce(`LEVEL ${level}!`, 420, { size: 26, color: "#ffd35c" });
-    this.ring(worldX(this.game.hero.x), worldZ(this.game.hero.y), 0xffd35c, 1.6);
-    audio.play("upgrade");
+    // A second pick before the first raider (Veteran) is not a level up.
+    if (level > 1) {
+      this.announce(`LEVEL ${level}!`, 420, { size: 26, color: "#ffd35c" });
+      this.ring(worldX(this.game.hero.x), worldZ(this.game.hero.y), 0xffd35c, 1.6);
+      audio.play("upgrade");
+    }
     // The pick waits a beat, so the moment is seen.
     setTimeout(() => this.showPerks(), 450);
   }
@@ -824,10 +829,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
         if (next) element("overText").textContent += " · Perks start fresh next level";
       }
-      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} coins for talents` : ""}${best}`;
+      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
       element("continueRun").hidden = mode !== "practice" || !game.canContinue(this.game);
       // The way to the permanent upgrades, with what there is to spend.
-      element("armoryHint").textContent = `upgrades · ${Math.max(0, Number(readProgress().coins) || 0).toLocaleString("en-US")} coins`;
+      element("armoryHint").textContent = `upgrades · ${Math.max(0, Number(readProgress().coins) || 0).toLocaleString("en-US")} Silver Arrows`;
       element("overSheet").classList.add("open");
       element("again").focus();
       this.onOver?.();
@@ -845,25 +850,35 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       // A card that completes a pair says which combo it unlocks.
       const completes = game.COMBOS.find(entry => !this.game.combos.includes(entry.id) && entry.parts.includes(id)
         && entry.parts.every(part => part === id || this.game.perks[part]));
-      button.innerHTML = `<b>${item.name}</b><small>${item.text}</small><em>${item.weapon ? "SECOND WEAPON" : completes ? `COMBO: ${completes.name}` : owned ? `Level ${owned + 1}` : "New"}</em>`;
+      button.innerHTML = `${globalThis.VolleyIcons.svg(id)}<b>${item.name}</b><small>${item.text}</small><em>${item.weapon ? "SECOND WEAPON" : completes ? `COMBO: ${completes.name}` : owned ? `Level ${owned + 1}` : "New"}</em>`;
       button.addEventListener("click", () => {
+        globalThis.VolleyDemos.close();
         element("levelSheet").classList.remove("open");
         const events = [];
         game.choose(this.game, id, events);
         events.forEach(event => this.play(event));
         this.drawHud();
       });
-      return button;
+      return globalThis.VolleyDemos.attach(button, id);
     }));
+    const rerollButton = element("rerollButton");
+    rerollButton.hidden = !game.canReroll(this.game);
+    rerollButton.textContent = `Reroll · ${this.game.rerolls ?? 0} left`;
+    rerollButton.onclick = () => {
+      globalThis.VolleyDemos.close();
+      if (!game.reroll(this.game)) return;
+      audio.play("deal");
+      this.showPerks();
+    };
     const weapons = this.game.offers.some(id => game.WEAPONS[id]);
     const sheet = element("levelSheet");
-    sheet.querySelector("h2").textContent = weapons ? "Choose a second weapon" : "Level up!";
+    sheet.querySelector("h2").textContent = weapons ? "Choose a second weapon" : this.game.level === 1 ? "Choose your power" : "Level up!";
     // Run perks reset every time, which players must be told; Armory talents are the lasting upgrades.
     const span = this.game.stage ? "this level only" : "this run only";
     const lasting = this.game.tier === null && !this.game.rule ? " Lasting upgrades are in the Armory." : "";
     sheet.querySelector("p").textContent = `${weapons ? "Its own button, then it needs time to recover. Kept for" : "Pick one. It lasts for"} ${span}.${lasting}`;
     sheet.classList.add("open");
-    cards.firstElementChild?.focus();
+    cards.querySelector("button")?.focus();
   }
 
   // ---------- Views ----------
@@ -972,6 +987,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
       mesh.position.set(worldX(arrow.x + arrow.vx * blend), flight(arrow.y + arrow.vy * blend), worldZ(arrow.y + arrow.vy * blend));
       mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
+      if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.flameLook, 1, { power: .15, height: .75, size: [.04, .08] });
     }
     // Enemy bolts: dark, with a red tip so they stand out.
     const bolts = new Set(this.game.bolts);
@@ -1377,7 +1393,7 @@ function askToLeave() {
   arena.dashHeld = arena.fireHeld = false;
   element("leaveScore").textContent = run.score.toLocaleString("en-US");
   element("leaveWave").textContent = `Wave ${run.wave} · ${run.kills} raiders down`;
-  element("leaveText").textContent = !ranked ? "Your score and the coins you earned are saved."
+  element("leaveText").textContent = !ranked ? "Your score and the Silver Arrows you earned are saved."
     : mode === "room" ? "Your score is sent to the room and this entry cannot be played again."
       : "This is your one Daily run for today; the score is sent as it stands.";
   element("leaveEnd").textContent = ranked ? "End run & send score" : "End run & save score";

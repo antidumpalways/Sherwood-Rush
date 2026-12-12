@@ -168,3 +168,35 @@ test('a long backlog goes up in pieces that each fit one request and replay to t
     assert.deepEqual({ ...server, inputs: [] }, { ...played, inputs: [] });
   }
 });
+
+test("opening pick: three cards before the first raider, two rerolls, and the log replays", () => {
+  const sim = globalThis.ActionSim;
+  const start = () => sim.createGame("opening", { opening: true });
+  const state = start();
+  assert.equal(state.phase, "level");
+  assert.equal(state.offers.length, 3);
+  assert.ok(!state.offers.includes("mend"));
+  const rng = state.rng;
+  const first = [...state.offers];
+  assert.ok(sim.reroll(state));
+  assert.ok(state.offers.every(id => !first.includes(id)));
+  assert.equal(state.rng, rng, "a reroll must not change which raiders come");
+  assert.ok(sim.reroll(state));
+  assert.equal(sim.reroll(state), false);
+  assert.ok(sim.choose(state, state.offers[0]));
+  assert.equal(state.phase, "play");
+  for (let index = 0; index < 120 && state.phase === "play"; index += 1) sim.step(state, [0, 0, -1, 0, 0, 0]);
+  const server = start();
+  assert.ok(sim.replay(server, state.inputs, state.tick));
+  assert.deepEqual([server.tick, server.score, server.perks, server.rerolls], [state.tick, state.score, state.perks, 0]);
+});
+
+test("opening pick: everyone with the same seed sees the same cards after a reroll", () => {
+  const sim = globalThis.ActionSim;
+  const cards = () => {
+    const state = sim.createGame("room-seed", { tier: 3, opening: true });
+    sim.reroll(state);
+    return state.offers;
+  };
+  assert.deepEqual(cards(), cards());
+});

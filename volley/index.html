@@ -101,7 +101,8 @@
                 <button class="secondary-button" id="dailyButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-sun"/></svg><span><b>Daily</b><small id="dailyHint">One ranked run a day</small></span></button>
                 <button class="secondary-button" id="tournamentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-cup"/></svg><span><b>Tournaments</b><small>Browse events</small></span></button>
                 <button class="secondary-button" id="hallButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-crown"/></svg><span><b>Hall of Fame</b><small>Top scores</small></span></button>
-                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Armory</b><small id="talentsHint">Talents and battlefields</small></span></button>
+                <button class="secondary-button" id="talentsButton" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-talents"/></svg><span><b>Armory</b><small id="talentsHint">Talents and perks</small></span></button>
+                <button class="secondary-button" id="inventoryButton" type="button"><svg class="crest" aria-hidden="true"><use href="#icon-quiver"/></svg><span><b>Inventory</b><small>Looks and battlefields</small></span></button>
                 <button class="secondary-button" id="startButton" type="button" hidden><span><b>Practice</b></span></button>
                 <button class="secondary-button" id="historyTab" type="button"><svg class="crest" aria-hidden="true"><use href="#crest-history"/></svg><span><b>History</b><small>Your runs</small></span></button>
               </div>
@@ -171,12 +172,11 @@
           <div class="panel-screen" id="talentsScreen" hidden>
             <p class="studio-credit">PERMANENT UPGRADES</p>
             <h2 id="talentsTitle" tabindex="-1">Armory</h2>
-            <p class="coin-balance" id="coinBalance" role="status">0 coins</p>
+            <p class="coin-balance" id="coinBalance" role="status">0 Silver Arrows</p>
             <div class="armory-tabs" role="tablist">
               <button class="armory-tab on" id="tabTalents" type="button" role="tab" aria-selected="true">TALENTS</button>
               <button class="armory-tab" id="tabPerks" type="button" role="tab" aria-selected="false">RUN PERKS</button>
               <button class="armory-tab" id="tabCombos" type="button" role="tab" aria-selected="false">COMBOS</button>
-              <button class="armory-tab" id="tabPlaces" type="button" role="tab" aria-selected="false">BATTLEFIELDS</button>
             </div>
             <div class="armory-body" id="armoryBody">
               <div id="talentsPane">
@@ -190,19 +190,28 @@
                 <p class="explorer-status">Take both perks of a pair in one run to unlock a bonus.</p>
                 <ul class="perk-list" id="comboList"></ul>
               </div>
-              <div id="placesPane" hidden>
-                <p class="explorer-status">Pick where to fight in Play. Rooms, Tournaments and Daily always use the Castle Wall, so they stay fair.</p>
-                <ul class="place-list" id="placeList"></ul>
-              </div>
             </div>
             <div class="armory-footer">
-              <p>Earn coins from Play and Campaign. Talents work only there, so Rooms, Tournaments and Daily stay fair.</p>
+              <p>Earn Silver Arrows from Play and Campaign. Talents work only there, so Rooms, Tournaments and Daily stay fair.</p>
               <div class="armory-actions">
                 <a class="primary-button" id="armoryPlay" href="action.html">PLAY</a>
                 <button class="secondary-button" id="armoryCampaign" type="button">CAMPAIGN</button>
                 <button class="secondary-button" id="talentsBack" type="button">BACK TO LOBBY</button>
               </div>
             </div>
+          </div>
+
+          <div class="panel-screen" id="inventoryScreen" hidden>
+            <p class="studio-credit">YOUR ITEMS</p>
+            <h2 id="inventoryTitle" tabindex="-1">Inventory</h2>
+            <p class="coin-balance" id="inventoryBalance">0 Silver Arrows</p>
+            <h3>Looks</h3>
+            <p class="explorer-status">Looks only change how you appear, so ranked runs stay fair. They are kept on this device for now.</p>
+            <ul class="place-list" id="cosmeticList"></ul>
+            <h3>Battlefields</h3>
+            <p class="explorer-status">Pick where to fight in Play. Rooms, Tournaments and Daily always use the Castle Wall, so they stay fair.</p>
+            <ul class="place-list" id="placeList"></ul>
+            <button class="secondary-button" id="inventoryBack" type="button">BACK TO LOBBY</button>
           </div>
 
           <div class="panel-screen" id="resultScreen" hidden>
@@ -262,6 +271,7 @@
       <li><b>Move with WASD or by dragging,</b> and stand still to shoot. Aim with the mouse, or tap where to aim; otherwise the archer aims at the nearest raider.</li>
       <li><b>Reload:</b> your quiver holds 16 shots (more with Deep Quiver) and reloads by itself. Press reload while the marker is in the gold to finish at once, and your next 5 shots hit harder.</li>
       <li><b>Dodge red lines.</b> Bowmen and bosses warn before they shoot. Raiders who reach the gate wear it down; you lose when the gate or your hearts run out.</li>
+      <li><b>Start every run</b> by picking one of three powers. You have 2 free rerolls per run.</li>
       <li><b>Level up</b> from kills and pick a perk. Perks last for that run or campaign level only; Armory talents are the upgrades you keep.</li>
       <li><b>Play is endless:</b> waves keep coming until you fall. Beat your best wave.</li>
       <li><b>Rooms last 15–20 waves by tier, Daily 15,</b> with a boss every 5. The server replays your moves, so every score is checked.</li>
@@ -296,6 +306,9 @@
   <script src="vendor/phaser.min.js"></script>
   <script src="sim.js"></script>
   <script src="action-sim.js"></script>
+  <script src="icons.js"></script>
+  <script src="demos.js"></script>
+  <script src="cosmetics.js"></script>
   <script src="art.js"></script>
   <script src="rig.js"></script>
   <script src="audio.js"></script>

@@ -20,7 +20,7 @@
   const scoreFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const roomTiers = [{ id: 3, name: "Explorer" }, { id: 0, name: "Contender" }, { id: 1, name: "Challenger" }, { id: 2, name: "Champion" }];
-  const panels = ["startScreen", "roomsScreen", "competitionScreen", "campaignScreen", "dailyScreen", "upgradeScreen", "talentsScreen", "resultScreen"];
+  const panels = ["startScreen", "roomsScreen", "competitionScreen", "campaignScreen", "dailyScreen", "upgradeScreen", "talentsScreen", "inventoryScreen", "resultScreen"];
   const UPGRADES = {
     quiver: { name: "Quiver", text: "+3 arrows", lasts: "Whole run" },
     broadhead: { name: "Broadheads", text: "Arrows deal double damage", lasts: "3 volleys" },
@@ -48,7 +48,7 @@
   const BRANCHES = [
     { id: "archer", name: "Archer", blurb: "Hit harder, see further" },
     { id: "fortress", name: "Fortress", blurb: "Hold the gate" },
-    { id: "treasure", name: "Treasure", blurb: "Coins and choices" }
+    { id: "treasure", name: "Treasure", blurb: "Silver Arrows and choices" }
   ];
   const ROMAN = ["I", "II", "III", "IV", "V"];
   // needs: [talent, level] that must be bought first. Talents already owned keep working.
@@ -59,7 +59,7 @@
     { id: "guard", branch: "fortress", name: "Iron Gate", text: "Start every run with 1 Palisade per level", costs: [350, 800] },
     { id: "headstart", branch: "fortress", name: "Head Start", text: "Pick one upgrade before wave 1", costs: [600], needs: ["guard", 1] },
     { id: "camp", branch: "fortress", name: "Winter Camp", text: "The first volley of every run is free: raiders start frozen", costs: [700], needs: ["guard", 2] },
-    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more coins per level", costs: [200, 500, 1000] },
+    { id: "plunder", branch: "treasure", name: "Plunder", text: "Earn 20% more Silver Arrows per level", costs: [200, 500, 1000] },
     { id: "scout", branch: "treasure", name: "Scout", text: "See which special raiders arrive next", costs: [300], needs: ["plunder", 1] },
     { id: "draw", branch: "treasure", name: "Lucky Draw", text: "Upgrade screens offer 4 cards instead of 3", costs: [900], needs: ["plunder", 2] }
   ];
@@ -118,7 +118,7 @@
   let savedSolo = null;
   let notice = "";
   // talents belong to the classic game, realTalents to the real-time game. Coins are shared.
-  let progress = { coins: 0, talents: {}, realTalents: {}, places: {}, lastPlace: "wall", endless: null, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
+  let progress = { coins: 0, talents: {}, realTalents: {}, places: {}, equipped: {}, lastPlace: "wall", endless: null, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
   let colorHelp = false;
   let dailyRequest = 0;
   let introducing = "";
@@ -138,7 +138,7 @@
       if (kept) {
         progress = {
           coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents }, realTalents: { ...kept.realTalents },
-          places: { ...kept.places }, lastPlace: typeof kept.lastPlace === "string" ? kept.lastPlace : "wall", endless: kept.endless ?? null,
+          places: { ...kept.places }, equipped: { ...kept.equipped }, lastPlace: typeof kept.lastPlace === "string" ? kept.lastPlace : "wall", endless: kept.endless ?? null,
           seen: Array.isArray(kept.seen) ? kept.seen : [],
           stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
@@ -453,7 +453,7 @@
   }
 
   function renderTalents() {
-    element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} coins`;
+    element("coinBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
     renderTree(element("talentTree"), globalThis.ActionSim.TALENTS, progress.realTalents);
     renderPlaces();
     // Pairs of perks that unlock a bonus.
@@ -466,8 +466,9 @@
       parts.textContent = item.parts.map(id => globalThis.ActionSim.PERKS.find(perk => perk.id === id).name).join(" + ");
       const detail = document.createElement("small");
       detail.textContent = item.text;
+      title.insertAdjacentHTML("afterbegin", globalThis.VolleyIcons.svg(item.id));
       entry.append(title, parts, detail);
-      return entry;
+      return globalThis.VolleyDemos.attach(entry, item.id);
     }));
   }
 
@@ -509,7 +510,7 @@
   }
 
   function showArmoryTab(tab) {
-    for (const [name, button, pane] of [["talents", "tabTalents", "talentsPane"], ["perks", "tabPerks", "perksPane"], ["combos", "tabCombos", "combosPane"], ["places", "tabPlaces", "placesPane"]]) {
+    for (const [name, button, pane] of [["talents", "tabTalents", "talentsPane"], ["perks", "tabPerks", "perksPane"], ["combos", "tabCombos", "combosPane"]]) {
       element(pane).hidden = name !== tab;
       element(button).classList.toggle("on", name === tab);
       element(button).setAttribute("aria-selected", String(name === tab));
@@ -536,6 +537,7 @@
         item.classList.toggle("locked", Boolean(locked));
         const title = document.createElement("b");
         title.textContent = talent.name;
+        title.insertAdjacentHTML("afterbegin", globalThis.VolleyIcons.svg(talent.id));
         const pips = document.createElement("span");
         pips.className = "pips";
         pips.textContent = "●".repeat(level) + "○".repeat(talent.costs.length - level);
@@ -569,8 +571,9 @@
       levels.textContent = perk.max > 3 ? "repeatable" : `up to ${ROMAN[perk.max - 1] ?? perk.max}`;
       const detail = document.createElement("small");
       detail.textContent = perk.text;
+      title.insertAdjacentHTML("afterbegin", globalThis.VolleyIcons.svg(perk.id));
       item.append(title, levels, detail);
-      return item;
+      return globalThis.VolleyDemos.attach(item, perk.id);
     }));
   }
 
@@ -582,6 +585,52 @@
     showArmoryTab("talents");
     showPanel("talentsScreen");
     element("talentsTitle").focus({ preventScroll: true });
+  }
+
+  // Looks worn by the archer. Ones not yet earned say how to earn them.
+  function renderInventory() {
+    const looks = globalThis.VolleyCosmetics;
+    const worn = looks.worn(progress);
+    element("inventoryBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
+    element("cosmeticList").replaceChildren(...looks.ITEMS.map(item => {
+      const owned = looks.owns(item, progress.stars);
+      const entry = document.createElement("li");
+      entry.classList.toggle("locked", !owned);
+      const kind = document.createElement("span");
+      kind.className = "pips";
+      kind.textContent = looks.SLOTS[item.slot].toUpperCase();
+      const title = document.createElement("b");
+      title.textContent = item.name;
+      const swatch = document.createElement("span");
+      swatch.className = "swatches";
+      swatch.append(...Object.values(item.colors).map(color => {
+        const dot = document.createElement("i");
+        dot.style.background = `#${color.toString(16).padStart(6, "0")}`;
+        return dot;
+      }));
+      const detail = document.createElement("small");
+      detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
+        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : "Yours from the start.";
+      const on = worn[item.slot].id === item.id;
+      const pick = roomButton(!owned ? "LOCKED" : on ? "EQUIPPED" : "EQUIP", () => {
+        progress.equipped = { ...progress.equipped, [item.slot]: item.id };
+        saveProgress();
+        renderInventory();
+      }, owned && !on);
+      pick.disabled = !owned || on;
+      entry.append(kind, title, swatch, detail, pick);
+      return entry;
+    }));
+    renderPlaces();
+  }
+
+  function openInventory() {
+    if (busy || arena.playing) return;
+    leaveResult();
+    showView("arena");
+    renderInventory();
+    showPanel("inventoryScreen");
+    element("inventoryTitle").focus({ preventScroll: true });
   }
 
   // next is { mode, id, name }. Options start a new run or continue a saved state.
@@ -745,11 +794,11 @@
     element("resultLabel").textContent = isRoom ? `FUNTICO ROOM · ${run.name}`
       : level ? `LEVEL ${state.level} · ${level.name.toUpperCase()}` : `${modeName(run).toUpperCase()} SCORE`;
     element("resultCoins").hidden = !(coins + bonus);
-    element("resultCoins").textContent = `+${scoreFormat.format(coins + bonus)} coins${bonus ? ` · ${progress.streak.count}-day streak` : ""}`;
+    element("resultCoins").textContent = `+${scoreFormat.format(coins + bonus)} Silver Arrows${bonus ? ` · ${progress.streak.count}-day streak` : ""}`;
     element("resultMissions").hidden = !completed.length;
     element("resultMissions").replaceChildren(...completed.map(mission => {
       const item = document.createElement("li");
-      item.textContent = `Mission done: ${mission.text} · +${MISSION_REWARD} coins`;
+      item.textContent = `Mission done: ${mission.text} · +${MISSION_REWARD} Silver Arrows`;
       return item;
     }));
     restartButton.textContent = isRoom ? "BACK TO ROOMS" : mode === "ranked" ? "DAILY BOARD"
@@ -1522,8 +1571,8 @@
     element("historyTab").addEventListener("click", openHistory);
     element("viewHistoryButton").addEventListener("click", openHistory);
     element("talentsButton").addEventListener("click", openTalents);
+    element("inventoryButton").addEventListener("click", openInventory);
     element("tabTalents").addEventListener("click", () => showArmoryTab("talents"));
-    element("tabPlaces").addEventListener("click", () => showArmoryTab("places"));
     element("tabPerks").addEventListener("click", () => showArmoryTab("perks"));
     element("tabCombos").addEventListener("click", () => showArmoryTab("combos"));
     element("colorButton").addEventListener("click", () => setColorHelp(!colorHelp));

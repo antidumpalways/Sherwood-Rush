@@ -486,3 +486,30 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 @media (max-width: 480px) { .armory-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 320px; } }
 .place-list li.locked { border-style: dashed; background: rgba(255, 248, 225, .3); }
 .place-list li .pips { color: var(--gold-ink); font-size: .68rem; letter-spacing: .1em; }
+
+/* Pictures for talents and perks, and the card that shows what one does. */
+.glyph { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; flex: none; }
+.glyph-pair .glyph { margin-right: 3px; }
+.cards button > .glyph { display: block; width: 34px; height: 34px; margin: 0 auto 6px; color: #8c2a1c; }
+.cards button > .glyph-pair { display: block; }
+.demo-wrap { position: relative; display: grid; list-style: none; }
+.cards .demo-wrap > button:first-child { width: 100%; }
+.perk-list .demo-wrap { padding: 0; }
+.perk-list .demo-card { display: grid; align-content: start; gap: 3px; padding: 9px 34px 9px 10px; }
+.info-button, .cards .info-button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 1px solid #6b4a26; border-radius: 50%; background: #fff4d6; color: #6b4a26; font: italic 700 14px Georgia, serif; line-height: 1; cursor: pointer; box-shadow: none; }
+.demo-box { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; display: grid; grid-template-columns: 1fr auto; gap: 6px; width: min(260px, 80vw); padding: 10px; border: 2px solid #6b4a26; border-radius: 14px; background: #f6e6be; color: #2a1a0c; text-align: left; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+.demo-box b { font: 700 15px Cinzel, serif; }
+.demo-box > button { border: 0; background: none; color: #6b4a26; font-size: 14px; cursor: pointer; }
+.demo-box canvas, .demo-box small { grid-column: 1 / -1; }
+.demo-box canvas { width: 100%; border: 1px solid #6b4a26; border-radius: 8px; }
+.demo-box small { font: 12px Inter, sans-serif; }
+@media (min-width: 900px) { .demo-box { left: auto; right: 16px; bottom: 16px; transform: none; width: 300px; } }
+.reroll { margin-top: 14px; }
+.reroll[hidden] { display: none; }
+.swatches { display: flex; justify-content: center; gap: 5px; }
+.swatches i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #6b4a26; }
+#cosmeticList { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); width: min(760px, 100%); }
+#cosmeticList li { align-content: start; text-align: center; }
+/* Short phone screens: the level up sheet scrolls instead of being cut off. */
+#levelSheet .panel { max-height: 94dvh; overflow: auto; }
+@media (max-width: 599px) { .cards button > .glyph { width: 24px; height: 24px; margin-bottom: 2px; } }
