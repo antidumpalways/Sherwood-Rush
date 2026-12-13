@@ -131,6 +131,29 @@ function outlineGeometry(geometry, grow) {
     .translate(middle.x, middle.y, middle.z);
 }
 
+// The archer's hip height and where the hand holds the bow, in the model's own units.
+const HIP = .32;
+const GRIP = -.42;
+const boneAxis = new THREE.Vector3(0, 0, 1);
+const boneFrom = new THREE.Vector3();
+const boneTo = new THREE.Vector3();
+
+// Stretches a unit-long arm bone between two joints.
+function setBone(mesh, from, to) {
+  boneFrom.set(...from);
+  boneTo.set(...to).sub(boneFrom);
+  const length = Math.max(.01, boneTo.length());
+  mesh.position.copy(boneFrom).addScaledVector(boneTo, .5);
+  mesh.quaternion.setFromUnitVectors(boneAxis, boneTo.divideScalar(length));
+  mesh.scale.z = length;
+}
+
+function setArm(arm, shoulder, elbow, palm) {
+  setBone(arm.upper, shoulder, elbow);
+  setBone(arm.fore, elbow, palm);
+  arm.hand.position.set(...palm);
+}
+
 function inked(mesh, grow = .05) {
   const line = new THREE.Mesh(outlineGeometry(mesh.geometry, grow), outlineMaterial);
   line.name = "outline";
@@ -567,25 +590,44 @@ class Arena3D {
     this.ringGeometry = new THREE.RingGeometry(.8, 1, 32);
   }
 
+  // The archer in jointed pieces: hips and knees, two-part arms and a bow whose limbs bend.
   buildArcher() {
     const archer = new THREE.Group();
+    // Everything turns about the hips in a dodge roll or a fall.
+    const tumbler = new THREE.Group();
+    tumbler.position.y = HIP;
+    archer.add(tumbler);
+    const inner = new THREE.Group();
+    inner.position.y = -HIP;
+    tumbler.add(inner);
     const body = new THREE.Group();
-    archer.add(body);
+    inner.add(body);
     const green = toon({ color: 0x3f7a34 });
     const brown = toon({ color: 0x6b4421 });
+    const hose = toon({ color: 0x4a5a2c });
     // Worn looks recolour these.
     const bowWood = toon({ color: 0x6b4421 });
     const capeCloth = toon({ color: 0x8c2a1c });
     const feather = toon({ color: 0xc0392b });
     const skin = toon({ color: 0xe2b48a });
-    const part = (geometry, material, x, y, z) => {
+    const part = (geometry, material, x, y, z, parent = body) => {
       const mesh = inked(new THREE.Mesh(geometry, material), .035);
       mesh.position.set(x, y, z);
-      body.add(mesh);
+      parent.add(mesh);
       return mesh;
     };
-    part(new THREE.BoxGeometry(.11, .3, .12), brown, -.08, .15, 0);
-    part(new THREE.BoxGeometry(.11, .3, .12), brown, .08, .15, 0);
+    const legs = [-1, 1].map(side => {
+      const hip = new THREE.Group();
+      hip.position.set(side * .085, HIP, 0);
+      inner.add(hip);
+      part(new THREE.BoxGeometry(.11, .17, .12), hose, 0, -.08, 0, hip);
+      const knee = new THREE.Group();
+      knee.position.y = -.16;
+      hip.add(knee);
+      part(new THREE.BoxGeometry(.095, .15, .105), brown, 0, -.07, 0, knee);
+      part(new THREE.BoxGeometry(.12, .07, .19), brown, 0, -.14, -.035, knee);
+      return { hip, knee };
+    });
     part(new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, .48, 0);
     part(new THREE.CylinderGeometry(.215, .215, .05, 8), brown, 0, .34, 0);
     part(new THREE.SphereGeometry(.145, 12, 10), skin, 0, .8, -.02);
@@ -594,35 +636,100 @@ class Arena3D {
     looksAt.position.set(0, .8, -.02);
     looksAt.rotation.y = Math.PI;
     body.add(looksAt);
-    for (const x of [-.08, .08]) part(new THREE.BoxGeometry(.13, .07, .18), brown, x, .02, -.03);
     const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
     hood.rotation.x = -.35;
     const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06);
     quill.rotation.z = -.7;
-    part(new THREE.SphereGeometry(.05, 8, 6), skin, .06, .62, -.39);
-    part(new THREE.SphereGeometry(.05, 8, 6), skin, -.06, .62, -.24);
-    const cape = part(new THREE.BoxGeometry(.32, .38, .03), capeCloth, 0, .52, .19);
-    cape.rotation.x = .12;
-    const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .17);
+    // The cape hangs from the shoulders, so it swings from the top.
+    const capeGeometry = new THREE.BoxGeometry(.34, .42, .03);
+    capeGeometry.translate(0, -.21, 0);
+    const cape = part(capeGeometry, capeCloth, 0, .72, .17);
+    const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .2);
     quiver.rotation.z = -.4;
-    part(new THREE.BoxGeometry(.08, .08, .34), green, .06, .62, -.2);
-    const drawArm = part(new THREE.BoxGeometry(.08, .08, .26), green, -.06, .62, -.1);
-    const bow = inked(new THREE.Mesh(new THREE.TorusGeometry(.34, .022, 6, 18, Math.PI), bowWood), .02);
-    bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
-    bow.position.set(0, .62, -.42);
-    body.add(bow);
+    // One arm bone: a box one unit long that is stretched between two joints.
+    const boneGeometry = new THREE.BoxGeometry(.085, .085, 1);
+    const bone = material => part(boneGeometry, material, 0, 0, 0);
+    const hand = () => part(new THREE.SphereGeometry(.055, 8, 6), skin, 0, 0, 0);
+    const bowArm = { upper: bone(green), fore: bone(brown), hand: hand() };
+    const drawArm = { upper: bone(green), fore: bone(brown), hand: hand() };
+    // Two limbs that turn at the grip, so the bow bends as it is drawn.
+    const limbs = [1, -1].map(side => {
+      const limb = new THREE.Group();
+      limb.position.set(0, .62, GRIP);
+      const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .13, .005], [0, .25, .05], [0, .34, .14]]
+        .map(([x, y, z]) => new THREE.Vector3(x, y * side, z)));
+      part(new THREE.TubeGeometry(curve, 10, .024, 6), bowWood, 0, 0, 0, limb);
+      body.add(limb);
+      return limb;
+    });
+    part(new THREE.CylinderGeometry(.035, .035, .1, 8), brown, 0, .62, GRIP);
     const stringGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
-    body.add(new THREE.Line(stringGeometry, new THREE.LineBasicMaterial({ color: 0xf6ecd2 })));
+    const string = new THREE.Line(stringGeometry, new THREE.LineBasicMaterial({ color: 0xf6ecd2 }));
+    string.frustumCulled = false;
+    body.add(string);
     const nocked = new THREE.Group();
     const nockShaft = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .5, 5), toon({ color: 0xd8c39a }));
     nockShaft.rotation.x = Math.PI / 2;
     nocked.add(nockShaft);
-    nocked.position.set(0, .62, -.3);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(.04, .09, 6), toon({ color: 0x8a949c }));
+    tip.rotation.x = -Math.PI / 2;
+    tip.position.z = -.28;
+    nocked.add(tip);
     body.add(nocked);
     archer.scale.setScalar(1.5);
     this.scene.add(archer);
-    this.archer = { root: archer, body, drawArm, stringGeometry, cape, nocked };
+    this.archer = { root: archer, tumbler, body, legs, bowArm, drawArm, limbs, stringGeometry, cape, nocked };
     this.wardrobe = { cloth: green, cape: capeCloth, quill: feather, bow: bowWood };
+    this.poseArcher({});
+  }
+
+  // Sets every joint. pull: how far the bow is drawn (0 to 1); run: the stride clock while running,
+  // otherwise null; reload: the hand is at the quiver; roll: progress of a dodge roll (0 to 1).
+  poseArcher({ pull = 0, run = null, reload = false, roll = 0, fall = 0, recoil = 0, lean = 0, clock = 0, still = false }) {
+    const { tumbler, body, legs, bowArm, drawArm, limbs, stringGeometry, cape, nocked } = this.archer;
+    const running = run !== null;
+    const tuck = roll > 0 && !still ? Math.sin(Math.PI * Math.min(1, roll)) : 0;
+    legs.forEach(({ hip, knee }, index) => {
+      const step = index ? Math.PI : 0;
+      let swing = index ? -.28 : .34;
+      let bend = index ? -.22 : -.3;
+      if (running) {
+        swing = Math.sin(run + step) * .85;
+        bend = -.2 - Math.max(0, Math.cos(run + step)) * 1.15;
+      }
+      hip.rotation.x = swing + (1.6 - swing) * tuck;
+      knee.rotation.x = bend + (-2.2 - bend) * tuck;
+    });
+    // A dodge is a tucked forward somersault, high enough that the head clears the planks.
+    tumbler.rotation.x = (still ? 0 : -Math.PI * 2 * (roll * roll * (3 - 2 * roll))) + fall * 1.4;
+    tumbler.position.y = HIP + tuck * .3;
+    body.position.y = running ? Math.abs(Math.cos(run)) * .03 : still ? 0 : Math.sin(clock / 480) * .007;
+    body.rotation.x = -lean - recoil * .12 - tuck * .7;
+    body.rotation.y = running || tuck ? 0 : -.16 * pull;
+
+    const flex = pull * .27;
+    const tipY = .34 * Math.cos(flex) - .14 * Math.sin(flex);
+    const tipZ = GRIP + .34 * Math.sin(flex) + .14 * Math.cos(flex);
+    limbs[0].rotation.x = flex;
+    limbs[1].rotation.x = -flex;
+    const nock = tipZ + pull * .24;
+    const points = stringGeometry.attributes.position;
+    points.setXYZ(0, 0, .62 + tipY, tipZ);
+    points.setXYZ(1, 0, .62, nock);
+    points.setXYZ(2, 0, .62 - tipY, tipZ);
+    points.needsUpdate = true;
+    nocked.position.set(0, .62, nock - .25);
+
+    setArm(bowArm, [.13, .66, -.02], [.1, .61, -.22], [.01, .62, GRIP + .02]);
+    if (reload) {
+      const reach = still ? 0 : Math.sin(clock / 70) * .05;
+      setArm(drawArm, [-.14, .66, 0], [-.22, .8, .14], [.03, .84 + reach, .19]);
+    } else {
+      setArm(drawArm, [-.14, .66, 0], [-.3 - pull * .03, .66, nock + .05], [-.02, .62, nock]);
+    }
+    // The cape trails behind a run, a roll and the kick of a shot.
+    const flap = still ? 0 : Math.sin(clock / (running ? 90 : 300)) * (running ? .14 : .05);
+    cape.rotation.x = -(.1 + (running ? .55 : 0) + tuck * .7 + recoil * .18 + flap);
   }
 
   // Puts the worn looks on the archer and the wall. Colours only, so no rule changes.
@@ -1383,7 +1490,7 @@ class Arena3D {
   drawArcher(delta) {
     const { state } = this;
     const still = reducedMotion.matches;
-    const { root, body, drawArm, stringGeometry, cape, nocked } = this.archer;
+    const { root, body, nocked } = this.archer;
     this.recoil = Math.max(0, this.recoil - delta / 110);
     const target = this.aiming ? 1 : state.phase === "flying" && state.queued ? .8 * (1 - this.recoil) : state.phase === "aim" ? .2 : 0;
     this.pull += (target - this.pull) * Math.min(1, delta / (target < this.pull ? 35 : 90));
@@ -1398,18 +1505,9 @@ class Arena3D {
     root.rotation.y = aim - Math.PI / 2;
     const jump = this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0;
     root.position.y = jump;
-    body.rotation.x = this.hurt / 700 * .35 + this.fall * 1.4 - this.recoil * .08;
     body.position.z = this.fall * .25;
-    const back = .08 + this.pull * .22;
-    const points = stringGeometry.attributes.position;
-    points.setXYZ(0, 0, .96, -.42);
-    points.setXYZ(1, 0, .62, -.42 + back);
-    points.setXYZ(2, 0, .28, -.42);
-    points.needsUpdate = true;
-    drawArm.position.z = -.1 + this.pull * .14;
     nocked.visible = state.phase === "aim" && this.playing;
-    nocked.position.z = -.3 + this.pull * .2;
-    cape.rotation.x = .12 + (still ? 0 : Math.sin(this.clock / 300) * .06) + this.recoil * .2;
+    this.poseArcher({ pull: this.pull, fall: this.fall, recoil: this.recoil, lean: -this.hurt / 700 * .35, clock: this.clock, still });
   }
 
   // ---------- Every frame ----------

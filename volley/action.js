@@ -1170,13 +1170,17 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
 
   drawHero(delta) {
     const hero = this.game.hero;
-    const { root, body, drawArm, stringGeometry, cape, nocked } = this.archer;
+    const { root, nocked } = this.archer;
     const still = reducedMotion.matches;
     this.recoil = Math.max(0, this.recoil - delta / 110);
     const target = hero.moving ? 0 : 1 - this.recoil;
     this.pull += (target - this.pull) * Math.min(1, delta / 60);
     this.cheer = Math.max(0, this.cheer - delta);
     if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
+    // The roll is over in the rules within a fifth of a second; it is shown a little longer, so it reads.
+    if (hero.dash > 0 && !this.wasDashing) this.roll = .001;
+    this.wasDashing = hero.dash > 0;
+    if (this.roll) this.roll = this.roll >= 1 ? 0 : Math.min(1, this.roll + delta * (this.slow > 0 ? .55 : 1) / 340);
     root.position.x += (worldX(hero.x) - root.position.x) * Math.min(1, delta / 40);
     root.position.z += (worldZ(hero.y) - root.position.z) * Math.min(1, delta / 40);
     // Facing: where he runs, or the raider he shoots at.
@@ -1184,26 +1188,19 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     const facing = hero.moving ? Math.atan2(-dy, dx) : hero.aim;
     let turn = facing - Math.PI / 2 - root.rotation.y;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    root.rotation.y += turn * Math.min(1, delta / 70);
+    root.rotation.y += turn * Math.min(1, delta / (this.roll ? 25 : 70));
     this.run = (this.run ?? 0) + (hero.moving && !still ? delta / 90 : 0);
-    root.position.y = WALK + (hero.moving && !still ? Math.abs(Math.sin(this.run)) * .08 : this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0);
-    body.rotation.x = (hero.moving ? .18 : 0) + this.fall * 1.4 - this.recoil * .08;
+    root.position.y = WALK + (this.cheer && !still ? Math.abs(Math.sin(this.cheer / 170)) * .25 : 0);
     // He blinks while he cannot be hurt again.
     root.visible = hero.hurt === 0 || Math.floor(this.clock / 80) % 2 === 0 || !this.playing;
-    // A dodge leans him low into the roll.
-    if (hero.dash > 0) body.rotation.x += .5;
-    const back = .08 + this.pull * .22;
-    const points = stringGeometry.attributes.position;
-    points.setXYZ(0, 0, .96, -.42);
-    points.setXYZ(1, 0, .62, -.42 + back);
-    points.setXYZ(2, 0, .28, -.42);
-    points.needsUpdate = true;
-    drawArm.position.z = -.1 + this.pull * .14;
+    // Dust behind a roll.
+    if (this.roll && !still && Math.random() < .6) this.burst(root.position.x, root.position.z, this.dustLook ??= toon({ color: 0xcbb58a }), 2, { power: .35, height: .06, size: [.04, .09] });
     // While reloading, the hand goes back to the quiver and no arrow is on the string.
-    if (hero.reload > 0) drawArm.position.z = .16 + (still ? 0 : Math.sin(this.clock / 70) * .07);
-    nocked.visible = !hero.moving && this.playing && !hero.reload;
-    nocked.position.z = -.3 + this.pull * .2;
-    cape.rotation.x = .12 + (hero.moving ? .35 : 0) + (still ? 0 : Math.sin(this.clock / 300) * .06);
+    nocked.visible = !hero.moving && this.playing && !hero.reload && !this.roll;
+    this.poseArcher({
+      pull: this.pull, run: hero.moving && !this.roll ? this.run : null, reload: hero.reload > 0, roll: this.roll || 0,
+      fall: this.fall, recoil: this.recoil, lean: hero.moving ? .18 : 0, clock: this.clock, still
+    });
   }
 
   drawQuiver() {
