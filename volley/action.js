@@ -1,11 +1,13 @@
 // Real-time prototype: draws ActionSim with the 3D arena's world, archer and soldiers.
 import * as THREE from "three";
-import { Arena3D, worldX, worldZ, toon, inked, stone, THREAT, THREAT_CB, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
+import { Arena3D, poseSoldier, worldX, worldZ, toon, inked, stone, THREAT, THREAT_CB, outlineMaterial, flashOutline, reducedMotion } from "./arena3d.js";
 
 const game = globalThis.ActionSim;
 const audio = globalThis.VolleyAudio;
 const TICK = 1000 / 60;
 // Sim kinds drawn with the soldier figures of the arena.
+// How fast the legs go, for the kinds that are not paced like a footman.
+const GAIT_RATE = { runner: 1.45, armored: .72, shield: .85, keg: 1.1, shaman: .7 };
 const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", boss: "boss" };
 const PROGRESS_KEY = "sherwood-volley-progress";
 
@@ -679,7 +681,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     if (view) {
       this.enemyViews.delete(enemy.id);
       view.bar.visible = view.barFill.visible = false;
-      this.dying.push({ view, t: 0, spin: random(-.6, .6) });
+      const ways = boss ? ["kneel"] : ["back", "fly", "kneel", "twirl"];
+      const way = reducedMotion.matches ? "back" : ways[Math.floor(Math.random() * ways.length)];
+      const hats = !reducedMotion.matches && !boss && Math.random() < .45 ? view.hats : [];
+      this.dying.push({ view, t: 0, spin: random(-.6, .6), way, hats, y: view.group.position.y, z: view.group.position.z });
       this.burst(x, z, view.cloth, boss ? 50 : 10, { power: boss ? 1.6 : .9, height: .5, size: [.05, .14] });
       this.burst(x, z, view.threat, boss ? 10 : 3, { height: .7 });
     }
@@ -910,6 +915,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     Object.assign(view, { bar: back, barFill: fill, barWidth: width, walk: Math.random() * 6 });
     view.group.position.set(worldX(enemy.x), lift(enemy.y), worldZ(enemy.y));
     view.drop = 0;
+    view.gait = enemy.kind === "runner" ? "runner" : enemy.kind === "boss" ? enemy.variant : view.type;
+    Object.assign(view, { strike: 0, drawn: 0, side: 1, lastPunch: 0, enter: enemy.kind === "boss" && !reducedMotion.matches ? 1 : 0 });
     return view;
   }
 
@@ -933,22 +940,34 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.barFill.scale.x = view.barWidth * Math.max(0, enemy.hp / enemy.maxHp);
       view.punch = Math.max(0, view.punch - delta / 170);
       view.cast = Math.max(0, view.cast - delta / 520);
-      view.walk += moving && !still ? delta / 140 * (enemy.slow > 0 ? .5 : 1) : 0;
-      const stride = moving && !still ? Math.sin(view.walk) * .55 : 0;
+      const gait = GAIT_RATE[view.gait] ?? (enemy.kind === "boss" ? .62 : 1);
+      // The position eases towards the rules' one, so he keeps stepping for a moment between ticks.
+      view.stepping = moving ? 120 : Math.max(0, (view.stepping ?? 0) - delta);
+      const stepping = view.stepping > 0 && !still;
+      const before = Math.sin(view.walk);
+      if (stepping) view.walk += delta / 140 * gait * (enemy.slow > 0 ? .5 : 1);
+      // A boss shakes the wall with each footfall.
+      if (enemy.kind === "boss" && stepping && before * Math.sin(view.walk) < 0) this.shakeBy(.05);
+      if (view.punch > view.lastPunch) view.side = Math.random() < .5 ? -1 : 1;
+      view.lastPunch = view.punch;
       const squash = Math.sin(view.punch * Math.PI) * .14;
       view.figure.scale.set(view.size * (1 + squash * .5), view.size * (1 - squash), view.size * (1 + squash * .5));
-      view.figure.rotation.x = -Math.sin(view.punch * Math.PI) * .35;
-      view.figure.position.y = moving && !still ? Math.abs(Math.sin(view.walk)) * .05 : 0;
-      view.legs[0].rotation.x = stride;
-      view.legs[1].rotation.x = -stride;
+      // When a wound-up attack lets go, the arm comes down.
       const drawing = game.drawing(enemy);
-      if (enemy.kind === "sapper") view.arms.forEach(arm => { arm.rotation.x = -.9; });
-      else if (enemy.kind === "bowman") {
-        view.arms[0].rotation.x = -1.2 - drawing * .3;
-        view.arms[1].rotation.x = -drawing * 1.3;
-      } else {
-        view.arms[0].rotation.x = -stride * .7;
-        view.arms[1].rotation.x = stride * .7 - view.cast * 2.2 - drawing * 1.5;
+      if (view.drawn > .6 && drawing === 0) view.strike = 1;
+      view.drawn = drawing;
+      view.strike = Math.max(0, view.strike - delta / 260);
+      poseSoldier(view, { gait: view.gait, walk: view.walk, moving: stepping, drawing, strike: view.strike, cast: view.cast, punch: view.punch, side: view.side, clock: this.clock, still });
+      // A boss drops in and lands hard.
+      if (view.enter > 0) {
+        view.enter = Math.max(0, view.enter - delta / 750);
+        view.figure.position.y += view.enter ** 2 * 3.5;
+        view.arms.forEach(arm => { arm.rotation.z += (arm.position.x < 0 ? -1 : 1) * view.enter * 1.6; });
+        if (view.enter === 0) {
+          this.shakeBy(.45);
+          this.ring(view.group.position.x, view.group.position.z, 0xffb347, 2.4);
+          this.burst(view.group.position.x, view.group.position.z, this.dustLook ??= toon({ color: 0xcbb58a }), 24, { power: 1.1, height: .1, size: [.05, .13] });
+        }
       }
       if (view.lantern) view.lantern.scale.setScalar(1 + view.cast * .8);
       const struck = this.clock < view.flashUntil;
@@ -957,17 +976,48 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.cloth.emissiveIntensity = struck ? 1 : enemy.slow > 0 || enemy.burn > 0 ? .8 : view.cast;
       if (enemy.burn > 0 && Math.random() < delta / 120) this.burst(x, z, this.flameLook, 1, { rise: true, height: .9, size: [.04, .08] });
     }
-    // The fallen tip over backwards and sink away.
+    // The fallen tumble, fly back, or buckle at the knees, then sink away.
     for (let index = this.dying.length - 1; index >= 0; index -= 1) {
       const item = this.dying[index];
       item.t += delta / 600;
-      const { view } = item;
-      view.figure.rotation.x = -Math.min(1, item.t * 1.6) * 1.45;
-      view.group.rotation.y = item.spin * item.t;
-      view.group.position.y = item.t > .6 ? -(item.t - .6) * 1.2 : 0;
+      const { view, t, spin, way } = item;
+      const { figure, group } = view;
+      const fall = Math.min(1, t * 1.6);
+      let lift = 0;
+      if (way === "fly") {
+        figure.rotation.x = -fall * 2.6;
+        group.position.z = item.z - Math.min(1, t * 1.3) * .9;
+        lift = Math.sin(Math.min(1, t * 1.3) * Math.PI) * .7;
+        view.arms.forEach(arm => { arm.rotation.x = -2.4 * fall; });
+      } else if (way === "kneel") {
+        const sag = Math.min(1, t * 2.6);
+        view.legs.forEach((leg, side) => {
+          leg.rotation.x = -.5 * sag;
+          view.knees[side].rotation.x = 1.9 * sag;
+        });
+        figure.position.y = -.2 * sag * view.size;
+        figure.rotation.x = Math.max(0, t - .4) * 2.2 > 1.4 ? 1.4 : Math.max(0, t - .4) * 2.2;
+        view.arms.forEach(arm => { arm.rotation.x = -.5 * sag; });
+      } else if (way === "twirl") {
+        figure.rotation.y = spin * 10 * Math.min(1, t * 1.4);
+        figure.rotation.z = (spin < 0 ? -1 : 1) * fall * 1.45;
+        lift = Math.sin(fall * Math.PI) * .3;
+      } else {
+        figure.rotation.x = -fall * 1.45;
+        view.arms.forEach(arm => { arm.rotation.x = -1.8 * fall; });
+      }
+      group.rotation.y = way === "kneel" ? 0 : spin * t;
+      group.position.y = item.y + lift - (t > .7 ? (t - .7) * 1.4 : 0);
+      // Loose headgear pops off and tumbles.
+      for (const hat of item.hats) {
+        hat.position.x += spin * delta / 700;
+        hat.position.y += (1.5 - t * 4.2) * delta / 600;
+        hat.position.z -= delta / 1400;
+        hat.rotation.x -= delta / 110;
+      }
       view.base.visible = false;
-      if (item.t >= 1.2) {
-        this.scene.remove(view.group);
+      if (t >= 1.2) {
+        this.scene.remove(group);
         this.dying.splice(index, 1);
       }
     }

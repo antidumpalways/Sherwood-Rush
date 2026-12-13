@@ -194,8 +194,12 @@ function soldierKit() {
   if (kit) return kit;
   const half = new THREE.SphereGeometry(.13, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
   kit = {
-    leg: new THREE.BoxGeometry(.13, .34, .14).translate(0, -.17, 0),
-    arm: new THREE.BoxGeometry(.08, .3, .08).translate(0, -.15, 0),
+    // Limbs are two pieces each, so knees and elbows can bend.
+    thigh: new THREE.BoxGeometry(.13, .19, .14).translate(0, -.085, 0),
+    shin: new THREE.BoxGeometry(.115, .18, .125).translate(0, -.08, 0),
+    arm: new THREE.BoxGeometry(.085, .17, .085).translate(0, -.075, 0),
+    forearm: new THREE.BoxGeometry(.075, .16, .075).translate(0, -.075, 0),
+    cord: new THREE.BoxGeometry(.008, .008, 1),
     torso: new THREE.CylinderGeometry(.17, .21, .38, 8),
     belt: new THREE.CylinderGeometry(.215, .215, .05, 8),
     tabard: new THREE.BoxGeometry(.2, .3, .03),
@@ -228,7 +232,7 @@ function soldierKit() {
     feather: new THREE.ConeGeometry(.035, .32, 5),
     chain: new THREE.TorusGeometry(.12, .018, 5, 14),
     spike: new THREE.ConeGeometry(.03, .12, 5),
-    cape: new THREE.BoxGeometry(.34, .5, .03),
+    cape: new THREE.BoxGeometry(.38, .56, .03).translate(0, -.28, 0),
     mace: new THREE.SphereGeometry(.07, 8, 6),
     bow: new THREE.TorusGeometry(.3, .02, 5, 14, Math.PI),
     skin: toon({ color: 0xe2b48a }),
@@ -239,6 +243,7 @@ function soldierKit() {
     trousers: toon({ color: 0x3d3328 }),
     gold: toon({ color: 0xe0b040, emissive: 0x3a2800 }),
     black: toon({ color: 0x1c1c22 }),
+    string: new THREE.MeshBasicMaterial({ color: 0xf6ecd2 }),
     red: toon({ color: 0x9a2418 }),
     glow: new THREE.MeshBasicMaterial({ color: 0x8dffc4 }),
     spark: new THREE.MeshBasicMaterial({ color: 0xffb347 })
@@ -310,18 +315,31 @@ function soldier(block) {
     return mesh;
   };
   const robed = type === "shaman";
-  // Legs and arms hang from pivots so they can swing.
+  // Legs and arms hang from pivots so they can swing, with a second pivot at the knee and elbow.
+  const knees = [];
+  const elbows = [];
   const legs = [-1, 1].map(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * .08, .34, 0);
-    if (!robed) pivot.add(part(k.leg, k.trousers), part(k.boot, k.leather, 0, -.31, .03));
+    const knee = new THREE.Group();
+    knee.position.y = -.17;
+    if (!robed) {
+      pivot.add(part(k.thigh, k.trousers));
+      knee.add(part(k.shin, k.trousers), part(k.boot, k.leather, 0, -.14, .03));
+    }
+    pivot.add(knee);
+    knees.push(knee);
     figure.add(pivot);
     return pivot;
   });
   const arms = [-1, 1].map(side => {
     const pivot = new THREE.Group();
     pivot.position.set(side * .22, .68, 0);
-    pivot.add(part(k.arm, cloth), part(k.hand, k.skin, 0, -.32, 0));
+    const elbow = new THREE.Group();
+    elbow.position.y = -.15;
+    elbow.add(part(k.forearm, cloth), part(k.hand, k.skin, 0, -.17, 0));
+    pivot.add(part(k.arm, cloth), elbow);
+    elbows.push(elbow);
     figure.add(pivot);
     return pivot;
   });
@@ -364,6 +382,13 @@ function soldier(block) {
   };
   let fuse = null;
   let lantern = null;
+  let cape = null;
+  let bowstring = null;
+  // A cape hangs from the shoulders, so it can stream and flutter.
+  const hang = material => {
+    cape = add(part(k.cape, material, 0, .74, -.2));
+    cape.rotation.x = .15;
+  };
   if (type === "raider") {
     kettle();
     spear(arms[1]);
@@ -395,10 +420,12 @@ function soldier(block) {
   } else if (type === "bowman") {
     // The Sheriff's bowmen shoot back.
     add(part(k.hood, cloth, 0, 1.04, -.05));
-    const bow = part(k.bow, k.wood, 0, -.28, .1);
-    bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    const bow = part(k.bow, k.wood, 0, -.02, 0);
+    bow.rotation.set(Math.PI, -Math.PI / 2, 0);
     arms[0].add(bow);
     arms[0].rotation.x = -1.2;
+    // Two halves of a string, from the tips of the bow to the drawing hand.
+    bowstring = [0, 1].map(() => add(new THREE.Mesh(k.cord, k.string), arms[0]));
     top = 1.1;
   } else if (type === "warlord") {
     // The Sheriff: feathered hat and a gold chain of office.
@@ -408,6 +435,7 @@ function soldier(block) {
     feather.rotation.z = -.5;
     const chain = add(part(k.chain, k.gold, 0, .66, .12));
     chain.rotation.x = Math.PI / 2.4;
+    hang(cloth);
     sword(arms[1]);
     top = 1.2;
   } else if (type === "warden") {
@@ -416,6 +444,7 @@ function soldier(block) {
     for (const side of [-1, 1]) add(part(k.pauldron, k.darkSteel, side * .2, .7, 0));
     const shield = add(part(k.kite, k.black, -.06, .5, .27));
     shield.add(part(k.stud, k.red, 0, .04, .04));
+    hang(k.black);
     sword(arms[1]);
   } else if (type === "chief") {
     // Sir Guy: crowned helm, red cape and a mace.
@@ -424,19 +453,88 @@ function soldier(block) {
       const angle = index / 5 * Math.PI * 2;
       add(part(k.spike, k.gold, Math.sin(angle) * .11, 1.07, Math.cos(angle) * .11));
     }
-    const cape = add(part(k.cape, k.red, 0, .5, -.2));
-    cape.rotation.x = -.15;
+    hang(k.red);
     const handle = part(k.staff, k.wood, 0, -.15, .1);
     handle.scale.y = .5;
     handle.add(part(k.mace, k.darkSteel, 0, .45, 0));
     arms[1].add(handle);
     top = 1.15;
   }
+  // Whatever hangs below the elbow moves with the forearm.
+  arms.forEach((arm, index) => {
+    for (const child of arm.children.slice(2)) {
+      child.position.y += .15;
+      elbows[index].add(child);
+    }
+  });
+  if (bowstring) setBowstring(bowstring, 0);
+  // Headgear, which can fly off when its wearer falls.
+  const hats = figure.children.filter(child => child.isMesh && child.position.y >= .9);
   // A coloured stand under every raider shows how dangerous it is, as the 2D stands do.
   const base = part(k.base, threat, 0, .025, 0);
   base.castShadow = false;
   figure.traverse(child => { if (child.name === "outline") outlines.push(child); });
-  return { figure, base, cloth, threat, torso, tabard, legs, arms, fuse, lantern, outlines, top };
+  return { figure, base, cloth, threat, torso, tabard, legs, arms, knees, elbows, cape, bowstring, hats, type, fuse, lantern, outlines, top };
+}
+
+// From the elbow, the bow's tips are at y .13, z ±.3; the string is drawn back towards the elbow.
+function setBowstring(cords, pull) {
+  const nock = [0, .13 + pull * .22, 0];
+  setBone(cords[0], [0, .13, -.3], nock);
+  setBone(cords[1], nock, [0, .13, .3]);
+}
+
+// How each kind of raider walks: pace, hip swing, knee bend, lean, side sway and bounce.
+const GAITS = {
+  raider: { rate: 1, swing: .6, bend: .9, lean: .08, sway: .04, bounce: .045 },
+  runner: { rate: 1.45, swing: 1.0, bend: 1.45, lean: .34, sway: .03, bounce: .07 },
+  armored: { rate: .72, swing: .42, bend: .65, lean: .03, sway: .1, bounce: .075 },
+  shield: { rate: .85, swing: .42, bend: .7, lean: .16, sway: .05, bounce: .035 },
+  keg: { rate: 1.1, swing: .5, bend: .65, lean: -.12, sway: .2, bounce: .05 },
+  bowman: { rate: 1, swing: .55, bend: .85, lean: .05, sway: .04, bounce: .04 },
+  shaman: { rate: .7, swing: 0, bend: 0, lean: .06, sway: .08, bounce: .06 },
+  boss: { rate: .62, swing: .55, bend: .8, lean: .07, sway: .09, bounce: .08 }
+};
+
+// Sets the joints of one raider. walk: stride clock; moving: whether he is stepping; drawing: how far
+// an attack is wound up (0 to 1); strike: what is left of the blow (1 to 0); cast and punch as in the rules' events.
+function poseSoldier(view, { gait = view.type, walk = 0, moving = false, drawing = 0, strike = 0, cast = 0, punch = 0, side = 1, clock = 0, still = false }) {
+  const pace = GAITS[gait] ?? GAITS[["warlord", "warden", "chief"].includes(gait) ? "boss" : "raider"];
+  const step = moving && !still ? 1 : 0;
+  const breath = still ? 0 : Math.sin(clock / 430 + (view.phase ?? 0));
+  const jolt = Math.sin(punch * Math.PI);
+  view.legs.forEach((leg, index) => {
+    const at = walk + index * Math.PI;
+    // Standing raiders keep a fighting stance: one foot forward, knees soft.
+    leg.rotation.x = step ? -Math.sin(at) * pace.swing : (index ? .16 : -.2);
+    view.knees[index].rotation.x = step ? .1 + Math.max(0, Math.cos(at)) * pace.bend : .18 + jolt * .5;
+  });
+  const swing = step ? Math.sin(walk) * pace.swing : 0;
+  const [left, right] = view.arms;
+  const [leftElbow, rightElbow] = view.elbows;
+  left.rotation.z = -.06 - jolt * .7;
+  right.rotation.z = .06 + jolt * .7;
+  if (gait === "keg") {
+    left.rotation.x = right.rotation.x = -.75 + Math.abs(swing) * .12;
+    leftElbow.rotation.x = rightElbow.rotation.x = -.75;
+  } else if (view.bowstring) {
+    left.rotation.x = -1.35 - drawing * .2;
+    leftElbow.rotation.x = -.12;
+    right.rotation.x = drawing ? -1.25 * drawing : swing * .6;
+    rightElbow.rotation.x = drawing ? -.4 - drawing * 1.5 : -.35;
+    setBowstring(view.bowstring, drawing);
+  } else {
+    // Wind up over the head, then bring it down hard.
+    left.rotation.x = swing * .7 - breath * .04;
+    leftElbow.rotation.x = -.35 - step * .25 - drawing * .5;
+    right.rotation.x = -swing * .7 + breath * .04 - drawing * 2.5 - cast * 2.2 - Math.sin(strike * Math.PI) * 1.1;
+    rightElbow.rotation.x = -.45 - drawing * 1.1 + Math.sin(strike * Math.PI) * .4;
+  }
+  view.figure.position.y = step ? Math.abs(Math.cos(walk)) * pace.bounce : breath * .008;
+  view.figure.rotation.x = step * pace.lean - jolt * .38 - drawing * .14 + Math.sin(strike * Math.PI) * .3;
+  view.figure.rotation.y = step ? Math.sin(walk) * pace.sway * .9 : 0;
+  view.figure.rotation.z = (step ? Math.sin(walk) * pace.sway : breath * .012) + side * jolt * .2;
+  if (view.cape) view.cape.rotation.x = .15 + step * .35 + drawing * .3 + (still ? 0 : Math.sin(clock / (step ? 110 : 340)) * (step ? .14 : .06));
 }
 
 class Arena3D {
@@ -1341,19 +1439,11 @@ class Arena3D {
       view.punch = Math.max(0, view.punch - delta / 170);
       view.cast = Math.max(0, view.cast - delta / 520);
       const calm = still || frozen;
-      // Struck raiders rock back; the stride swings arms and legs while they march.
+      // Struck raiders rock back; arms and legs swing while they march.
       const squash = Math.sin(view.punch * Math.PI) * .14;
       view.figure.scale.set(view.size * (1 + squash * .5), view.size * (1 - squash), view.size * (1 + squash * .5));
-      view.figure.rotation.x = -Math.sin(view.punch * Math.PI) * .35;
-      const stride = view.hop > 0 && !calm ? Math.sin((1 - view.hop) * Math.PI * 2) * .6 : 0;
-      const sway = calm ? 0 : Math.sin(this.clock / 420 + view.phase) * .06;
-      view.legs[0].rotation.x = stride;
-      view.legs[1].rotation.x = -stride;
-      const carrying = block.kind === "keg";
-      view.arms[0].rotation.x = carrying ? -.9 : -stride * .7 + sway;
-      // A healer lifts the lantern to cast.
-      view.arms[1].rotation.x = carrying ? -.9 : stride * .7 - sway - view.cast * 2.2;
-      view.figure.position.y = calm ? 0 : Math.abs(Math.sin(this.clock / 330 + view.phase)) * .015;
+      const hop = view.hop > 0 && !calm;
+      poseSoldier(view, { walk: (1 - (view.hop ?? 0)) * Math.PI * 2, moving: hop, cast: view.cast, punch: view.punch, clock: this.clock, still: calm });
       if (view.lantern) view.lantern.scale.setScalar(1 + view.cast * .8 + (calm ? 0 : Math.sin(this.clock / 200 + view.phase) * .1));
       // A nearly broken keg trembles and spits sparks from its fuse.
       const failing = block.kind === "keg" && block.hp <= block.maxHp * .6;
@@ -1729,4 +1819,4 @@ if (webgl() && !new URLSearchParams(location.search).has("2d")) {
 }
 
 // The real-time prototype builds on this arena.
-export { Arena3D, soldier, worldX, worldZ, toon, inked, part, stone, THREAT, THREAT_CB, outlineMaterial, flashOutline, reducedMotion };
+export { Arena3D, soldier, poseSoldier, worldX, worldZ, toon, inked, part, stone, THREAT, THREAT_CB, outlineMaterial, flashOutline, reducedMotion };
