@@ -87,6 +87,9 @@ const element = id => document.getElementById(id);
 const random = (low, high) => low + Math.random() * (high - low);
 // The wall the archer stands on: its height, and how high anything on or behind the wall sits.
 const WALL_H = .62;
+// How high the arrows of Fire Rain start, and how far back towards the wall.
+const HEIGHT = 4.6;
+const SLANT = 1.7;
 const WALK = WALL_H + .04;
 const lift = py => py >= game.GATE_Y ? WALK : 0;
 // Arrows leave the wall at chest height, over the parapet, and drop to raider height further out.
@@ -1112,9 +1115,11 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         group.position.set(worldX(zone.x), .05, worldZ(zone.y));
         this.scene.add(group);
         this.zoneViews.set(zone, view = { group, look });
+        if (zone.kind === "rain") this.addRain(view, zone.r / 60);
       }
       const left = zone.timer / zone.total;
       view.look.opacity = Math.min(.45, left * 1.6) * (.75 + Math.sin(this.clock / 90) * .25);
+      if (view.drops) this.drawRain(view, zone, delta);
     }
     for (const beam of this.beams) {
       beam.life -= delta;
@@ -1123,6 +1128,70 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (beam.life <= 0) this.scene.remove(beam.mesh);
     }
     this.beams = this.beams.filter(beam => beam.life > 0);
+  }
+
+  // Fire Rain: burning arrows slant down into the marked circle and set the ground alight.
+  addRain(view, radius) {
+    this.rainKit ??= {
+      shaft: new THREE.CylinderGeometry(.028, .028, .62, 5),
+      head: new THREE.ConeGeometry(.07, .16, 6).rotateX(Math.PI),
+      trail: new THREE.ConeGeometry(.09, .9, 6, 1, true),
+      flame: new THREE.ConeGeometry(.09, .34, 6).translate(0, .17, 0),
+      wood: toon({ color: 0x5a3418 }),
+      hot: new THREE.MeshBasicMaterial({ color: 0xffe08a }),
+      fire: new THREE.MeshBasicMaterial({ color: 0xff7a1c, transparent: true, opacity: .75, depthWrite: false, blending: THREE.AdditiveBlending })
+    };
+    const kit = this.rainKit;
+    const still = reducedMotion.matches;
+    const spot = () => {
+      const angle = Math.random() * Math.PI * 2;
+      const reach = Math.sqrt(Math.random()) * radius;
+      return [Math.cos(angle) * reach, Math.sin(angle) * reach];
+    };
+    // They come from over the wall, so they lean away from the archer as they fall.
+    const fall = new THREE.Vector3(0, -HEIGHT, -SLANT).normalize();
+    const lean = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), fall);
+    view.drops = Array.from({ length: still ? 6 : 26 }, (_, index) => {
+      const arrow = new THREE.Group();
+      const head = new THREE.Mesh(kit.head, kit.hot);
+      head.position.y = -.36;
+      const trail = new THREE.Mesh(kit.trail, kit.fire);
+      trail.position.y = .62;
+      arrow.add(new THREE.Mesh(kit.shaft, kit.wood), head, trail);
+      arrow.quaternion.copy(lean);
+      arrow.visible = false;
+      view.group.add(arrow);
+      return { arrow, spot: spot(), t: -index / 26 };
+    });
+    view.flames = Array.from({ length: still ? 5 : 16 }, () => {
+      const flame = new THREE.Mesh(kit.flame, kit.fire);
+      const [x, z] = spot();
+      flame.position.set(x, 0, z);
+      view.group.add(flame);
+      return { flame, phase: Math.random() * 6 };
+    });
+    view.spot = spot;
+  }
+
+  drawRain(view, zone, delta) {
+    for (const drop of view.drops) {
+      drop.t += delta / 330;
+      if (drop.t >= 1) {
+        const [x, z] = drop.spot;
+        if (!reducedMotion.matches) this.burst(view.group.position.x + x, view.group.position.z + z, this.flameLook, 3, { power: .55, height: .12, size: [.04, .09] });
+        // No new arrows once the storm is nearly over.
+        drop.spot = view.spot();
+        drop.t = zone.timer > 25 ? 0 : -1e6;
+      }
+      drop.arrow.visible = drop.t >= 0;
+      const high = 1 - drop.t;
+      drop.arrow.position.set(drop.spot[0], high * HEIGHT + .25, drop.spot[1] + high * SLANT);
+    }
+    const left = Math.min(1, zone.timer / 40);
+    for (const { flame, phase } of view.flames) {
+      const flicker = reducedMotion.matches ? .8 : .7 + Math.sin(this.clock / 70 + phase) * .3;
+      flame.scale.set(left, left * flicker * 1.4, left);
+    }
   }
 
   drawMarks() {
