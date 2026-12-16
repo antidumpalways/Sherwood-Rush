@@ -1608,7 +1608,7 @@
       updateHud();
       arena.focus();
     });
-    for (const id of ["brandButton", "roomsBack", "competitionBack", "campaignBack", "dailyBack", "talentsBack", "historyBackButton", "resultLobbyButton"]) {
+    for (const id of ["brandButton", "roomsBack", "competitionBack", "campaignBack", "dailyBack", "talentsBack", "inventoryBack", "historyBackButton", "resultLobbyButton"]) {
       element(id).addEventListener("click", goToLobby);
     }
     restartButton.addEventListener("click", () => {
