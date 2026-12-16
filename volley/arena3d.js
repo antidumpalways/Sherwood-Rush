@@ -436,15 +436,33 @@ function soldier(block) {
     const chain = add(part(k.chain, k.gold, 0, .66, .12));
     chain.rotation.x = Math.PI / 2.4;
     hang(cloth);
+    cape.scale.set(1.45, 1.15, 1);
+    // Fur collar, gilded shoulders, a second feather and a heavy buckle: he dresses to be seen.
+    const collar = add(part(k.chain, toon({ color: 0xece4d2 }), 0, .72, 0));
+    collar.rotation.x = Math.PI / 2;
+    collar.scale.set(1.45, 1.45, 3);
+    for (const side of [-1, 1]) add(part(k.pauldron, k.gold, side * .22, .7, 0));
+    add(part(k.feather, k.gold, -.08, 1.14, -.05)).rotation.z = .6;
+    add(part(k.stud, k.gold, 0, .36, .22)).scale.set(1.4, 1.1, .8);
     sword(arms[1]);
     top = 1.2;
   } else if (type === "warden") {
     // The Black Knight: black plate, great helm, big shield.
     greatHelm(k.darkSteel);
-    for (const side of [-1, 1]) add(part(k.pauldron, k.darkSteel, side * .2, .7, 0));
+    for (const side of [-1, 1]) {
+      add(part(k.pauldron, k.darkSteel, side * .23, .71, 0)).scale.setScalar(1.55);
+      add(part(k.spike, k.steel, side * .29, .83, 0)).rotation.z = -side * .7;
+      // Horns on the great helm.
+      const horn = add(part(k.plume, k.steel, side * .18, 1.07, -.02));
+      horn.rotation.z = -side * .9;
+      horn.scale.set(.9, 1.3, .9);
+    }
     const shield = add(part(k.kite, k.black, -.06, .5, .27));
-    shield.add(part(k.stud, k.red, 0, .04, .04));
+    shield.name = "shield";
+    shield.scale.set(1.25, 1.2, 1);
+    shield.add(part(k.stud, k.red, 0, .04, .04), part(k.guard, k.red, 0, .04, .03));
     hang(k.black);
+    cape.scale.set(1.25, 1.1, 1);
     sword(arms[1]);
   } else if (type === "chief") {
     // Sir Guy: crowned helm, red cape and a mace.
@@ -458,6 +476,13 @@ function soldier(block) {
     handle.scale.y = .5;
     handle.add(part(k.mace, k.darkSteel, 0, .45, 0));
     arms[1].add(handle);
+    // A long knife in the other hand, spiked shoulders and a gold sash.
+    sword(arms[0], .65);
+    cape.scale.set(1.2, 1.25, 1);
+    for (const side of [-1, 1]) add(part(k.spike, k.darkSteel, side * .24, .76, 0)).rotation.z = -side * .9;
+    const sash = add(part(k.belt, k.gold, 0, .52, 0));
+    sash.rotation.z = .65;
+    sash.scale.set(.96, .8, .96);
     top = 1.15;
   }
   // Whatever hangs below the elbow moves with the forearm.
@@ -493,7 +518,11 @@ const GAITS = {
   keg: { rate: 1.1, swing: .5, bend: .65, lean: -.12, sway: .2, bounce: .05 },
   bowman: { rate: 1, swing: .55, bend: .85, lean: .05, sway: .04, bounce: .04 },
   shaman: { rate: .7, swing: 0, bend: 0, lean: .06, sway: .08, bounce: .06 },
-  boss: { rate: .62, swing: .55, bend: .8, lean: .07, sway: .09, bounce: .08 }
+  boss: { rate: .62, swing: .55, bend: .8, lean: .07, sway: .09, bounce: .08 },
+  // The Sheriff struts, the Black Knight stomps, Sir Guy prowls.
+  warlord: { rate: .66, swing: .4, bend: .55, lean: -.05, sway: .12, bounce: .05 },
+  warden: { rate: .5, swing: .42, bend: .7, lean: .09, sway: .08, bounce: .11 },
+  chief: { rate: .95, swing: .72, bend: 1.15, lean: .2, sway: .05, bounce: .06 }
 };
 
 // Sets the joints of one raider. walk: stride clock; moving: whether he is stepping; drawing: how far

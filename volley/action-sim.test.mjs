@@ -200,3 +200,102 @@ test("opening pick: everyone with the same seed sees the same cards after a rero
   };
   assert.deepEqual(cards(), cards());
 });
+
+// A boss alone on the field, far from dying, with the archer out of harm.
+function duel(variant, patch = {}) {
+  const state = S.createGame(`duel-${variant}`);
+  state.queue = [{ kind: 'spear', delay: 1e9 }];
+  state.hero.hp = 1e6; state.gate = 1e6;
+  state.hero.arrows = 0; state.hero.reload = 0;
+  const boss = { id: 500, kind: 'boss', variant, x: 210, y: 120, hp: 1000, maxHp: 1000, radius: 40, cool: 1, slow: 0, burn: 0, frozen: 0, stopAt: 145, attack: 0, charge: null, windup: 0, ...patch };
+  state.enemies.push(boss);
+  return { state, boss };
+}
+
+// Runs until `ticks` have passed, keeping the archer from shooting back.
+function watch(state, ticks) {
+  const events = [];
+  for (let tick = 0; tick < ticks && state.phase === 'play'; tick += 1) {
+    state.hero.cool = 99;
+    S.step(state, [0, 0, -1, 0, 0, 0], events);
+  }
+  return events;
+}
+
+test('each boss has its own attacks, and new ones below half health', () => {
+  const used = (variant, phase) => {
+    const { state, boss } = duel(variant, { phase });
+    return new Set(watch(state, 3000).filter(event => event.type === 'boss-attack' && event.enemy === boss).map(event => event.attack));
+  };
+  assert.deepEqual([...used('warlord', 1)].sort(), ['muster', 'rain', 'volley']);
+  assert.deepEqual([...used('warlord', 2)].sort(), ['muster', 'sweep', 'volley']);
+  assert.deepEqual([...used('warden', 1)].sort(), ['charge', 'ring']);
+  assert.deepEqual([...used('warden', 2)].sort(), ['charge', 'ring', 'throw']);
+  assert.deepEqual([...used('chief', 1)].sort(), ['leap', 'spiral', 'summon']);
+  assert.deepEqual([...used('chief', 2)].sort(), ['leap', 'mirror', 'spiral', 'summon']);
+});
+
+test('dropping to half health changes a boss once', () => {
+  const { state, boss } = duel('warlord', { hp: 501, cool: 999 });
+  state.arrows.push({ x: 210, y: 165, vx: 0, vy: -9, bounces: 0, pierce: 0, life: 60, hit: [], bonus: 0 });
+  const events = watch(state, 30);
+  assert.equal(boss.phase, 2);
+  assert.equal(events.filter(event => event.type === 'boss-phase').length, 1);
+});
+
+test('the Sheriff leaves a gap in his sweep', () => {
+  const { state } = duel('warlord', { phase: 2 });
+  watch(state, 1);
+  assert.equal(state.marks.length, 6);
+});
+
+test('the Black Knight turns arrows aside until he is left open', () => {
+  const shot = open => {
+    const { state, boss } = duel('warden', { cool: 999, open });
+    state.arrows.push({ x: 210, y: 180, vx: 0, vy: -9, bounces: 0, pierce: 0, life: 60, hit: [], bonus: 0 });
+    watch(state, 20);
+    return boss.hp < boss.maxHp;
+  };
+  assert.equal(shot(0), false);
+  assert.equal(shot(100), true);
+});
+
+test('the thrown shield comes back to the knight', () => {
+  const { state, boss } = duel('warden', { phase: 2 });
+  watch(state, 1);
+  assert.equal(state.bolts.filter(item => item.shield).length, 1);
+  assert.ok(boss.open > 0);
+  boss.cool = 1e6;
+  watch(state, 400);
+  assert.equal(state.bolts.filter(item => item.shield).length, 0);
+  assert.equal(boss.open, 0);
+});
+
+test("Sir Guy's caltrops bite only after they settle", () => {
+  const { state } = duel('chief', { cool: 1e6 });
+  state.traps.push({ x: state.hero.x, y: state.hero.y, radius: S.TRAP.radius, timer: S.TRAP.life, total: S.TRAP.life });
+  const hp = state.hero.hp;
+  watch(state, S.TRAP.arm - 2);
+  assert.equal(state.hero.hp, hp);
+  watch(state, 4);
+  assert.equal(state.hero.hp, hp - 1);
+  assert.equal(state.traps.length, 0);
+});
+
+test('the shadows of Sir Guy give nothing and fall with him', () => {
+  const { state, boss } = duel('chief', { phase: 2 });
+  watch(state, 1);
+  const shadows = state.enemies.filter(enemy => enemy.decoy);
+  assert.equal(shadows.length, 2);
+  boss.cool = 1e6;
+  const shoot = target => {
+    target.hp = 1;
+    state.arrows.push({ x: target.x, y: target.y + 45, vx: 0, vy: -9, bounces: 0, pierce: 0, life: 60, hit: [], bonus: 0 });
+    watch(state, 12);
+  };
+  shoot(shadows[0]);
+  assert.deepEqual([state.kills, state.score], [0, 0]);
+  shoot(boss);
+  assert.equal(state.kills, 1);
+  assert.ok(!state.enemies.some(enemy => enemy.kind === 'boss'));
+});

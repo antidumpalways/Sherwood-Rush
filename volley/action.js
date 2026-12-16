@@ -8,6 +8,9 @@ const TICK = 1000 / 60;
 // Sim kinds drawn with the soldier figures of the arena.
 // How fast the legs go, for the kinds that are not paced like a footman.
 const GAIT_RATE = { runner: 1.45, armored: .72, shield: .85, keg: 1.1, shaman: .7 };
+// What a boss shouts when he drops below half health, and the colour of each wind-up.
+const PHASE_CRY = { warlord: "THE SHERIFF IS FURIOUS", warden: "THE BLACK KNIGHT RAGES", chief: "SIR GUY SHOWS NO MERCY" };
+const TELL = { volley: 0xff3b25, rain: 0xffa030, sweep: 0xffa030, muster: 0x8dffc4, summon: 0x8dffc4, ring: 0xb266ff, spiral: 0xb266ff, mirror: 0xb266ff, charge: 0xff3b25, throw: 0x66ccff, leap: 0xffe066 };
 const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", boss: "boss" };
 const PROGRESS_KEY = "sherwood-volley-progress";
 
@@ -105,6 +108,7 @@ class ActionArena extends Arena3D {
     this.markViews = new Map();
     this.landViews = new Map();
     this.zoneViews = new Map();
+    this.trapViews = new Map();
     this.beams = [];
     this.fireHeld = false;
     this.fireQueued = false;
@@ -499,6 +503,8 @@ class ActionArena extends Arena3D {
     this.landViews.clear();
     for (const view of this.zoneViews.values()) this.scene.remove(view.group);
     this.zoneViews.clear();
+    for (const group of this.trapViews.values()) this.scene.remove(group);
+    this.trapViews.clear();
     for (const beam of this.beams) this.scene.remove(beam.mesh);
     this.beams = [];
     this.drawHud();
@@ -622,6 +628,45 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     const view = this.enemyViews.get(enemy.id);
     if (view) view.punch = 1;
     audio.play("blocked");
+  }
+
+  // Below half health a boss changes his attacks, and says so.
+  event_boss_phase({ enemy }) {
+    const x = worldX(enemy.x);
+    const z = worldZ(enemy.y);
+    this.announce(`${PHASE_CRY[enemy.variant] ?? "THE BOSS IS ENRAGED"}!`, 250, { size: 22, color: "#ff9a83" });
+    this.ring(x, z, 0xff3b25, 3);
+    this.burst(x, z, this.flameLook, 30, { rise: true, height: .5, size: [.07, .16] });
+    this.flashScreen("#ff3b25", .2, 500);
+    this.shakeBy(.4);
+    audio.play("boss");
+  }
+
+  // Sir Guy jumps: smoke where he was, and his figure lands at once where the rules put him.
+  event_leap({ enemy, x, y }) {
+    this.burst(worldX(x), worldZ(y), this.dustLook ??= toon({ color: 0xcbb58a }), 22, { power: 1, height: .5, size: [.08, .18] });
+    const view = this.enemyViews.get(enemy.id);
+    if (!view) return;
+    view.group.position.set(worldX(enemy.x), lift(enemy.y), worldZ(enemy.y));
+    view.enter = .45;
+    audio.play("deal");
+  }
+
+  // A shadow of Sir Guy is gone.
+  event_fade({ enemy }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (!view) return;
+    this.burst(worldX(enemy.x), worldZ(enemy.y), view.cloth, 18, { rise: true, height: .5, size: [.06, .14] });
+    this.scene.remove(view.group);
+    this.enemyViews.delete(enemy.id);
+  }
+
+  event_open({ enemy }) {
+    this.popup(enemy.x, enemy.y - 30, "OPEN!", "#8dffc4");
+  }
+
+  event_trap({ x, y }) {
+    this.burst(worldX(x), worldZ(y), this.steelLook, 8, { power: .7 });
   }
 
   event_slam({ enemy }) {
@@ -919,7 +964,16 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     view.group.position.set(worldX(enemy.x), lift(enemy.y), worldZ(enemy.y));
     view.drop = 0;
     view.gait = enemy.kind === "runner" ? "runner" : enemy.kind === "boss" ? enemy.variant : view.type;
-    Object.assign(view, { strike: 0, drawn: 0, side: 1, lastPunch: 0, enter: enemy.kind === "boss" && !reducedMotion.matches ? 1 : 0 });
+    view.shield = view.figure.getObjectByName("shield");
+    view.shieldY = view.shield?.position.y;
+    Object.assign(view, { strike: 0, drawn: 0, side: 1, lastPunch: 0, enter: enemy.kind === "boss" && !enemy.decoy && !reducedMotion.matches ? 1 : 0 });
+    if (enemy.kind === "boss") {
+      // The ring under a boss: its colour tells which attack is coming.
+      view.tell = new THREE.Mesh(new THREE.RingGeometry(.78, .95, 32), new THREE.MeshBasicMaterial({ color: 0xff3b25, transparent: true, opacity: 0, depthWrite: false }));
+      view.tell.rotation.x = -Math.PI / 2;
+      view.tell.position.y = .07;
+      view.group.add(view.tell);
+    }
     return view;
   }
 
@@ -961,6 +1015,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.drawn = drawing;
       view.strike = Math.max(0, view.strike - delta / 260);
       poseSoldier(view, { gait: view.gait, walk: view.walk, moving: stepping, drawing, strike: view.strike, cast: view.cast, punch: view.punch, side: view.side, clock: this.clock, still });
+      if (enemy.kind === "boss") this.poseBoss(view, enemy, drawing);
       // A boss drops in and lands hard.
       if (view.enter > 0) {
         view.enter = Math.max(0, view.enter - delta / 750);
@@ -975,8 +1030,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (view.lantern) view.lantern.scale.setScalar(1 + view.cast * .8);
       const struck = this.clock < view.flashUntil;
       for (const line of view.outlines) line.material = struck ? flashOutline : outlineMaterial;
-      view.cloth.emissive.setHex(struck ? 0x806040 : enemy.slow > 0 ? 0x1d4a66 : enemy.burn > 0 ? 0x6a2a00 : view.cast ? 0x1d5a2a : 0);
-      view.cloth.emissiveIntensity = struck ? 1 : enemy.slow > 0 || enemy.burn > 0 ? .8 : view.cast;
+      const rage = enemy.kind === "boss" && enemy.phase === 2;
+      view.cloth.emissive.setHex(struck ? 0x806040 : enemy.slow > 0 ? 0x1d4a66 : enemy.burn > 0 ? 0x6a2a00 : view.cast ? 0x1d5a2a : enemy.decoy ? 0x3a1a5a : rage ? 0x6a0d06 : 0);
+      // A shadow flickers, which is how a sharp eye tells it from Sir Guy.
+      view.cloth.emissiveIntensity = struck ? 1 : enemy.slow > 0 || enemy.burn > 0 ? .8 : enemy.decoy ? (still ? .8 : .5 + Math.sin(this.clock / 110) * .45) : rage ? .8 : view.cast;
       if (enemy.burn > 0 && Math.random() < delta / 120) this.burst(x, z, this.flameLook, 1, { rise: true, height: .9, size: [.04, .08] });
     }
     // The fallen tumble, fly back, or buckle at the knees, then sink away.
@@ -1026,6 +1083,78 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
   }
 
+  // Each attack has its own wind-up, so it can be read before it lands.
+  poseBoss(view, enemy, drawing) {
+    const attack = enemy.charge ? "charge" : game.nextAttack(enemy);
+    const d = attack ? drawing : 0;
+    const [left, right] = view.arms;
+    const { figure } = view;
+    if (d > 0) {
+      if (attack === "volley") right.rotation.x = -1.55 * d;
+      else if (attack === "rain" || attack === "sweep") {
+        left.rotation.x = right.rotation.x = -2.8 * d;
+        left.rotation.z = -.3 * d;
+        right.rotation.z = .3 * d;
+      } else if (attack === "muster" || attack === "summon" || attack === "mirror") {
+        left.rotation.z = -1.4 * d;
+        right.rotation.z = 1.4 * d;
+      } else if (attack === "ring" || attack === "spiral") {
+        if (!reducedMotion.matches) figure.rotation.y = d * d * Math.PI * 2;
+      } else if (attack === "charge") {
+        figure.rotation.x = .5 * d;
+        right.rotation.x = .7 * d;
+      } else if (attack === "throw") {
+        figure.rotation.y = -.8 * d;
+        left.rotation.x = .9 * d;
+      } else if (attack === "leap") {
+        figure.position.y -= .2 * d;
+        figure.scale.y *= 1 - .18 * d;
+      }
+    }
+    view.tell.material.color.setHex(TELL[attack] ?? 0xff3b25);
+    view.tell.material.opacity = d * .85;
+    view.tell.scale.setScalar(1.5 - d * .4);
+    if (!view.shield) return;
+    // The Black Knight's shield: gone while it flies, lowered while he catches his breath.
+    view.shield.visible = !this.game.bolts.some(bolt => bolt.shield && bolt.owner === enemy.id);
+    const open = enemy.open > 0;
+    view.shield.position.y = open ? view.shieldY - .22 : view.shieldY;
+    view.shield.rotation.x = open ? -1.1 : 0;
+    if (open) figure.rotation.x += .22;
+  }
+
+  // Caltrops: dim while they settle, then ringed in red.
+  drawTraps() {
+    const traps = new Set(this.game.traps ?? []);
+    for (const [trap, group] of this.trapViews) {
+      if (traps.has(trap)) continue;
+      this.scene.remove(group);
+      this.trapViews.delete(trap);
+    }
+    for (const trap of traps) {
+      let group = this.trapViews.get(trap);
+      if (!group) {
+        group = new THREE.Group();
+        this.trapKit ??= { spike: new THREE.ConeGeometry(.055, .22, 5), rim: new THREE.RingGeometry(.82, 1, 24), steel: toon({ color: 0x2c2f36 }) };
+        for (const [dx, dz] of [[0, 0], [-.13, .09], [.13, .08], [-.08, -.12], [.1, -.11]]) {
+          const spike = new THREE.Mesh(this.trapKit.spike, this.trapKit.steel);
+          spike.position.set(dx, .11, dz);
+          group.add(spike);
+        }
+        const rim = new THREE.Mesh(this.trapKit.rim, this.markRim);
+        rim.rotation.x = -Math.PI / 2;
+        rim.scale.setScalar(trap.radius / 60);
+        rim.position.y = .02;
+        group.add(rim);
+        group.userData.rim = rim;
+        group.position.set(worldX(trap.x), lift(trap.y), worldZ(trap.y));
+        this.scene.add(group);
+        this.trapViews.set(trap, group);
+      }
+      group.userData.rim.visible = trap.total - trap.timer >= game.TRAP.arm;
+    }
+  }
+
   syncArrows() {
     const blend = this.pendingTicks / TICK;
     const present = new Set(this.game.arrows);
@@ -1051,6 +1180,13 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
     for (const bolt of this.game.bolts) {
       let mesh = this.boltViews.get(bolt);
+      if (!mesh && bolt.shield) {
+        // The thrown shield spins flat as it flies.
+        mesh = new THREE.Group();
+        mesh.add(new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .07, 6), this.boltLook), new THREE.Mesh(new THREE.BoxGeometry(.46, .09, .08), this.boltTip));
+        this.scene.add(mesh);
+        this.boltViews.set(bolt, mesh);
+      }
       if (!mesh) {
         mesh = new THREE.Group();
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .5, 5), this.boltLook);
@@ -1063,13 +1199,15 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         this.boltViews.set(bolt, mesh);
       }
       mesh.position.set(worldX(bolt.x + bolt.vx * blend), flight(bolt.y + bolt.vy * blend) + .05, worldZ(bolt.y + bolt.vy * blend));
-      mesh.rotation.y = Math.atan2(-bolt.vy, bolt.vx);
+      mesh.rotation.y = bolt.shield ? this.clock / 70 : Math.atan2(-bolt.vy, bolt.vx);
     }
   }
 
   // A red line on the ground warns where a bowman is about to shoot.
   drawWarnings() {
-    const aiming = this.game.enemies.filter(enemy => game.drawing(enemy) > 0);
+    // Only aimed attacks draw a line to the archer; the others show their own signs.
+    const aiming = this.game.enemies.filter(enemy => game.drawing(enemy) > 0
+      && (enemy.kind !== "boss" || enemy.charge || enemy.decoy || ["volley", "throw", "charge"].includes(game.nextAttack(enemy))));
     while (this.warnings.length < aiming.length) {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, .07), this.warnLook.clone());
       mesh.rotation.x = -Math.PI / 2;
@@ -1385,6 +1523,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     this.syncArrows();
     this.drawWarnings();
     this.drawMarks();
+    this.drawTraps();
     this.drawLandings();
     this.drawZones(delta);
     this.drawGuide();
