@@ -18,6 +18,14 @@
     { id: "banner_guy", slot: "banner", name: "Guy's Banner", level: 11, colors: { banner: 0x2d3f8a } }
   ];
 
+  // Free Christmas looks, listed only during the season (festive.js runs first). Afterwards the usual look returns.
+  if (globalThis.VolleyFestive?.on) ITEMS.push(
+    { id: "cloak_santa", slot: "cloak", name: "Santa's Cloak", season: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff } },
+    { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, colors: { bow: 0xd63a3a } },
+    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0xbfe6ff } },
+    { id: "banner_holly", slot: "banner", name: "Holly Banner", season: true, colors: { banner: 0x1f6b34 } }
+  );
+
   const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
   const owns = (item, stars) => item.level ? (stars?.[item.level] ?? 0) > 0 : item.stars ? total(stars) >= item.stars : true;
 
