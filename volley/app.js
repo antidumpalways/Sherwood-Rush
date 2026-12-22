@@ -592,10 +592,13 @@
     const looks = globalThis.VolleyCosmetics;
     const worn = looks.worn(progress);
     element("inventoryBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
-    element("cosmeticList").replaceChildren(...looks.ITEMS.map(item => {
+    // Christmas gifts come first. ITEMS keeps its order, because the first of each slot is the default.
+    const listed = [...looks.ITEMS].sort((a, b) => Boolean(b.season) - Boolean(a.season));
+    element("cosmeticList").replaceChildren(...listed.map(item => {
       const owned = looks.owns(item, progress.stars);
       const entry = document.createElement("li");
       entry.classList.toggle("locked", !owned);
+      entry.classList.toggle("gift", Boolean(item.season));
       const kind = document.createElement("span");
       kind.className = "pips";
       kind.textContent = looks.SLOTS[item.slot].toUpperCase();
