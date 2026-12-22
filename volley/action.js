@@ -130,6 +130,7 @@ class ActionArena extends Arena3D {
     this.cursor = null;
     this.tapAim = null;
     this.buildRampart();
+    if (globalThis.VolleyFestive?.on) this.decorate();
     // The camera stands a little further back, so the gates under the wall are in view.
     this.look.z = -3.7;
     this.view.z = 4.9;
@@ -240,6 +241,70 @@ class ActionArena extends Arena3D {
       pole.position.set(x, towerH + .45, z);
       torch.light.position.set(x, towerH + 1.1, z);
     });
+  }
+
+  // Christmas on the wall: lights, snow on the merlons, two decked firs and falling flakes.
+  decorate() {
+    const scene = this.scene;
+    const front = worldZ(game.GATE_Y);
+    const width = game.WIDTH / 60;
+    const snow = toon({ color: 0xf2f7fb });
+    for (let x = -width / 2 + .25; x < width / 2; x += .58) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(.32, .05, .18), snow);
+      cap.position.set(x, WALL_H + .56 + .2, front + .07);
+      scene.add(cap);
+    }
+    const bulb = new THREE.SphereGeometry(.05, 8, 6);
+    const colours = [0xff3b25, 0xffd35c, 0x4ac26b, 0x5cb8ff].map(color => new THREE.MeshBasicMaterial({ color }));
+    let index = 0;
+    for (let x = -width / 2 + .15; x < width / 2; x += .29) {
+      const light = new THREE.Mesh(bulb, colours[index % colours.length]);
+      light.position.set(x, WALL_H + .46 - (index % 2) * .06, front + .16);
+      scene.add(light);
+      index += 1;
+    }
+    const needles = toon({ color: 0x1f6b34 });
+    const star = toon({ color: 0xffd35c, emissive: 0x6a4a00 });
+    for (const side of [-1, 1]) {
+      const tree = new THREE.Group();
+      for (let tier = 0; tier < 3; tier += 1) {
+        const cone = inked(new THREE.Mesh(new THREE.ConeGeometry(.55 - tier * .13, .62, 9), needles), .04);
+        cone.position.y = .55 + tier * .36;
+        tree.add(cone);
+        for (let step = 0; step < 6; step += 1) {
+          const angle = step / 6 * Math.PI * 2 + tier;
+          const ball = new THREE.Mesh(bulb, colours[(step + tier) % colours.length]);
+          ball.position.set(Math.sin(angle) * (.45 - tier * .11), .35 + tier * .36, Math.cos(angle) * (.45 - tier * .11));
+          tree.add(ball);
+        }
+      }
+      const top = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.13), star), .02);
+      top.position.y = 1.62;
+      tree.add(top);
+      tree.position.set(side * (width / 2 + .8), 0, front - 1.7);
+      tree.scale.setScalar(1.3);
+      scene.add(tree);
+    }
+    if (reducedMotion.matches) return;
+    const flakes = new Float32Array(420 * 3);
+    for (let i = 0; i < flakes.length; i += 3) flakes.set([random(-7, 7), random(0, 6), random(-12, 2)], i);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(flakes, 3));
+    this.snowfall = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffffff, size: .06, transparent: true, opacity: .9, depthWrite: false }));
+    this.snowfall.frustumCulled = false;
+    scene.add(this.snowfall);
+  }
+
+  drawSnow(delta) {
+    if (!this.snowfall) return;
+    const points = this.snowfall.geometry.attributes.position;
+    for (let i = 0; i < points.count; i += 1) {
+      let y = points.getY(i) - delta / 1400;
+      if (y < 0) y += 6;
+      points.setY(i, y);
+      points.setX(i, points.getX(i) + Math.sin(this.clock / 900 + i) * delta / 9000);
+    }
+    points.needsUpdate = true;
   }
 
   // The scenery of the chosen place. The Castle Wall needs none; the bridge adds a river and a plank lane.
@@ -1519,6 +1584,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.actBlend = Math.min(1, this.actBlend + delta / 1200);
       this.paintAct(this.act, this.actBlend);
     }
+    this.drawSnow(delta);
     this.syncEnemies(delta);
     this.syncArrows();
     this.drawWarnings();

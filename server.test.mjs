@@ -1,4 +1,5 @@
 // Menguji server dengan SDK tiruan dan jam yang dimajukan. Jalankan: node --test server.test.mjs
+import { funticoSettings } from './funtico-env.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -629,4 +630,13 @@ test('campaign: server memutar ulang level dan menghitung metriknya sendiri', as
   assert.deepEqual((await finish()).body, { won: state.won, stars: live.stars(state) });
   assert.deepEqual((await finish()).body, { won: state.won, stars: live.stars(state) });
   assert.deepEqual(t.fake.completed, [result]);
+});
+
+test('FUNTICO_ENV picks staging unless it says production, and refuses a typo', () => {
+  assert.deepEqual(funticoSettings({}), { name: 'staging', production: false, siteLinks: null });
+  const prod = funticoSettings({ FUNTICO_ENV: 'production', FUNTICO_GAME_SLUG: 'sherwood-volley' });
+  assert.equal(prod.production, true);
+  assert.equal(prod.siteLinks.back, 'https://funtico.com/games/sherwood-volley/');
+  assert.throws(() => funticoSettings({ FUNTICO_ENV: 'prod' }), /FUNTICO_ENV/);
+  assert.throws(() => funticoSettings({ FUNTICO_GAME_SLUG: '../x' }), /FUNTICO_GAME_SLUG/);
 });

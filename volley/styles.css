@@ -513,3 +513,10 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 /* Short phone screens: the level up sheet scrolls instead of being cut off. */
 #levelSheet .panel { max-height: 94dvh; overflow: auto; }
 @media (max-width: 599px) { .cards button > .glyph { width: 24px; height: 24px; margin-bottom: 2px; } }
+
+/* Christmas: light snow over the lobby. It never takes a click. */
+html.festive body:not(:has(#stage))::after { content: ""; position: fixed; inset: -200px 0 0; z-index: 50; pointer-events: none; opacity: .75;
+  background-image: radial-gradient(3px 3px at 20px 30px, #fff 60%, transparent), radial-gradient(2px 2px at 120px 110px, #fff 60%, transparent), radial-gradient(2px 2px at 70px 170px, #e8f4ff 60%, transparent);
+  background-size: 190px 200px; animation: festive-snow 9s linear infinite; }
+@keyframes festive-snow { to { transform: translateY(200px); } }
+@media (prefers-reduced-motion: reduce) { html.festive body::after { display: none !important; } }

@@ -50,6 +50,7 @@ const assets = {
   '/icons.js': ['icons.js', 'text/javascript; charset=utf-8'],
   '/demos.js': ['demos.js', 'text/javascript; charset=utf-8'],
   '/cosmetics.js': ['cosmetics.js', 'text/javascript; charset=utf-8'],
+  '/festive.js': ['festive.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
@@ -183,7 +184,8 @@ async function listRooms(sdk) {
 
 export function createExplorerServer(sdk, playerId, {
   publicOrigin = origin, authenticate, allowPlayrEntry = process.env.FUNTICO_ALLOW_PLAYR_ENTRY === 'true',
-  seedSecret = randomUUID(), dataDir, maxSessions = 5000, log = logFailure, realTime = true
+  seedSecret = randomUUID(), dataDir, maxSessions = 5000, log = logFailure, realTime = true,
+  siteLinks = null
 } = {}) {
   // Players who share a room event get the same waves.
   const roomSeed = eventId => createHmac('sha256', seedSecret).update(String(eventId)).digest('hex').slice(0, 32);
@@ -282,7 +284,7 @@ export function createExplorerServer(sdk, playerId, {
     if (request.headers.host !== publicHost) return sendJson(response, 403, { error: 'Use the configured game URL.' });
     const path = request.url?.split('?')[0];
     if (request.method === 'GET' && path === '/api/explorer/status') {
-      return sendJson(response, 200, { ranking: true, provisionalRank: true, needsLaunch: Boolean(authenticate) });
+      return sendJson(response, 200, { ranking: true, provisionalRank: true, needsLaunch: Boolean(authenticate), siteLinks });
     }
     const asset = Object.hasOwn(assets, path) ? assets[path] : undefined;
     if (request.method === 'GET' && asset) {

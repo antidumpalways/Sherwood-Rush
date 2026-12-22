@@ -8,7 +8,7 @@ Build ini memakai Funtico staging. Dari Funtico, game menerima `?token=...` sesu
 2. Atur `FUNTICO_PUBLIC_GAME_KEY` dan `FUNTICO_PRIVATE_GAME_KEY` sebagai variabel lingkungan privat di proses server. Jangan taruh key di file bawaan game.
 3. Dari folder yang berisi file ini, jalankan `node funtico-launch-server.mjs`. Default lokalnya `http://127.0.0.1:4174/`. Pastikan port itu tidak sedang dipakai server Explorer versi terminal.
 
-Untuk hosting, sertakan `funtico-launch-server.mjs`, `funtico-explorer-server.mjs`, `funtico-run-store.mjs`, `funtico-daily.mjs`, dan folder `volley` (termasuk `volley/vendor`). Folder `zero60` adalah game lama dan tidak lagi disajikan. Setel `PUBLIC_ORIGIN` ke alamat HTTPS game tanpa path, serta `HOST` dan `PORT` sesuai hosting. Jika menggunakan reverse proxy, teruskan header `Host` asli dan nonaktifkan pencatatan query string untuk halaman game agar token peluncuran tidak terekam.
+Untuk hosting, sertakan `funtico-launch-server.mjs`, `funtico-explorer-server.mjs`, `funtico-run-store.mjs`, `funtico-daily.mjs`, dan folder `volley` (termasuk `volley/vendor`). Sertakan juga `funtico-env.mjs`. Folder `zero60` adalah game lama dan tidak lagi disajikan. Setel `PUBLIC_ORIGIN` ke alamat HTTPS game tanpa path, serta `HOST` dan `PORT` sesuai hosting. Jika menggunakan reverse proxy, teruskan header `Host` asli dan nonaktifkan pencatatan query string untuk halaman game agar token peluncuran tidak terekam.
 
 Setelah URL HTTPS tersedia, gunakan URL tersebut pada **Game Links → Default** di Funtico staging dan buka game dari portal untuk memverifikasi peluncuran dengan akun tester. Uji Practice, lalu masuk Rooms, selesaikan satu run, dan cek hasil. Pastikan juga dua akun di room yang sama mendapat susunan musuh yang sama: server membuat seed dari `EventId`, dan anggapan bahwa `EventId` dipakai bersama oleh pemain satu room belum diverifikasi.
 
@@ -45,3 +45,17 @@ Gameplay utama sekarang real-time (`volley/action.html`, aturan di `volley/actio
 ## Belum ditangani
 
 - Bot pembidik: aturan game terbuka di browser, jadi program bisa mencoba semua sudut. Server hanya menjamin langkah dan skornya sah.
+
+## Produksi (funtico.com)
+
+Pakai layanan Railway terpisah, supaya staging tetap bisa dites.
+
+| Variabel | Isi |
+| --- | --- |
+| `FUNTICO_ENV` | `production` (kosong = staging) |
+| `FUNTICO_PUBLIC_GAME_KEY`, `FUNTICO_PRIVATE_GAME_KEY` | kunci dari portal produksi, bukan kunci staging |
+| `FUNTICO_GAME_SLUG` | bagian akhir alamat game di funtico.com (bawaan `sherwood-rush`) |
+| `PUBLIC_ORIGIN` | alamat HTTPS layanan produksi |
+| `DATA_DIR` | volume permanen milik layanan produksi |
+
+Di portal produksi: impor `campaign_levels.json`, simpan format level, pasang item dan hadiah, isi Store page, lalu Submit for review.

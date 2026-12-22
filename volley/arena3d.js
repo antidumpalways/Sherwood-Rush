@@ -3,6 +3,8 @@
 import * as THREE from "three";
 
 const sim = globalThis.VolleySim;
+const festive = Boolean(globalThis.VolleyFestive?.on);
+const MEADOW = festive ? 0xc3d2e0 : 0x5f7d34;
 const audio = globalThis.VolleyAudio;
 const UNIT = 100;
 const CELL = sim.CELL / UNIT;
@@ -24,7 +26,9 @@ const BOSS_NAMES = { warlord: "THE SHERIFF", warden: "THE BLACK KNIGHT", chief: 
 const ACT_NAMES = ["THE GREENWOOD", "NIGHT FALLS", "BLOOD MOON"];
 // Sky, fog, light from above, light from below, sun colour and strength for each act.
 const ACTS = [
-  { sky: 0x9cc6d8, hemi: [0xfff4dc, 0x4a5a2a, 1.6], sun: [0xffe6b8, 2.4], grass: 0xffffff },
+  festive
+    ? { sky: 0xaabfd8, hemi: [0xeef4ff, 0x5a6a80, 1.25], sun: [0xfff0d8, 1.7], grass: 0xffffff }
+    : { sky: 0x9cc6d8, hemi: [0xfff4dc, 0x4a5a2a, 1.6], sun: [0xffe6b8, 2.4], grass: 0xffffff },
   { sky: 0x1b2440, hemi: [0x8fa6e8, 0x1a2030, 1.1], sun: [0xbcd0ff, 1.3], grass: 0x8a9ab8 },
   { sky: 0x3c1414, hemi: [0xffb09a, 0x3a1010, 1.15], sun: [0xff6a4a, 1.8], grass: 0xc89a88 }
 ];
@@ -76,12 +80,12 @@ function grassTexture() {
   return canvasTexture(COLS * 64, ROWS * 64 + 90, (g, w, h) => {
     for (let row = 0; row * 64 < h; row += 1) {
       for (let col = 0; col < COLS; col += 1) {
-        g.fillStyle = (row + col) % 2 ? "#7c9a45" : "#759340";
+        g.fillStyle = festive ? (row + col) % 2 ? "#dde6ee" : "#d2dde8" : (row + col) % 2 ? "#7c9a45" : "#759340";
         g.fillRect(col * 64, row * 64, 64, 64);
       }
     }
     for (let i = 0; i < 2600; i += 1) {
-      g.strokeStyle = `rgba(${Math.random() > .5 ? "40,70,20" : "190,210,120"},.35)`;
+      g.strokeStyle = `rgba(${festive ? Math.random() > .5 ? "140,165,195" : "255,255,255" : Math.random() > .5 ? "40,70,20" : "190,210,120"},.35)`;
       g.lineWidth = 1.2;
       const x = Math.random() * w;
       const y = Math.random() * h;
@@ -631,7 +635,7 @@ class Arena3D {
     field.rotation.x = -Math.PI / 2;
     field.position.set(0, 0, -ROWS / 2 + .7);
     field.receiveShadow = true;
-    this.meadowLook = toon({ color: 0x5f7d34 });
+    this.meadowLook = toon({ color: MEADOW });
     const meadow = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), this.meadowLook);
     meadow.rotation.x = -Math.PI / 2;
     meadow.position.y = -.02;
@@ -661,7 +665,9 @@ class Arena3D {
     for (let x = -COLS / 2 - 1; x <= COLS / 2 + 1; x += .9) place(x + Math.random() * .3, -ROWS - 1 - Math.random() * 1.5, 1 + Math.random() * .7);
     this.leaves = toon({ color: 0x2f5a2a });
     scene.add(crowd(new THREE.CylinderGeometry(.08, .12, .6, 6), toon({ color: 0x5a3a1c }), trunks, .03));
-    tiers.forEach((list, tier) => scene.add(crowd(new THREE.ConeGeometry(.6 - tier * .14, .8, 7), this.leaves, list, .05)));
+    const snow = toon({ color: 0xf2f7fb });
+    // At Christmas the tree tops carry snow.
+    tiers.forEach((list, tier) => scene.add(crowd(new THREE.ConeGeometry(.6 - tier * .14, .8, 7), festive && tier === 2 ? snow : this.leaves, list, .05)));
 
     // A low fence behind the archer, and torches at both ends of the gate.
     const stakes = [];
@@ -763,10 +769,21 @@ class Arena3D {
     looksAt.position.set(0, .8, -.02);
     looksAt.rotation.y = Math.PI;
     body.add(looksAt);
-    const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
-    hood.rotation.x = -.35;
-    const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06);
-    quill.rotation.z = -.7;
+    if (festive) {
+      // A Santa hat in place of the hood.
+      const red = toon({ color: 0xc0261c });
+      const white = toon({ color: 0xf6f4ee });
+      const cap = part(new THREE.ConeGeometry(.16, .34, 10), red, .03, 1.04, .04);
+      cap.rotation.set(-.3, 0, -.35);
+      const fur = part(new THREE.TorusGeometry(.145, .04, 6, 16), white, 0, .9, 0);
+      fur.rotation.x = Math.PI / 2 - .2;
+      part(new THREE.SphereGeometry(.06, 8, 6), white, .1, 1.2, .1);
+    } else {
+      const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
+      hood.rotation.x = -.35;
+      const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06);
+      quill.rotation.z = -.7;
+    }
     // The cape hangs from the shoulders, so it swings from the top.
     const capeGeometry = new THREE.BoxGeometry(.34, .42, .03);
     capeGeometry.translate(0, -.21, 0);
@@ -1384,7 +1401,7 @@ class Arena3D {
     this.sun.color.copy(mix(from.sun[0], to.sun[0]));
     this.sun.intensity = from.sun[1] + (to.sun[1] - from.sun[1]) * blend;
     this.grass.color.copy(mix(from.grass, to.grass));
-    this.meadowLook.color.copy(mix(0x5f7d34, 0x5f7d34).multiply(new THREE.Color(mix(from.grass, to.grass))));
+    this.meadowLook.color.copy(mix(MEADOW, MEADOW).multiply(new THREE.Color(mix(from.grass, to.grass))));
     // Torches matter at night.
     const glow = (act ? 1 : 0) * blend + ((this.actFrom ?? act) ? 1 : 0) * (1 - blend);
     this.torches.forEach(torch => { torch.light.intensity = glow * 6; });

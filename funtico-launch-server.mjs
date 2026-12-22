@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createExplorerServer } from './funtico-explorer-server.mjs';
+import { funticoSettings } from './funtico-env.mjs';
 
 const sdkUrl = 'https://raw.githubusercontent.com/pillarex/FunticoJSSDK/e39fcc6025f9c89c20f4512cb8d02153ed726673/dist/funtico-sdk.mjs';
 
@@ -8,6 +9,8 @@ try {
   const publicGameKey = process.env.FUNTICO_PUBLIC_GAME_KEY?.trim();
   const privateGameKey = process.env.FUNTICO_PRIVATE_GAME_KEY?.trim();
   if (!publicGameKey || !privateGameKey) throw new Error('Isi FUNTICO_PUBLIC_GAME_KEY dan FUNTICO_PRIVATE_GAME_KEY di proses server.');
+
+  const settings = funticoSettings();
 
   const listenHost = process.env.HOST || '127.0.0.1';
   const listenPort = Number(process.env.PORT || 4174);
@@ -29,7 +32,7 @@ try {
   if (!bundle.ok) throw new Error('SDK download failed');
   const source = Buffer.from(await bundle.arrayBuffer()).toString('base64');
   const { FunticoSDK, FunticoEnvironment } = await import(`data:text/javascript;base64,${source}`);
-  const config = { env: FunticoEnvironment.STAGING, publicGameKey, privateGameKey };
+  const config = { env: settings.production ? FunticoEnvironment.PROD : FunticoEnvironment.STAGING, publicGameKey, privateGameKey };
   await new FunticoSDK().Initialize(config);
 
   const originalFetch = globalThis.fetch;
@@ -40,6 +43,7 @@ try {
   phase = 'membuka server';
   const server = createExplorerServer(null, null, {
     publicOrigin: publicUrl.origin,
+    siteLinks: settings.siteLinks,
     // Keeps room seeds the same across restarts without exposing the key.
     seedSecret: privateGameKey,
     dataDir,
@@ -59,7 +63,7 @@ try {
     server.once('error', reject);
     server.listen(listenPort, listenHost, resolve);
   });
-  console.log(`Sherwood Volley staging siap di ${publicUrl.origin}/`);
+  console.log(`Sherwood Volley ${settings.name} siap di ${publicUrl.origin}/`);
 } catch (error) {
   const detail = phase === 'validasi konfigurasi'
     ? error instanceof TypeError ? 'PUBLIC_ORIGIN tidak valid.' : error.message

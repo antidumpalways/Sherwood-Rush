@@ -1114,6 +1114,11 @@
       }
       const status = await response.json();
       if (status.provisionalRank !== true) throw new Error("Explorer is temporarily unavailable.");
+      // The page ships with staging links; a production server sends its own.
+      if (status.siteLinks) {
+        element("signInLink").href = status.siteLinks.signIn;
+        element("funticoBack").href = status.siteLinks.back;
+      }
       if (status.needsLaunch) {
         if (token) {
           session("");
