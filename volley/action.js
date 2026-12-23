@@ -132,6 +132,7 @@ class ActionArena extends Arena3D {
     this.cursor = null;
     this.tapAim = null;
     this.buildRampart();
+    this.snowLook = new THREE.MeshBasicMaterial({ color: 0xffffff });
     if (globalThis.VolleyFestive?.on) this.decorate();
     // The camera stands a little further back, so the gates under the wall are in view.
     this.look.z = -3.7;
@@ -1427,7 +1428,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
       mesh.position.set(worldX(arrow.x + arrow.vx * blend), flight(arrow.y + arrow.vy * blend), worldZ(arrow.y + arrow.vy * blend));
       mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
-      if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.trailLook, 1, { power: .15, height: .75, size: [.04, .08] });
+      if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.wornLooks.trailStyle === "snow" && Math.random() < .5 ? this.snowLook : this.trailLook, this.wornLooks.trailStyle === "snow" ? 2 : 1, { power: .15, height: .75, size: [.04, .08] });
     }
     // Enemy bolts: dark, with a red tip so they stand out.
     const bolts = new Set(this.game.bolts);

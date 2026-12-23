@@ -20,10 +20,12 @@
 
   // Free Christmas looks, listed only during the season (festive.js runs first). Afterwards the usual look returns.
   if (globalThis.VolleyFestive?.on) ITEMS.push(
-    { id: "cloak_santa", slot: "cloak", name: "Santa's Cloak", season: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff } },
-    { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, colors: { bow: 0xd63a3a } },
-    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0x3d8fe0 } },
-    { id: "banner_holly", slot: "banner", name: "Holly Banner", season: true, colors: { banner: 0x1f6b34 } }
+    { id: "cloak_santa", slot: "cloak", name: "Santa Costume", season: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff }, look: { outfit: "santa" } },
+    { id: "cloak_reindeer", slot: "cloak", name: "Reindeer Costume", season: true, colors: { cloth: 0x8a5a2c, cape: 0x5a3716, quill: 0xe8d2ac }, look: { outfit: "reindeer" } },
+    { id: "cloak_ice", slot: "cloak", name: "Frost Warden", season: true, colors: { cloth: 0x2f86c9, cape: 0xbfe9ff, quill: 0xffffff }, look: { outfit: "ice" } },
+    { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, colors: { bow: 0xd63a3a }, look: { bowStyle: "candy" } },
+    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0x3d8fe0 }, look: { trailStyle: "snow" } },
+    { id: "banner_holly", slot: "banner", name: "Holly Banner", season: true, colors: { banner: 0x1f6b34 }, look: { bannerStyle: "holly" } }
   );
 
   const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
@@ -37,7 +39,8 @@
     }));
   }
 
-  const colors = progress => Object.assign({}, ...Object.values(worn(progress)).map(item => item.colors));
+  // Colours, plus the shape of a look where it has one.
+  const colors = progress => Object.assign({}, ...Object.values(worn(progress)).flatMap(item => [item.colors, item.look ?? {}]));
 
   globalThis.VolleyCosmetics = Object.freeze({ SLOTS, ITEMS, owns, total, worn, colors });
 })();

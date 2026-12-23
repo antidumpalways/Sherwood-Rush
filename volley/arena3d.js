@@ -784,7 +784,7 @@ class Arena3D {
     const feather = toon({ color: 0xc0392b });
     const skin = toon({ color: 0xe2b48a });
     const part = (geometry, material, x, y, z, parent = body) => {
-      const mesh = inked(new THREE.Mesh(geometry, material), .035);
+      const mesh = inked(new THREE.Mesh(geometry, material), festive ? .024 : .035);
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
@@ -793,31 +793,138 @@ class Arena3D {
       const hip = new THREE.Group();
       hip.position.set(side * .085, HIP, 0);
       inner.add(hip);
-      part(new THREE.BoxGeometry(.11, .17, .12), hose, 0, -.08, 0, hip);
+      part(festive ? new THREE.CapsuleGeometry(.062, .09, 6, 16) : new THREE.BoxGeometry(.11, .17, .12), hose, 0, -.08, 0, hip);
       const knee = new THREE.Group();
       knee.position.y = -.16;
       hip.add(knee);
-      part(new THREE.BoxGeometry(.095, .15, .105), brown, 0, -.07, 0, knee);
-      part(new THREE.BoxGeometry(.12, .07, .19), brown, 0, -.14, -.035, knee);
+      part(festive ? new THREE.CapsuleGeometry(.054, .08, 6, 16) : new THREE.BoxGeometry(.095, .15, .105), brown, 0, -.07, 0, knee);
+      const boot = part(festive ? new THREE.CapsuleGeometry(.055, .09, 6, 16).rotateX(Math.PI / 2) : new THREE.BoxGeometry(.12, .07, .19), brown, 0, -.14, -.035, knee);
+      if (festive) boot.scale.set(1.1, .75, 1);
       return { hip, knee };
     });
-    part(new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, .48, 0);
-    part(new THREE.CylinderGeometry(.215, .215, .05, 8), brown, 0, .34, 0);
-    part(new THREE.SphereGeometry(.145, 12, 10), skin, 0, .8, -.02);
+    // A turned profile: rounded shoulders and a flared hem.
+    const profile = points => new THREE.LatheGeometry(new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(28), 32);
+    part(festive ? profile([[.001, .27], [.2, .275], [.232, .31], [.19, .42], [.17, .56], [.155, .66], [.09, .72], [.001, .73]]) : new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, festive ? 0 : .48, 0);
+    part(new THREE.CylinderGeometry(.215, .215, .05, festive ? 32 : 8), brown, 0, .34, 0);
+    part(new THREE.SphereGeometry(.145, festive ? 28 : 12, festive ? 20 : 10), skin, 0, .8, -.02);
     // He looks the way he shoots, down the -z axis.
     const looksAt = face({ mood: -.4, beard: 0x7a4a1c, moustache: 0x7a4a1c });
     looksAt.position.set(0, .8, -.02);
     looksAt.rotation.y = Math.PI;
     body.add(looksAt);
+    const outfits = {};
+    let santaHat = null;
     if (festive) {
-      // A Santa hat in place of the hood.
       const red = toon({ color: 0xc0261c });
       const white = toon({ color: 0xf6f4ee });
-      const cap = part(new THREE.ConeGeometry(.16, .34, 10), red, .03, 1.04, .04);
-      cap.rotation.set(-.3, 0, -.35);
-      const fur = part(new THREE.TorusGeometry(.145, .04, 6, 16), white, 0, .9, 0);
-      fur.rotation.x = Math.PI / 2 - .2;
-      part(new THREE.SphereGeometry(.06, 8, 6), white, .1, 1.2, .1);
+      const dark = toon({ color: 0x1d1a1a });
+      const gold = toon({ color: 0xf0bc3c, emissive: 0x3a2600 });
+      const smooth = (r, material, x, y, z, parent) => part(new THREE.SphereGeometry(r, 24, 18), material, x, y, z, parent);
+      const ring = (r, tube, material, y, parent, z = 0) => {
+        const mesh = part(new THREE.TorusGeometry(r, tube, 14, 40), material, 0, y, z, parent);
+        mesh.rotation.x = Math.PI / 2;
+        return mesh;
+      };
+      // A curved horn or tail that narrows from one radius to another.
+      const taper = (points, from, to, material, parent) => {
+        const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+        const geometry = new THREE.TubeGeometry(curve, 24, 1, 14, false);
+        const position = geometry.attributes.position;
+        const vertex = new THREE.Vector3();
+        for (let index = 0; index < position.count; index += 1) {
+          const along = Math.floor(index / 15) / 24;
+          const middle = curve.getPointAt(along);
+          vertex.fromBufferAttribute(position, index).sub(middle).multiplyScalar(from + (to - from) * along).add(middle);
+          position.setXYZ(index, vertex.x, vertex.y, vertex.z);
+        }
+        geometry.computeVertexNormals();
+        part(geometry, material, 0, 0, 0, parent);
+        const end = curve.getPointAt(1);
+        smooth(to, material, end.x, end.y, end.z, parent);
+      };
+      // A Santa hat in place of the hood: it rises, then flops to one side.
+      santaHat = new THREE.Group();
+      body.add(santaHat);
+      taper([[0, .9, 0], [.01, 1.05, .03], [.08, 1.14, .08], [.18, 1.11, .11], [.23, 1.02, .12]], .14, .03, red, santaHat);
+      ring(.14, .042, white, .905, santaHat).rotation.x = Math.PI / 2 - .2;
+      smooth(.062, white, .24, .98, .12, santaHat);
+
+      // Costumes change the archer's shape; dress() shows the worn one.
+      for (const name of ["santa", "reindeer", "ice"]) {
+        outfits[name] = new THREE.Group();
+        outfits[name].visible = false;
+        body.add(outfits[name]);
+      }
+      // Santa: one soft, scalloped beard, fur trim, a belt and a tied sack.
+      const beard = new THREE.Shape();
+      beard.moveTo(-.135, .07);
+      beard.bezierCurveTo(-.19, -.02, -.15, -.07, -.11, -.08);
+      beard.quadraticCurveTo(-.12, -.15, -.045, -.135);
+      beard.quadraticCurveTo(0, -.22, .045, -.135);
+      beard.quadraticCurveTo(.12, -.15, .11, -.08);
+      beard.bezierCurveTo(.15, -.07, .19, -.02, .135, .07);
+      beard.quadraticCurveTo(.07, .005, 0, .03);
+      beard.quadraticCurveTo(-.07, .005, -.135, .07);
+      part(new THREE.ExtrudeGeometry(beard, { depth: .03, curveSegments: 18, bevelEnabled: true, bevelSize: .016, bevelThickness: .025, bevelSegments: 5 }), white, 0, .735, -.185, outfits.santa);
+      for (const side of [-1, 1]) taper([[0, .762, -.19], [side * .06, .748, -.19], [side * .115, .775, -.15]], .028, .008, white, outfits.santa);
+      ring(.222, .03, white, .29, outfits.santa);
+      ring(.11, .035, white, .69, outfits.santa);
+      ring(.188, .028, dark, .41, outfits.santa);
+      part(new THREE.TorusGeometry(.038, .012, 10, 4), gold, 0, .41, -.215, outfits.santa).rotation.z = Math.PI / 4;
+      const sack = part(profile([[.001, 0], [.13, .02], [.2, .12], [.18, .24], [.08, .31], [.05, .34], [.09, .39]]), toon({ color: 0x9a6234 }), -.2, .39, .31, outfits.santa);
+      sack.rotation.z = .2;
+      ring(.058, .016, gold, .33, sack);
+      const present = (size, color, ribbon, x, y, z, turn) => {
+        const box = new THREE.Group();
+        box.position.set(x, y, z);
+        box.rotation.set(turn, .5, turn);
+        outfits.santa.add(box);
+        const half = size / 2;
+        const square = new THREE.Shape();
+        square.moveTo(-half, -half);
+        for (const [cx, cy, ex, ey] of [[half, -half, half, 0], [half, half, 0, half], [-half, half, -half, 0], [-half, -half, -half, -half]]) square.quadraticCurveTo(cx * 1.12, cy * 1.12, ex, ey);
+        part(new THREE.ExtrudeGeometry(square, { depth: size, bevelEnabled: true, bevelSize: .014, bevelThickness: .014, bevelSegments: 4 }).translate(0, 0, -half), toon({ color }), 0, 0, 0, box);
+        for (const lean of [-1, 1]) part(new THREE.TorusGeometry(size * .22, .012, 8, 18), ribbon, lean * size * .2, half + .03, 0, box).rotation.z = lean * .5;
+      };
+      present(.12, 0x22703c, gold, -.28, .8, .33, .25);
+      present(.1, 0xd8261c, white, -.13, .79, .35, -.2);
+
+      // Reindeer: tapered antlers, a soft hood with ears, a glowing nose.
+      const hide = toon({ color: 0x8a5a2c });
+      const horn = toon({ color: 0xe8d2ac });
+      part(new THREE.SphereGeometry(.162, 28, 18, 0, Math.PI * 2, 0, Math.PI * .52), hide, 0, .835, .01, outfits.reindeer).rotation.x = .35;
+      for (const side of [-1, 1]) {
+        const at = points => points.map(([x, y, z = .03]) => [x * side, y, z]);
+        taper(at([[.07, .96], [.15, 1.07], [.18, 1.21], [.25, 1.33]]), .038, .018, horn, outfits.reindeer);
+        taper(at([[.15, 1.09], [.25, 1.13], [.33, 1.23]]), .027, .014, horn, outfits.reindeer);
+        taper(at([[.18, 1.21], [.12, 1.27], [.1, 1.35]]), .023, .013, horn, outfits.reindeer);
+        taper(at([[.11, .93], [.2, .97], [.27, .93]]), .05, .012, hide, outfits.reindeer);
+      }
+      smooth(.042, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), 0, .79, -.18, outfits.reindeer);
+      ring(.125, .052, horn, .695, outfits.reindeer);
+      taper([[0, .38, .19], [0, .4, .27], [0, .46, .3]], .065, .025, white, outfits.reindeer);
+
+      // Frost warden: a slender ice crown, shoulder shards and a frosted collar.
+      const ice = toon({ color: 0xbfeaff, emissive: 0x1f5c80 });
+      const spindle = profile([[.001, 0], [.55, .1], [1, .3], [.62, .65], [.001, 1]]);
+      const shard = (width, height, x, y, z, tiltX, tiltZ) => {
+        const geometry = spindle.clone().scale(width, height, width);
+        const mesh = part(geometry, ice, x, y, z, outfits.ice);
+        mesh.rotation.set(tiltX, 0, tiltZ);
+      };
+      ring(.138, .026, ice, .925, outfits.ice);
+      for (let index = 0; index < 9; index += 1) {
+        const angle = index / 9 * Math.PI * 2;
+        const tall = index % 2 ? .11 : .17;
+        shard(.028, index === 0 ? .2 : tall, Math.sin(angle) * .135, .93, Math.cos(angle) * .135, Math.cos(angle) * .3, -Math.sin(angle) * .3);
+      }
+      for (const side of [-1, 1]) {
+        smooth(.085, ice, side * .17, .665, .02, outfits.ice).scale.set(1.15, .6, 1);
+        shard(.045, .22, side * .2, .68, .04, .1, -side * .65);
+        shard(.032, .17, side * .25, .65, .07, .2, -side * 1.15);
+        shard(.028, .15, side * .15, .7, .1, .55, -side * .25);
+      }
+      ring(.12, .032, ice, .7, outfits.ice);
     } else {
       const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
       hood.rotation.x = -.35;
@@ -825,15 +932,25 @@ class Arena3D {
       quill.rotation.z = -.7;
     }
     // The cape hangs from the shoulders, so it swings from the top.
-    const capeGeometry = new THREE.BoxGeometry(.34, .42, .03);
+    let capeGeometry = new THREE.BoxGeometry(.34, .42, .03);
     capeGeometry.translate(0, -.21, 0);
+    if (festive) {
+      // A draped cloak with a scalloped hem.
+      const drape = new THREE.Shape();
+      drape.moveTo(-.11, 0);
+      drape.lineTo(.11, 0);
+      drape.bezierCurveTo(.16, -.14, .19, -.28, .2, -.41);
+      for (let fold = 2; fold >= -2; fold -= 1) drape.quadraticCurveTo(fold * .08, -.49, fold * .08 - .04, -.42);
+      drape.bezierCurveTo(-.19, -.28, -.16, -.14, -.11, 0);
+      capeGeometry = new THREE.ExtrudeGeometry(drape, { depth: .02, curveSegments: 14, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 3 });
+    }
     const cape = part(capeGeometry, capeCloth, 0, .72, .17);
-    const quiver = part(new THREE.CylinderGeometry(.06, .06, .36, 6), brown, .1, .6, .2);
+    const quiver = part(new THREE.CylinderGeometry(.06, .05, .36, festive ? 20 : 6), brown, .1, .6, .2);
     quiver.rotation.z = -.4;
     // One arm bone: a box one unit long that is stretched between two joints.
-    const boneGeometry = new THREE.BoxGeometry(.085, .085, 1);
+    const boneGeometry = festive ? new THREE.LatheGeometry([[.001, -.56], [.034, -.5], [.048, -.36], [.048, .36], [.034, .5], [.001, .56]].map(([x, y]) => new THREE.Vector2(x, y)), 16).rotateX(Math.PI / 2) : new THREE.BoxGeometry(.085, .085, 1);
     const bone = material => part(boneGeometry, material, 0, 0, 0);
-    const hand = () => part(new THREE.SphereGeometry(.055, 8, 6), skin, 0, 0, 0);
+    const hand = () => part(new THREE.SphereGeometry(.055, festive ? 16 : 8, festive ? 12 : 6), skin, 0, 0, 0);
     const bowArm = { upper: bone(green), fore: bone(brown), hand: hand() };
     const drawArm = { upper: bone(green), fore: bone(brown), hand: hand() };
     // Two limbs that turn at the grip, so the bow bends as it is drawn.
@@ -842,10 +959,33 @@ class Arena3D {
       limb.position.set(0, .62, GRIP);
       const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .13, .005], [0, .25, .05], [0, .34, .14]]
         .map(([x, y, z]) => new THREE.Vector3(x, y * side, z)));
-      part(new THREE.TubeGeometry(curve, 10, .024, 6), bowWood, 0, 0, 0, limb);
+      part(new THREE.TubeGeometry(curve, festive ? 32 : 10, .024, festive ? 12 : 6), bowWood, 0, 0, 0, limb);
       body.add(limb);
       return limb;
     });
+    // Candy cane stripes and hooked ends, shown only for that bow.
+    const stripes = [];
+    if (festive) {
+      const white = toon({ color: 0xfbf8f0 });
+      limbs.forEach((limb, index) => {
+        const side = index ? -1 : 1;
+        const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .13, .005], [0, .25, .05], [0, .34, .14]].map(([x, y, z]) => new THREE.Vector3(x, y * side, z)));
+        const group = new THREE.Group();
+        for (let step = 1; step <= 6; step += 1) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(.028, .013, 6, 12), white);
+          ring.position.copy(curve.getPoint(step / 7));
+          ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(step / 7).normalize());
+          group.add(ring);
+        }
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(.055, .022, 8, 14, Math.PI * 1.25), white);
+        hook.position.set(0, .375 * side, .11);
+        hook.rotation.set(0, Math.PI / 2, side > 0 ? 0 : Math.PI);
+        group.add(hook);
+        group.visible = false;
+        limb.add(group);
+        stripes.push(group);
+      });
+    }
     part(new THREE.CylinderGeometry(.035, .035, .1, 8), brown, 0, .62, GRIP);
     const stringGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
     const string = new THREE.Line(stringGeometry, new THREE.LineBasicMaterial({ color: 0xf6ecd2 }));
@@ -864,6 +1004,7 @@ class Arena3D {
     this.scene.add(archer);
     this.archer = { root: archer, tumbler, body, legs, bowArm, drawArm, limbs, stringGeometry, cape, nocked };
     this.wardrobe = { cloth: green, cape: capeCloth, quill: feather, bow: bowWood };
+    this.costume = { outfits, santaHat, stripes };
     this.poseArcher({});
   }
 
@@ -919,6 +1060,11 @@ class Arena3D {
   // Puts the worn looks on the archer and the wall. Colours only, so no rule changes.
   dress(colors) {
     this.trailLook.color.setHex(colors.trail ?? 0xff8a2a);
+    const { outfits, santaHat, stripes } = this.costume;
+    for (const [name, group] of Object.entries(outfits)) group.visible = colors.outfit === name;
+    // Antlers and the ice crown take the hat's place.
+    if (santaHat) santaHat.visible = colors.outfit !== "reindeer" && colors.outfit !== "ice";
+    for (const group of stripes) group.visible = colors.bowStyle === "candy";
     for (const [part, material] of Object.entries(this.wardrobe)) if (colors[part] !== undefined) material.color.setHex(colors[part]);
     if (this.banners) this.scene.remove(this.banners);
     this.banners = null;
@@ -935,6 +1081,22 @@ class Arena3D {
       const mark = new THREE.Mesh(new THREE.CircleGeometry(.1, 5), gold);
       mark.position.set(flag.position.x, 1.22, 1.14);
       this.banners.add(pole, flag, mark);
+      if (colors.bannerStyle !== "holly") continue;
+      // A wreath with berries on the pole, and a star on top.
+      const leaf = toon({ color: 0x2f8a45 });
+      const berry = toon({ color: 0xd8261c });
+      const wreath = inked(new THREE.Mesh(new THREE.TorusGeometry(.19, .065, 8, 18), leaf), .025);
+      wreath.position.set(x, .62, 1.18);
+      this.banners.add(wreath);
+      for (let index = 0; index < 6; index += 1) {
+        const angle = index / 6 * Math.PI * 2;
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(.04, 8, 6), berry);
+        dot.position.set(x + Math.cos(angle) * .19, .62 + Math.sin(angle) * .19, 1.25);
+        this.banners.add(dot);
+      }
+      const star = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.1), gold), .02);
+      star.position.set(x, 1.58, 1.12);
+      this.banners.add(star);
     }
     this.scene.add(this.banners);
   }
