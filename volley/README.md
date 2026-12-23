@@ -1,4 +1,4 @@
-# Sherwood Rush
+# Sherwood Ambush
 
 Game bidik-pantul bergiliran, dirender dengan Phaser 3.90.0. Tanpa timer: giliran berjalan saat pemain menembak.
 

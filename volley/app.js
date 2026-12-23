@@ -1289,7 +1289,7 @@
       if (!view) {
         showLobbyStatus("This run is already closed.");
       } else if (view.rules !== (view.kind === "action" ? globalThis.ActionSim.RULES : sim.RULES)) {
-        showLobbyStatus("The game was updated. Reopen Sherwood Rush from Funtico; your run is saved.");
+        showLobbyStatus("The game was updated. Reopen Sherwood Ambush from Funtico; your run is saved.");
       } else if (action === "resume" && !view.over) {
         resumed = view;
       } else {

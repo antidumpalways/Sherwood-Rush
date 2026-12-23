@@ -71,7 +71,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
 const actions = ['shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
-const updatedMessage = 'The game was updated. Reopen Sherwood Rush from Funtico; your run is saved.';
+const updatedMessage = 'The game was updated. Reopen Sherwood Ambush from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
 function holdMessage(hold) {
@@ -229,7 +229,7 @@ export function createExplorerServer(sdk, playerId, {
     }
     // Checked before anything is charged.
     if (entry.rules !== sim.RULES) {
-      return sendJson(response, 409, { error: 'The game was updated. Reopen Sherwood Rush from Funtico.', outdated: true });
+      return sendJson(response, 409, { error: 'The game was updated. Reopen Sherwood Ambush from Funtico.', outdated: true });
     }
     const key = String(playerId);
     if (joining.has(key) || submitting.has(key)) return sendJson(response, 409, { error: 'Another room request is still in progress.' });
@@ -320,7 +320,7 @@ export function createExplorerServer(sdk, playerId, {
       try {
         const body = await readJson(request, 16_384);
         if (typeof body?.token !== 'string' || !body.token) {
-          return sendJson(response, 400, { error: 'Open Sherwood Rush from Funtico to start a player session.' });
+          return sendJson(response, 400, { error: 'Open Sherwood Ambush from Funtico to start a player session.' });
         }
         const player = await authenticate(body.token);
         // The newest launch takes over. An older tab can no longer act for this player.
@@ -333,7 +333,7 @@ export function createExplorerServer(sdk, playerId, {
         return sendJson(response, 200, { sessionKey });
       } catch (error) {
         log('sign in', error);
-        return sendJson(response, 401, { error: 'Funtico sign-in failed. Reopen Sherwood Rush from Funtico.' });
+        return sendJson(response, 401, { error: 'Funtico sign-in failed. Reopen Sherwood Ambush from Funtico.' });
       } finally {
         launchesInFlight--;
       }
@@ -342,7 +342,7 @@ export function createExplorerServer(sdk, playerId, {
     const sessionKey = request.headers.authorization?.match(/^Bearer ([a-f\d-]{36})$/i)?.[1];
     const player = authenticate ? sessions.get(sessionKey) : localPlayer;
     if (!player) {
-      return sendJson(response, 401, { error: 'Your session ended, or the game was opened somewhere else. Reopen Sherwood Rush from Funtico; your run is saved.' });
+      return sendJson(response, 401, { error: 'Your session ended, or the game was opened somewhere else. Reopen Sherwood Ambush from Funtico; your run is saved.' });
     }
     if (authenticate) {
       sessions.delete(sessionKey);

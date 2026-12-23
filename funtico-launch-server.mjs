@@ -81,7 +81,7 @@ try {
     server.once('error', reject);
     server.listen(listenPort, listenHost, resolve);
   });
-  console.log(`Sherwood Rush ${settings.name} siap di ${publicUrl.origin}/`);
+  console.log(`Sherwood Ambush ${settings.name} siap di ${publicUrl.origin}/`);
 } catch (error) {
   const detail = phase === 'validasi konfigurasi'
     ? error instanceof TypeError ? 'PUBLIC_ORIGIN tidak valid.' : error.message
