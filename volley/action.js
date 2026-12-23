@@ -313,36 +313,120 @@ class ActionArena extends Arena3D {
   // pays a few Silver Arrows. It reads the archer's place but never touches the rules or the score.
   makeSleigh() {
     const group = new THREE.Group();
-    const look = color => toon({ color });
-    const red = look(0xc0261c), gold = look(0xe0b040), white = look(0xf6f4ee), brown = look(0x7a4a22), skin = look(0xe2b48a);
-    const add = (geometry, material, x, y, z, parent = group) => {
-      const mesh = inked(new THREE.Mesh(geometry, material), .03);
+    const look = (color, extra) => toon({ color, ...extra });
+    const red = look(0xc92a20), deep = look(0x8f1a14), gold = look(0xf0bc3c, { emissive: 0x3a2600 }), white = look(0xfbf8f0);
+    const fur = look(0x9a6234), cream = look(0xe8d2ac), dark = look(0x3b2616), skin = look(0xeab88c), black = look(0x1d1a1a), green = look(0x22703c);
+    const nose = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+    const add = (geometry, material, x, y, z, parent = group, line = .022) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      if (line) inked(mesh, line);
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
     };
-    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    const ball = r => new THREE.SphereGeometry(r, 10, 8);
-    add(box(.9, .3, .46), red, 0, 0, 0);
-    add(box(.12, .34, .46), red, -.45, .26, 0);
-    for (const z of [-.2, .2]) add(box(1.1, .05, .05), gold, .05, -.25, z);
-    add(ball(.19), red, -.05, .32, 0);
-    add(ball(.12), skin, -.01, .57, 0);
-    add(ball(.09), white, .07, .5, 0);
-    add(new THREE.ConeGeometry(.11, .24, 8), red, -.03, .73, 0).rotation.z = .4;
-    add(ball(.045), white, -.1, .84, 0);
-    add(ball(.2), brown, -.32, .34, 0);
-    for (const [index, x] of [1.05, 1.75].entries()) {
-      add(box(.42, .22, .2), brown, x, .02, 0);
-      add(box(.18, .18, .17), brown, x + .26, .2, 0);
-      for (const leg of [-.14, .14]) add(box(.06, .24, .06), brown, x + leg, -.18, 0);
-      for (const z of [-.07, .07]) add(box(.04, .2, .03), gold, x + .24, .38, z);
-      if (index === 1) add(ball(.05), new THREE.MeshBasicMaterial({ color: 0xff2a1a }), x + .38, .19, 0);
+    const ball = r => new THREE.SphereGeometry(r, 16, 12);
+    const pill = (r, length) => new THREE.CapsuleGeometry(r, length, 6, 14);
+    const tube = (points, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 32, r, 8, false);
+
+    // The body is one curved side profile, pushed out to a width.
+    const side = new THREE.Shape();
+    side.moveTo(-.55, .46);
+    side.bezierCurveTo(-.4, .52, -.34, .2, -.16, .12);
+    side.bezierCurveTo(.06, .02, .24, .06, .34, .24);
+    side.bezierCurveTo(.4, .36, .52, .32, .5, .2);
+    side.bezierCurveTo(.5, -.06, .34, -.16, .12, -.16);
+    side.lineTo(-.34, -.16);
+    side.bezierCurveTo(-.6, -.14, -.66, .26, -.55, .46);
+    const body = new THREE.ExtrudeGeometry(side, { depth: .4, curveSegments: 20, bevelEnabled: true, bevelSize: .025, bevelThickness: .03, bevelSegments: 3 });
+    body.translate(0, 0, -.2);
+    add(body, red, 0, 0, 0);
+    for (const z of [-.235, .235]) {
+      add(tube([[-.55, .47, z], [-.36, .34, z], [-.16, .13, z], [.14, .07, z], [.34, .25, z], [.46, .33, z]], .022), gold, 0, 0, 0, group, 0);
+      add(tube([[-.62, -.3, z], [-.2, -.34, z], [.3, -.34, z], [.6, -.28, z], [.68, -.12, z], [.57, -.07, z]], .026), gold, 0, 0, 0, group, .012);
+      for (const x of [-.3, .24]) add(tube([[x, -.33, z], [x + .04, -.15, z * .85]], .018), gold, 0, 0, 0, group, 0);
     }
-    add(box(1.3, .02, .02), gold, .85, .08, 0);
+    // The sack and the presents peeking out of it.
+    add(ball(.2), fur, -.36, .3, 0).scale.set(1, 1.15, 1);
+    add(new THREE.BoxGeometry(.14, .14, .14), green, -.42, .53, .06).rotation.set(.3, .5, .25);
+    add(new THREE.BoxGeometry(.12, .12, .12), gold, -.27, .51, -.07).rotation.set(-.2, .2, -.3);
+
+    // Santa.
+    const santa = new THREE.Group();
+    santa.position.set(-.02, .2, 0);
+    group.add(santa);
+    add(ball(.19), red, 0, .1, 0, santa).scale.set(1, 1.12, 1);
+    add(new THREE.TorusGeometry(.17, .028, 8, 24), black, 0, .07, 0, santa, 0).rotation.x = Math.PI / 2;
+    add(new THREE.BoxGeometry(.05, .06, .06), gold, .18, .07, 0, santa, 0);
+    add(ball(.125), skin, .03, .39, 0, santa);
+    for (const [x, y, z, r] of [[.11, .31, 0, .075], [.08, .33, .075, .06], [.08, .33, -.075, .06], [.11, .24, 0, .055]]) add(ball(r), white, x, y, z, santa, .012);
+    add(ball(.026), look(0xe0705a), .165, .39, 0, santa, 0);
+    for (const z of [-.045, .045]) add(ball(.017), black, .14, .43, z, santa, 0);
+    add(new THREE.TorusGeometry(.115, .033, 8, 24), white, .02, .47, 0, santa, .01).rotation.x = Math.PI / 2;
+    const cap = add(tube([[.02, .48, 0], [-.02, .62, 0], [-.11, .66, 0], [-.2, .59, 0]], .05), red, 0, 0, 0, santa);
+    add(ball(.055), white, -.215, .57, 0, santa, .012);
+    add(ball(.09), red, .02, .52, 0, santa, 0);
+    const wave = new THREE.Group();
+    wave.position.set(0, .22, .17);
+    santa.add(wave);
+    add(pill(.05, .16), red, 0, .1, .02, wave);
+    add(ball(.055), black, 0, .24, .02, wave);
+    add(pill(.048, .16), red, .14, .13, -.15, santa).rotation.z = -1.2;
+
+    // Two reindeer, each with legs that gallop.
+    const deer = [1.12, 1.95].map((x, index) => {
+      const animal = new THREE.Group();
+      animal.position.set(x, 0, 0);
+      group.add(animal);
+      add(pill(.13, .25), fur, 0, .02, 0, animal).rotation.z = Math.PI / 2;
+      add(ball(.085), cream, .16, -.02, 0, animal, 0).scale.set(1, 1.2, 1.25);
+      add(pill(.065, .16), fur, .24, .15, 0, animal).rotation.z = -.6;
+      const head = new THREE.Group();
+      head.position.set(.33, .28, 0);
+      animal.add(head);
+      add(ball(.095), fur, 0, 0, 0, head);
+      add(pill(.052, .07), cream, .09, -.035, 0, head).rotation.z = Math.PI / 2 - .2;
+      add(ball(index ? .042 : .032), index ? nose : dark, .17, -.05, 0, head, 0);
+      for (const z of [-.06, .06]) {
+        add(ball(.016), black, .06, .03, z * 1.05, head, 0);
+        add(new THREE.ConeGeometry(.03, .09, 8), fur, -.04, .08, z * 1.6, head, .008).rotation.x = z * 9;
+        add(tube([[0, .07, z], [-.04, .17, z * 1.6], [-.02, .27, z * 2.2]], .015), cream, 0, 0, 0, head, .006);
+        add(tube([[-.035, .16, z * 1.55], [.05, .21, z * 2]], .012), cream, 0, 0, 0, head, 0);
+      }
+      add(ball(.04), white, -.25, .08, 0, animal, 0);
+      add(new THREE.TorusGeometry(.085, .018, 8, 20), green, .24, .14, 0, animal, 0).rotation.set(Math.PI / 2, .6, 0);
+      add(ball(.028), gold, .31, .08, 0, animal, 0);
+      const legs = [[.15, .08], [.15, -.08], [-.15, .08], [-.15, -.08]].map(([lx, lz]) => {
+        const leg = new THREE.Group();
+        leg.position.set(lx, -.05, lz);
+        animal.add(leg);
+        add(pill(.03, .2), fur, 0, -.12, 0, leg, .012);
+        add(ball(.036), dark, 0, -.25, 0, leg, 0);
+        return leg;
+      });
+      return { animal, head, legs };
+    });
+    for (const z of [-.12, .12]) add(tube([[.42, .25, z], [.8, .05, z], [1.4, .1, z], [1.75, .06, z], [2.18, .2, z]], .011), dark, 0, 0, 0, group, 0);
+
+    group.userData = { deer, santa, wave, cap };
     group.visible = false;
     this.scene.add(group);
     return group;
+  }
+
+  // Gallop, bob and a wave, so the flight looks alive.
+  animateSleigh(time) {
+    const { deer, santa, wave } = this.sleigh.userData;
+    deer.forEach(({ animal, head, legs }, index) => {
+      const beat = time / 110 - index * 1.4;
+      animal.position.y = Math.sin(beat) * .07;
+      animal.rotation.z = Math.cos(beat) * .09;
+      head.rotation.z = -Math.cos(beat) * .14;
+      legs.forEach((leg, i) => { leg.rotation.z = Math.sin(beat + (i < 2 ? 0 : Math.PI) + (i % 2) * .5) * .75; });
+    });
+    santa.rotation.z = Math.sin(time / 230) * .05;
+    santa.position.y = .2 + Math.sin(time / 110) * .015;
+    wave.rotation.x = .25 + Math.sin(time / 130) * .45;
+    this.sleigh.rotation.z = Math.cos(time / 350) * .07;
   }
 
   makeGift() {
@@ -379,13 +463,16 @@ class ActionArena extends Arena3D {
       flight.time += delta;
       const t = flight.time / 8000;
       this.sleigh.visible = true;
-      this.sleigh.position.set(-7 + t * 14, 1.7 + Math.sin(flight.time / 350) * .12, worldZ(330));
+      this.sleigh.position.set(-7.6 + t * 14, 1.7 + Math.sin(flight.time / 350) * .12, worldZ(330));
       if (!flight.dropped && this.sleigh.position.x >= worldX(flight.x)) {
         flight.dropped = true;
         this.giftsLeft -= 1;
         if (this.gift) this.scene.remove(this.gift.mesh);
         this.gift = { mesh: this.makeGift(), x: flight.x, y: 545, age: 0, from: this.sleigh.position.clone() };
       }
+      this.animateSleigh(flight.time);
+      // A trail of gold dust behind the runners.
+      if (Math.random() < delta / 45) this.burst(this.sleigh.position.x - .7, this.sleigh.position.z, this.goldLook, 1, { power: .12, height: this.sleigh.position.y - .25, size: [.025, .055] });
       if (t >= 1) {
         this.flight = null;
         this.sleigh.visible = false;

@@ -497,24 +497,41 @@ function soldier(block) {
     }
   });
   if (bowstring) setBowstring(bowstring, 0);
-  // At Christmas the common raiders are snowmen: same spear, same threat stand, stick arms.
-  if (festive && type === "raider") {
-    for (const child of figure.children) if (!arms.includes(child)) child.visible = false;
-    for (const arm of arms) arm.traverse(child => { if (child.isMesh && child.material === cloth) child.material = k.wood; });
+  // At Christmas every enemy is a snowman. It keeps its weapons, armour and headgear, so each kind still reads.
+  if (festive) {
+    const face_ = figure.children.filter(child => child.isGroup && !arms.includes(child) && !legs.includes(child));
+    for (const child of [torso, tabard, ...legs, ...face_]) child.visible = false;
+    for (const child of figure.children) if (child.isMesh && [k.head, k.belt, k.hood].includes(child.geometry) && child.material !== k.gold) child.visible = false;
     const snow = toon({ color: 0xf4f9ff });
     const carrot = toon({ color: 0xf07c1e });
-    const ball = (radius, y) => add(part(new THREE.SphereGeometry(radius, 14, 10), snow, 0, y, 0));
+    const bark = toon({ color: 0x6b4423 });
+    const ball = (radius, y) => add(part(new THREE.SphereGeometry(radius, 16, 12), snow, 0, y, 0));
     ball(.25, .25);
     ball(.19, .56);
     ball(.15, .84);
-    for (const x of [-.055, .055]) add(part(new THREE.SphereGeometry(.024, 6, 6), k.black, x, .88, .14));
-    add(part(new THREE.ConeGeometry(.032, .15, 7), carrot, 0, .83, .2)).rotation.x = Math.PI / 2;
-    for (const y of [.62, .52]) add(part(new THREE.SphereGeometry(.022, 6, 6), k.black, 0, y, .19));
-    const scarf = add(part(k.chain, k.red, 0, .72, 0));
+    for (const x of [-.055, .055]) add(part(new THREE.SphereGeometry(.024, 8, 6), k.black, x, .88, .135));
+    add(part(new THREE.ConeGeometry(.032, .15, 8), carrot, 0, .83, .2)).rotation.x = Math.PI / 2;
+    for (const x of [-.05, -.017, .017, .05]) add(part(new THREE.SphereGeometry(.011, 6, 6), k.black, x, .775 + Math.abs(x) * .3, .138));
+    for (const y of [.62, .52, .3]) add(part(new THREE.SphereGeometry(.022, 8, 6), k.black, 0, y, y > .4 ? .188 : .248));
+    // The scarf wears the uniform colour of the kind.
+    const scarf = add(part(k.chain, cloth, 0, .71, 0));
     scarf.rotation.x = Math.PI / 2;
-    scarf.scale.set(1.05, 1.05, 2.4);
-    add(part(k.brim, k.black, 0, .96, 0)).scale.setScalar(.85);
-    add(part(k.hatCrown, k.black, 0, 1.04, 0));
+    scarf.scale.set(1.08, 1.08, 2.4);
+    const tail = add(part(new THREE.BoxGeometry(.07, .17, .03), cloth, .09, .62, .17));
+    tail.rotation.z = .22;
+    // Stick arms with twig fingers, on the same joints so every swing and draw still works.
+    const stick = (parent, length, x, y, tilt) => {
+      const twig = part(new THREE.CylinderGeometry(.014, .022, length, 6), bark, x, y, 0);
+      twig.rotation.z = tilt;
+      parent.add(twig);
+    };
+    arms.forEach((arm, index) => {
+      const elbow = elbows[index];
+      for (const flesh of [arm.children[0], elbow.children[0], elbow.children[1]]) flesh.visible = false;
+      stick(arm, .18, 0, -.075, 0);
+      stick(elbow, .17, 0, -.075, 0);
+      for (const side of [-1, 0, 1]) stick(elbow, .08, side * .028, -.185, side * .7);
+    });
   }
   // Headgear, which can fly off when its wearer falls.
   const hats = figure.children.filter(child => child.isMesh && child.position.y >= .9);
