@@ -1,4 +1,4 @@
-# Sherwood Volley — build uji Funtico
+# Sherwood Rush — build uji Funtico
 
 Build ini memakai Funtico staging. Dari Funtico, game menerima `?token=...` sesuai contoh Raw JS SDK. Server menukar token itu dengan sesi pemain dan browser langsung membersihkan token dari bilah alamat. Practice tetap tersedia saat game dibuka tanpa token. Untuk kembali ke Explorer setelah reload, buka lagi game dari Funtico.
 
@@ -27,7 +27,7 @@ Gameplay utama sekarang real-time (`volley/action.html`, aturan di `volley/actio
 
 ## Langkah uji Rooms
 
-1. Masuk ke akun tester di `https://staging.funtico.com`, buka halaman game, pastikan pesan "Open Sherwood Volley from Funtico" **tidak** muncul.
+1. Masuk ke akun tester di `https://staging.funtico.com`, buka halaman game, pastikan pesan "Open Sherwood Rush from Funtico" **tidak** muncul.
 2. Rooms → Explorer → room gratis → Enter. Lakukan 2–3 tembakan.
 3. Muat ulang halaman, buka lagi game: kartu "Unfinished room" harus muncul. Resume.
 4. Selesaikan run (atau End & Submit Score). Catat pesan dan peringkat yang muncul.

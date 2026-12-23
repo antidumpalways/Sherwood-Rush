@@ -1848,7 +1848,7 @@ async function loadRun() {
     : (await request("run", {})).run;
   if (!view) throw Object.assign(new Error("This run is already closed."), { fromServer: true });
   if (view.kind !== "action") throw Object.assign(new Error("This run belongs to the classic game. Finish it from the lobby."), { fromServer: true });
-  if (view.rules !== game.RULES) throw Object.assign(new Error("The game was updated. Reopen Sherwood Volley from Funtico; your run is saved."), { fromServer: true });
+  if (view.rules !== game.RULES) throw Object.assign(new Error("The game was updated. Reopen Sherwood Rush from Funtico; your run is saved."), { fromServer: true });
   online.runId = view.runId;
   online.sync = { tick: view.state.tick, sent: 0 };
   arena.newRun(view.state);
@@ -2047,7 +2047,7 @@ if (mode === "practice") {
   element("help").textContent = "Loading your run…";
   arena.onOver = () => void finishOnline();
   if (!sessionKey()) {
-    stopWith("Open from Funtico", "Open Sherwood Volley from Funtico to play Daily and Rooms. Practice is free from the lobby.");
+    stopWith("Open from Funtico", "Open Sherwood Rush from Funtico to play Daily and Rooms. Practice is free from the lobby.");
   } else {
     loadRun().then(view => {
       element("help").textContent = helpText();

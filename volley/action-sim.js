@@ -1,4 +1,4 @@
-// Sherwood Volley, real-time game: the rules only. Nothing here draws.
+// Sherwood Rush, real-time game: the rules only. Nothing here draws.
 // The game runs in fixed ticks (60 per second) from a seed and the player's inputs,
 // so the same inputs always give the same run and a server can check it later.
 (() => {

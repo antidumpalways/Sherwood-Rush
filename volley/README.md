@@ -1,4 +1,4 @@
-# Sherwood Volley
+# Sherwood Rush
 
 Game bidik-pantul bergiliran, dirender dengan Phaser 3.90.0. Tanpa timer: giliran berjalan saat pemain menembak.
 
