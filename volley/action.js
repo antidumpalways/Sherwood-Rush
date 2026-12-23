@@ -11,6 +11,8 @@ const GAIT_RATE = { runner: 1.45, armored: .72, shield: .85, keg: 1.1, shaman: .
 // What a boss shouts when he drops below half health, and the colour of each wind-up.
 const PHASE_CRY = { warlord: "THE SHERIFF IS FURIOUS", warden: "THE BLACK KNIGHT RAGES", chief: "SIR GUY SHOWS NO MERCY" };
 const TELL = { volley: 0xff3b25, rain: 0xffa030, sweep: 0xffa030, muster: 0x8dffc4, summon: 0x8dffc4, ring: 0xb266ff, spiral: 0xb266ff, mirror: 0xb266ff, charge: 0xff3b25, throw: 0x66ccff, leap: 0xffe066 };
+// The pale rings get darker colours on snow.
+if (globalThis.VolleyFestive?.on) Object.assign(TELL, { muster: 0x0b7a48, summon: 0x0b7a48, throw: 0x1668b0, leap: 0xb07800 });
 const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", boss: "boss" };
 const PROGRESS_KEY = "sherwood-volley-progress";
 
@@ -1234,7 +1236,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
       mesh.position.set(worldX(arrow.x + arrow.vx * blend), flight(arrow.y + arrow.vy * blend), worldZ(arrow.y + arrow.vy * blend));
       mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
-      if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.flameLook, 1, { power: .15, height: .75, size: [.04, .08] });
+      if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.trailLook, 1, { power: .15, height: .75, size: [.04, .08] });
     }
     // Enemy bolts: dark, with a red tip so they stand out.
     const bolts = new Set(this.game.bolts);

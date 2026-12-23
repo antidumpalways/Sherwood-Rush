@@ -22,7 +22,7 @@
   if (globalThis.VolleyFestive?.on) ITEMS.push(
     { id: "cloak_santa", slot: "cloak", name: "Santa's Cloak", season: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff } },
     { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, colors: { bow: 0xd63a3a } },
-    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0xbfe6ff } },
+    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0x3d8fe0 } },
     { id: "banner_holly", slot: "banner", name: "Holly Banner", season: true, colors: { banner: 0x1f6b34 } }
   );
 

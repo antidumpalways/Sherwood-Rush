@@ -710,7 +710,11 @@ class Arena3D {
     this.buildArcher();
     this.buildGuide();
     this.chip = new THREE.BoxGeometry(1, 1, 1);
-    this.shaft = { arrow: toon({ color: 0xd8c39a }), "arrow-gold": toon({ color: 0xffd35c, emissive: 0x6a4a00 }), "arrow-fire": toon({ color: 0xff8a2a, emissive: 0x7a2a00 }), "arrow-pierce": toon({ color: 0x9ceeff, emissive: 0x104a6a }) };
+    // On snow the pale shafts vanish, so the holidays use darker ones.
+    const [wood, gold, fire, pierce] = festive ? [0x5a3a1e, 0xc47f00, 0xd9480f, 0x0f6fa8] : [0xd8c39a, 0xffd35c, 0xff8a2a, 0x9ceeff];
+    this.shaft = { arrow: toon({ color: wood }), "arrow-gold": toon({ color: gold, emissive: festive ? 0x2a1c00 : 0x6a4a00 }), "arrow-fire": toon({ color: fire, emissive: festive ? 0x3a1400 : 0x7a2a00 }), "arrow-pierce": toon({ color: pierce, emissive: festive ? 0x00202f : 0x104a6a }) };
+    // The worn arrow trail; real fire keeps its own colour.
+    this.trailLook = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
     this.head = toon({ color: 0x8a949c });
     this.feather = toon({ color: 0xc0392b });
     this.sparkLook = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
@@ -878,6 +882,7 @@ class Arena3D {
 
   // Puts the worn looks on the archer and the wall. Colours only, so no rule changes.
   dress(colors) {
+    this.trailLook.color.setHex(colors.trail ?? 0xff8a2a);
     for (const [part, material] of Object.entries(this.wardrobe)) if (colors[part] !== undefined) material.color.setHex(colors[part]);
     if (this.banners) this.scene.remove(this.banners);
     this.banners = null;
