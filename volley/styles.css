@@ -387,7 +387,8 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 #arena canvas { box-shadow: 0 0 0 1px #5a3d1f, 0 14px 40px rgba(0, 0, 0, .6); }
 
 @media (max-width: 600px) {
-  .start-screen { background: linear-gradient(0deg, #f1deb0 4%, rgba(241, 222, 176, .98) 50%, rgba(241, 222, 176, .35) 74%, rgba(241, 222, 176, 0)), url("assets/art/lobby.jpg") 88% top / auto 60% no-repeat, #f1deb0; }
+  .start-screen { background: linear-gradient(180deg, rgba(241, 222, 176, 0) calc(46% - 240px), rgba(241, 222, 176, .75) calc(46% - 165px), #f1deb0 calc(46% - 84px)), url("assets/art/lobby.jpg") 100% -50px / auto 46% no-repeat, #f1deb0; }
+  .start-screen .lobby-copy > h1, .start-screen .lobby-copy > p { text-shadow: 0 0 6px #f1deb0, 0 0 12px #f1deb0, 0 0 18px #f1deb0; }
 }
 /* Headings take focus only so screen readers announce a new screen. */
 [tabindex="-1"]:focus { outline: none; }
