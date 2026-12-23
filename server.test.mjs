@@ -640,3 +640,23 @@ test('FUNTICO_ENV picks staging unless it says production, and refuses a typo', 
   assert.throws(() => funticoSettings({ FUNTICO_ENV: 'prod' }), /FUNTICO_ENV/);
   assert.throws(() => funticoSettings({ FUNTICO_GAME_SLUG: '../x' }), /FUNTICO_GAME_SLUG/);
 });
+
+test('a sold look is bought once, at the confirmed price', async () => {
+  const { buyLook, readShop } = await import('./funtico-shop.mjs');
+  const owned = [];
+  let charges = 0;
+  const sdk = {
+    async GetInventory() { return { Items: owned.map(id => ({ GameItemId: id, Count: 1 })) }; },
+    async GetPurchaseProducts() { return { Products: [{ Key: 'cloak_santa', Price: '500', Currency: 'PLAYR', Available: true }] }; },
+    async Purchase(key, id) { charges += 1; owned.push(key); return { PurchaseId: id, Status: 'Delivered' }; }
+  };
+  const order = { key: 'cloak_santa', purchaseId: '11111111-2222-4333-8444-555555555555', price: '500' };
+  const quiet = () => {};
+  assert.equal((await buyLook(sdk, { ...order, price: '100' }, quiet)).status, 409);
+  assert.equal((await buyLook(sdk, { ...order, key: 'trail_snow' }, quiet)).status, 400);
+  assert.equal(charges, 0);
+  assert.equal((await buyLook(sdk, order, quiet)).body.result, 'Delivered');
+  assert.equal((await buyLook(sdk, order, quiet)).body.result, 'Delivered');
+  assert.equal(charges, 1);
+  assert.deepEqual((await readShop(sdk, quiet)).owned, ['cloak_santa']);
+});

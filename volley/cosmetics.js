@@ -18,23 +18,27 @@
     { id: "banner_guy", slot: "banner", name: "Guy's Banner", level: 11, colors: { banner: 0x2d3f8a } }
   ];
 
-  // Free Christmas looks, listed only during the season (festive.js runs first). Afterwards the usual look returns.
-  if (globalThis.VolleyFestive?.on) ITEMS.push(
-    { id: "cloak_santa", slot: "cloak", name: "Santa Costume", season: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff }, look: { outfit: "santa" } },
-    { id: "cloak_reindeer", slot: "cloak", name: "Reindeer Costume", season: true, colors: { cloth: 0x8a5a2c, cape: 0x5a3716, quill: 0xe8d2ac }, look: { outfit: "reindeer" } },
-    { id: "cloak_ice", slot: "cloak", name: "Frost Warden", season: true, colors: { cloth: 0x2f86c9, cape: 0xbfe9ff, quill: 0xffffff }, look: { outfit: "ice" } },
-    { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, colors: { bow: 0xd63a3a }, look: { bowStyle: "candy" } },
-    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, colors: { trail: 0x3d8fe0 }, look: { trailStyle: "snow" } },
+  // Christmas looks. Holly Banner is a gift for the season; sold and platform looks stay with their owner all year.
+  ITEMS.push(
+    { id: "cloak_santa", slot: "cloak", name: "Santa Costume", season: true, sold: true, colors: { cloth: 0xc0261c, cape: 0xf6f4ee, quill: 0xffffff }, look: { outfit: "santa" } },
+    { id: "cloak_reindeer", slot: "cloak", name: "Reindeer Costume", season: true, sold: true, colors: { cloth: 0x8a5a2c, cape: 0x5a3716, quill: 0xe8d2ac }, look: { outfit: "reindeer" } },
+    { id: "cloak_ice", slot: "cloak", name: "Frost Warden", season: true, platform: true, colors: { cloth: 0x2f86c9, cape: 0xbfe9ff, quill: 0xffffff }, look: { outfit: "ice" } },
+    { id: "bow_candy", slot: "bow", name: "Candy Cane Bow", season: true, sold: true, colors: { bow: 0xd63a3a }, look: { bowStyle: "candy" } },
+    { id: "trail_snow", slot: "trail", name: "Snowfall Trail", season: true, platform: true, colors: { trail: 0x3d8fe0 }, look: { trailStyle: "snow" } },
     { id: "banner_holly", slot: "banner", name: "Holly Banner", season: true, colors: { banner: 0x1f6b34 }, look: { bannerStyle: "holly" } }
   );
 
   const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
-  const owns = (item, stars) => item.level ? (stars?.[item.level] ?? 0) > 0 : item.stars ? total(stars) >= item.stars : true;
+  const festive = () => Boolean(globalThis.VolleyFestive?.on);
+  // granted: the ids Funtico says the player owns.
+  const owns = (item, stars, granted) => item.sold || item.platform ? Boolean(granted?.includes(item.id))
+    : item.season ? festive()
+    : item.level ? (stars?.[item.level] ?? 0) > 0 : item.stars ? total(stars) >= item.stars : true;
 
   // The item worn in each slot; anything not owned falls back to the first of its slot.
   function worn(progress) {
     return Object.fromEntries(Object.keys(SLOTS).map(slot => {
-      const chosen = ITEMS.find(item => item.id === progress?.equipped?.[slot] && item.slot === slot && owns(item, progress.stars));
+      const chosen = ITEMS.find(item => item.id === progress?.equipped?.[slot] && item.slot === slot && owns(item, progress.stars, progress.granted));
       return [slot, chosen ?? ITEMS.find(item => item.slot === slot)];
     }));
   }
@@ -42,5 +46,8 @@
   // Colours, plus the shape of a look where it has one.
   const colors = progress => Object.assign({}, ...Object.values(worn(progress)).flatMap(item => [item.colors, item.look ?? {}]));
 
-  globalThis.VolleyCosmetics = Object.freeze({ SLOTS, ITEMS, owns, total, worn, colors });
+  // Season looks leave the list after the season, unless the player owns them.
+  const listed = progress => ITEMS.filter(item => !item.season || festive() || ((item.sold || item.platform) && owns(item, progress?.stars, progress?.granted)));
+
+  globalThis.VolleyCosmetics = Object.freeze({ SLOTS, ITEMS, listed, owns, total, worn, colors });
 })();

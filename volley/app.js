@@ -140,7 +140,7 @@
           coins: Math.max(0, Number(kept.coins) || 0), talents: { ...kept.talents }, realTalents: { ...kept.realTalents },
           places: { ...kept.places }, equipped: { ...kept.equipped }, lastPlace: typeof kept.lastPlace === "string" ? kept.lastPlace : "wall", endless: kept.endless ?? null,
           seen: Array.isArray(kept.seen) ? kept.seen : [],
-          stars: { ...kept.stars }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
+          stars: { ...kept.stars }, granted: Array.isArray(kept.granted) ? kept.granted : [], buying: { ...kept.buying }, missions: { ...kept.missions }, streak: { ...kept.streak }, tutorial: Boolean(kept.tutorial)
         };
       }
       refundOldTalents();
@@ -593,12 +593,13 @@
     const worn = looks.worn(progress);
     element("inventoryBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
     // Christmas gifts come first. ITEMS keeps its order, because the first of each slot is the default.
-    const listed = [...looks.ITEMS].sort((a, b) => Boolean(b.season) - Boolean(a.season));
+    const listed = [...looks.listed(progress)].sort((a, b) => Boolean(b.season) - Boolean(a.season));
     element("cosmeticList").replaceChildren(...listed.map(item => {
-      const owned = looks.owns(item, progress.stars);
+      const owned = looks.owns(item, progress.stars, progress.granted);
       const entry = document.createElement("li");
       entry.classList.toggle("locked", !owned);
       entry.classList.toggle("gift", Boolean(item.season));
+      entry.classList.toggle("premium", Boolean(item.sold || item.platform));
       const kind = document.createElement("span");
       kind.className = "pips";
       kind.textContent = looks.SLOTS[item.slot].toUpperCase();
@@ -613,7 +614,9 @@
       }));
       const detail = document.createElement("small");
       detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
-        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
+        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "A Funtico reward. It cannot be bought." : item.sold ? "Christmas costume shop. Yours to keep." : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
+      // The bow is not a costume.
+      if (item.sold && item.slot === "bow") detail.textContent = "Christmas shop. Yours to keep.";
       const on = worn[item.slot].id === item.id;
       const pick = roomButton(!owned ? "LOCKED" : on ? "EQUIPPED" : "EQUIP", () => {
         progress.equipped = { ...progress.equipped, [item.slot]: item.id };
@@ -621,7 +624,7 @@
         renderInventory();
       }, owned && !on);
       pick.disabled = !owned || on;
-      entry.append(kind, title, swatch, detail, pick);
+      entry.append(kind, title, swatch, detail, !owned && item.sold ? buyButton(item) : pick);
       return entry;
     }));
     renderPlaces();
@@ -632,8 +635,74 @@
     leaveResult();
     showView("arena");
     renderInventory();
+    element("shopStatus").textContent = "";
     showPanel("inventoryScreen");
     element("inventoryTitle").focus({ preventScroll: true });
+    void loadShop();
+  }
+
+  // What Funtico says the player owns and what is on sale. Kept so bought looks work straight away next time.
+  let products = {};
+  let confirming = "";
+  let purchasing = false;
+  async function loadShop() {
+    if (!platformReady) return;
+    try {
+      const shop = await explorerRequest("shop", {});
+      products = shop.products ?? {};
+      if (Array.isArray(shop.owned)) {
+        progress.granted = shop.owned;
+        saveProgress();
+      }
+      if (!element("inventoryScreen").hidden) renderInventory();
+    } catch (error) {
+      console.info("The shop could not be loaded.", error.message);
+    }
+  }
+
+  // The purchase id is kept until Funtico answers for certain, so a retry is never charged twice.
+  async function buy(item, price) {
+    purchasing = true;
+    confirming = "";
+    progress.buying = { ...progress.buying };
+    progress.buying[item.id] ??= crypto.randomUUID();
+    saveProgress();
+    renderInventory();
+    element("shopStatus").textContent = `Buying ${item.name}…`;
+    let answered = false;
+    try {
+      const { result } = await explorerRequest("shop-buy", { key: item.id, purchaseId: progress.buying[item.id], price });
+      answered = !["Charging", "Delivering"].includes(result);
+      element("shopStatus").textContent = result === "Delivered" ? `${item.name} is yours.`
+        : answered ? "The purchase did not go through." : "Paid. Your look is on its way; open Inventory again shortly.";
+      if (result === "Delivered") progress.equipped = { ...progress.equipped, [item.slot]: item.id };
+    } catch (error) {
+      element("shopStatus").textContent = error.message;
+      answered = error.data?.unsure !== true && error.fromServer;
+    }
+    if (answered) delete progress.buying[item.id];
+    saveProgress();
+    await loadShop();
+    purchasing = false;
+    renderInventory();
+  }
+
+  // A sold look that is not owned yet: the price first, then a second press to pay.
+  function buyButton(item) {
+    const product = products[item.id];
+    if (!product?.available) {
+      const soon = roomButton("COMING SOON", () => {});
+      soon.disabled = true;
+      return soon;
+    }
+    const price = `${product.price} ${product.currency}`;
+    const button = roomButton(confirming === item.id ? `CONFIRM: PAY ${price}` : `BUY · ${price}`, () => {
+      if (confirming === item.id) return void buy(item, product.price);
+      confirming = item.id;
+      renderInventory();
+    }, true);
+    button.disabled = purchasing;
+    return button;
   }
 
   // next is { mode, id, name }. Options start a new run or continue a saved state.

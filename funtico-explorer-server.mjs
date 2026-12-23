@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createDailyBoard } from './funtico-daily.mjs';
 import { createRunStore } from './funtico-run-store.mjs';
+import { readShop, buyLook } from './funtico-shop.mjs';
 import './volley/sim.js';
 import './volley/action-sim.js';
 
@@ -69,7 +70,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
+const actions = ['shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Rush from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -360,6 +361,28 @@ export function createExplorerServer(sdk, playerId, {
       } catch (error) {
         log(`load ${action}`, error);
         return sendJson(response, 502, { error: isTournaments ? 'Funtico tournaments could not be loaded.' : 'Funtico rankings could not be loaded.' });
+      }
+    }
+
+    // Bought and granted looks. Shop calls use the newer SDK when the server has one.
+    if (action === 'shop' || action === 'shop-buy') {
+      let shop = sdk;
+      try {
+        if (player.shop) shop = await player.shop();
+      } catch (error) {
+        log('open shop', error);
+        return sendJson(response, 502, { error: 'The Funtico shop could not be opened.' });
+      }
+      if (action === 'shop') return sendJson(response, 200, await readShop(shop, log));
+      const body = await readJson(request);
+      const key = `shop:${playerId}`;
+      if (submitting.has(key)) return sendJson(response, 409, { error: 'A purchase is already being made.', unsure: true });
+      submitting.add(key);
+      try {
+        const answer = await buyLook(shop, body ?? {}, log);
+        return sendJson(response, answer.status, answer.body);
+      } finally {
+        submitting.delete(key);
       }
     }
 

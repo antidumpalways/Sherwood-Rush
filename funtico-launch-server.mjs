@@ -3,6 +3,7 @@ import { createExplorerServer } from './funtico-explorer-server.mjs';
 import { funticoSettings } from './funtico-env.mjs';
 
 const sdkUrl = 'https://raw.githubusercontent.com/pillarex/FunticoJSSDK/e39fcc6025f9c89c20f4512cb8d02153ed726673/dist/funtico-sdk.mjs';
+const shopSdkUrl = 'https://raw.githubusercontent.com/pillarex/FunticoJSSDK/ac9af53282e672ece7089d4af73e2533c7972d5c/dist/funtico-sdk.mjs';
 
 let phase = 'validasi konfigurasi';
 try {
@@ -35,6 +36,17 @@ try {
   const config = { env: settings.production ? FunticoEnvironment.PROD : FunticoEnvironment.STAGING, publicGameKey, privateGameKey };
   await new FunticoSDK().Initialize(config);
 
+  // Inventory and purchases need a newer SDK. It is used for those only, so sign-in and scores stay as tested.
+  let ShopSDK = null;
+  try {
+    const shop = await fetch(shopSdkUrl, { signal: AbortSignal.timeout(20_000) });
+    if (!shop.ok) throw new Error('download failed');
+    const code = Buffer.from(await shop.arrayBuffer()).toString('base64');
+    ({ FunticoSDK: ShopSDK } = await import(`data:text/javascript;base64,${code}`));
+  } catch {
+    console.error('The shop SDK could not be loaded; bought looks are off.');
+  }
+
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (input, options) => originalFetch(input, {
     ...options, signal: options?.signal ?? AbortSignal.timeout(15_000)
@@ -56,7 +68,13 @@ try {
       if (user?.UserId == null) throw new Error('Missing game user');
       // Only fields meant as a public name are shown on the daily board.
       const name = [user.UserName, user.Username, user.DisplayName, user.NickName].find(value => typeof value === 'string' && value.trim());
-      return { sdk, playerId: user.UserId, name };
+      let opened;
+      const shop = ShopSDK && (() => opened ??= (async () => {
+        const client = new ShopSDK();
+        await client.Initialize({ ...config, userToken: token });
+        return client;
+      })().catch(error => { opened = undefined; throw error; }));
+      return { sdk, playerId: user.UserId, name, shop };
     }
   });
   await new Promise((resolve, reject) => {

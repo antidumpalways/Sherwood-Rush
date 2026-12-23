@@ -814,7 +814,8 @@ class Arena3D {
     body.add(looksAt);
     const outfits = {};
     let santaHat = null;
-    if (festive) {
+    // Built all year: a bought costume is worn after the season too.
+    {
       const red = toon({ color: 0xc0261c });
       const white = toon({ color: 0xf6f4ee });
       const dark = toon({ color: 0x1d1a1a });
@@ -925,10 +926,15 @@ class Arena3D {
         shard(.028, .15, side * .15, .7, .1, .55, -side * .25);
       }
       ring(.12, .032, ice, .7, outfits.ice);
-    } else {
-      const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05);
+    }
+    const plainHead = new THREE.Group();
+    body.add(plainHead);
+    santaHat.visible = festive;
+    plainHead.visible = !festive;
+    {
+      const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05, plainHead);
       hood.rotation.x = -.35;
-      const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06);
+      const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06, plainHead);
       quill.rotation.z = -.7;
     }
     // The cape hangs from the shoulders, so it swings from the top.
@@ -965,7 +971,7 @@ class Arena3D {
     });
     // Candy cane stripes and hooked ends, shown only for that bow.
     const stripes = [];
-    if (festive) {
+    {
       const white = toon({ color: 0xfbf8f0 });
       limbs.forEach((limb, index) => {
         const side = index ? -1 : 1;
@@ -1004,7 +1010,7 @@ class Arena3D {
     this.scene.add(archer);
     this.archer = { root: archer, tumbler, body, legs, bowArm, drawArm, limbs, stringGeometry, cape, nocked };
     this.wardrobe = { cloth: green, cape: capeCloth, quill: feather, bow: bowWood };
-    this.costume = { outfits, santaHat, stripes };
+    this.costume = { outfits, santaHat, plainHead, stripes };
     this.poseArcher({});
   }
 
@@ -1060,10 +1066,11 @@ class Arena3D {
   // Puts the worn looks on the archer and the wall. Colours only, so no rule changes.
   dress(colors) {
     this.trailLook.color.setHex(colors.trail ?? 0xff8a2a);
-    const { outfits, santaHat, stripes } = this.costume;
+    const { outfits, santaHat, plainHead, stripes } = this.costume;
     for (const [name, group] of Object.entries(outfits)) group.visible = colors.outfit === name;
     // Antlers and the ice crown take the hat's place.
-    if (santaHat) santaHat.visible = colors.outfit !== "reindeer" && colors.outfit !== "ice";
+    santaHat.visible = colors.outfit === "santa" || (festive && !colors.outfit);
+    plainHead.visible = !festive && !colors.outfit;
     for (const group of stripes) group.visible = colors.bowStyle === "candy";
     for (const [part, material] of Object.entries(this.wardrobe)) if (colors[part] !== undefined) material.color.setHex(colors[part]);
     if (this.banners) this.scene.remove(this.banners);
