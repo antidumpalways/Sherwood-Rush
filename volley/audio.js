@@ -35,6 +35,18 @@
     { bass: [0, 1, 0, 4], beat: .32 }
   ];
 
+  // The chorus of "Jingle Bells" (J. Pierpont, 1857, public domain) as [MIDI note, beats]; 0 rests.
+  const CAROL = [
+    [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, .5], [76, 4],
+    [77, 1], [77, 1], [77, 1.5], [77, .5], [77, 1], [76, 1], [76, 1], [76, .5], [76, .5], [76, 1], [74, 1], [74, 1], [76, 1], [74, 2], [79, 2],
+    [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2], [76, 1], [79, 1], [72, 1.5], [74, .5], [76, 4],
+    [77, 1], [77, 1], [77, 1.5], [77, .5], [77, 1], [76, 1], [76, 1], [76, .5], [76, .5], [79, 1], [79, 1], [77, 1], [74, 1], [72, 4], [0, 4]
+  ];
+  // Seconds per beat for each act: the tune hurries as the run goes on.
+  const CAROL_PACE = [.27, .25, .22];
+  const festive = () => Boolean(globalThis.VolleyFestive?.on);
+  const pitch = midi => 440 * 2 ** ((midi - 69) / 12);
+
   let enabled = true;
   let context;
   let effects;
@@ -144,7 +156,17 @@
     steps.forEach((step, index) => tone(note(step, 330), { length: .4, volume, type: "triangle", delay: index * spacing }));
   }
 
+  // One shake of sleigh bells: a few high partials that do not quite agree.
+  function jingle(delay, volume, output) {
+    for (const frequency of [2350, 2960, 3520, 4180]) tone(frequency * (.99 + Math.random() * .02), { length: .11, volume, type: "sine", delay, output });
+  }
+
   const sounds = {
+    bells: () => { for (let index = 0; index < 14; index += 1) jingle(index * .19, index % 2 ? .01 : .018); },
+    present: () => {
+      [72, 76, 79, 84].forEach((midi, index) => tone(pitch(midi), { length: .5, volume: .06, type: "sine", delay: index * .08 }));
+      jingle(.34, .016);
+    },
     launch: () => spaced("launch", 70) && (sample("launch", 1.35 + Math.random() * .25)
       || tone(190, { length: .09, volume: .025, type: "sawtooth", slide: 90 })),
     click: () => spaced("click", 60) && (sample("click") || tone(520, { length: .04, volume: .02 })),
@@ -222,8 +244,27 @@
     element.play().catch(fallback);
   }
 
+  // The holiday tune, one note at a time, over soft bells and a bass.
+  function carol() {
+    const pace = CAROL_PACE[act];
+    if (nextBeat < context.currentTime) nextBeat = context.currentTime + .05;
+    while (nextBeat < context.currentTime + .4) {
+      const delay = nextBeat - context.currentTime;
+      const [midi, beats] = CAROL[beat % CAROL.length];
+      if (midi) {
+        tone(pitch(midi), { length: Math.max(.2, beats * pace * 1.4), volume: .045, type: "triangle", delay, output: synthMusic });
+        tone(pitch(midi + 12), { length: beats * pace, volume: .009, type: "sine", delay, output: synthMusic });
+        tone(pitch((midi === 77 ? 53 : midi === 74 || midi === 79 ? 55 : 48)), { length: beats * pace * .9, volume: .05, type: "sine", delay, output: synthMusic });
+      }
+      for (let index = 0; index < beats; index += 1) jingle(delay + index * pace, .004, synthMusic);
+      beat += 1;
+      nextBeat += beats * pace;
+    }
+  }
+
   function schedule() {
     if (!context || context.state !== "running" || document.hidden) return;
+    if (festive()) return carol();
     const { bass, beat: length } = ACTS[act];
     if (nextBeat < context.currentTime) nextBeat = context.currentTime + .05;
     while (nextBeat < context.currentTime + .4) {
@@ -247,6 +288,7 @@
   function startSynth() {
     if (timer || !unlock()) return;
     nextBeat = 0;
+    beat = 0;
     timer = setInterval(schedule, 120);
   }
 
@@ -273,6 +315,12 @@
     wanted = SONGS[act];
     if (!enabled) return;
     unlock();
+    // Over the holidays the carol, played in code, stands in for the recorded songs.
+    if (festive()) {
+      pauseSongs();
+      startSynth();
+      return;
+    }
     pauseSongs(wanted);
     const element = player(wanted);
     if (!element) {

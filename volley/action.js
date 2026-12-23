@@ -458,7 +458,10 @@ class ActionArena extends Arena3D {
     this.sleigh ??= this.makeSleigh();
     if (!this.flight) {
       this.sleighIn -= delta;
-      if (this.sleighIn <= 0 && this.giftsLeft > 0) this.flight = { time: 0, dropped: false, x: random(60, game.WIDTH - 60) };
+      if (this.sleighIn <= 0 && this.giftsLeft > 0) {
+        this.flight = { time: 0, dropped: false, x: random(60, game.WIDTH - 60) };
+        audio.play("bells");
+      }
     } else {
       const flight = this.flight;
       flight.time += delta;
@@ -491,6 +494,7 @@ class ActionArena extends Arena3D {
     const hero = this.game.hero;
     if (fall === 1 && Math.hypot(hero.x - gift.x, hero.y - gift.y) < 40) {
       const progress = readProgress();
+      audio.play("present");
       progress.coins = Math.max(0, Number(progress.coins) || 0) + 25;
       writeProgress(progress);
       this.popup(gift.x, gift.y - 30, "+25 Silver Arrows", "#ffd35c");
