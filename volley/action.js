@@ -309,6 +309,109 @@ class ActionArena extends Arena3D {
     points.needsUpdate = true;
   }
 
+  // Santa's sleigh crosses the field now and then and drops a present on the wall. Walking into it
+  // pays a few Silver Arrows. It reads the archer's place but never touches the rules or the score.
+  makeSleigh() {
+    const group = new THREE.Group();
+    const look = color => toon({ color });
+    const red = look(0xc0261c), gold = look(0xe0b040), white = look(0xf6f4ee), brown = look(0x7a4a22), skin = look(0xe2b48a);
+    const add = (geometry, material, x, y, z, parent = group) => {
+      const mesh = inked(new THREE.Mesh(geometry, material), .03);
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      return mesh;
+    };
+    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    const ball = r => new THREE.SphereGeometry(r, 10, 8);
+    add(box(.9, .3, .46), red, 0, 0, 0);
+    add(box(.12, .34, .46), red, -.45, .26, 0);
+    for (const z of [-.2, .2]) add(box(1.1, .05, .05), gold, .05, -.25, z);
+    add(ball(.19), red, -.05, .32, 0);
+    add(ball(.12), skin, -.01, .57, 0);
+    add(ball(.09), white, .07, .5, 0);
+    add(new THREE.ConeGeometry(.11, .24, 8), red, -.03, .73, 0).rotation.z = .4;
+    add(ball(.045), white, -.1, .84, 0);
+    add(ball(.2), brown, -.32, .34, 0);
+    for (const [index, x] of [1.05, 1.75].entries()) {
+      add(box(.42, .22, .2), brown, x, .02, 0);
+      add(box(.18, .18, .17), brown, x + .26, .2, 0);
+      for (const leg of [-.14, .14]) add(box(.06, .24, .06), brown, x + leg, -.18, 0);
+      for (const z of [-.07, .07]) add(box(.04, .2, .03), gold, x + .24, .38, z);
+      if (index === 1) add(ball(.05), new THREE.MeshBasicMaterial({ color: 0xff2a1a }), x + .38, .19, 0);
+    }
+    add(box(1.3, .02, .02), gold, .85, .08, 0);
+    group.visible = false;
+    this.scene.add(group);
+    return group;
+  }
+
+  makeGift() {
+    const group = new THREE.Group();
+    const paper = toon({ color: [0xc0261c, 0x1f7a3a, 0x2f6fd0][Math.floor(random(0, 3))] });
+    const ribbon = toon({ color: 0xffd35c, emissive: 0x6a4a00 });
+    group.add(inked(new THREE.Mesh(new THREE.BoxGeometry(.3, .26, .3), paper), .03));
+    for (const [w, d] of [[.32, .08], [.08, .32]]) group.add(new THREE.Mesh(new THREE.BoxGeometry(w, .28, d), ribbon));
+    const bow = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), ribbon);
+    bow.position.y = .17;
+    group.add(bow);
+    this.scene.add(group);
+    return group;
+  }
+
+  clearSleigh() {
+    if (this.gift) this.scene.remove(this.gift.mesh);
+    this.gift = null;
+    this.flight = null;
+    this.sleighIn = 8000;
+    this.giftsLeft = 3;
+    if (this.sleigh) this.sleigh.visible = false;
+  }
+
+  drawSleigh(delta) {
+    if (!globalThis.VolleyFestive?.on || reducedMotion.matches) return;
+    if (!this.playing || this.game.phase !== "play") return;
+    this.sleigh ??= this.makeSleigh();
+    if (!this.flight) {
+      this.sleighIn -= delta;
+      if (this.sleighIn <= 0 && this.giftsLeft > 0) this.flight = { time: 0, dropped: false, x: random(60, game.WIDTH - 60) };
+    } else {
+      const flight = this.flight;
+      flight.time += delta;
+      const t = flight.time / 8000;
+      this.sleigh.visible = true;
+      this.sleigh.position.set(-7 + t * 14, 1.7 + Math.sin(flight.time / 350) * .12, worldZ(330));
+      if (!flight.dropped && this.sleigh.position.x >= worldX(flight.x)) {
+        flight.dropped = true;
+        this.giftsLeft -= 1;
+        if (this.gift) this.scene.remove(this.gift.mesh);
+        this.gift = { mesh: this.makeGift(), x: flight.x, y: 545, age: 0, from: this.sleigh.position.clone() };
+      }
+      if (t >= 1) {
+        this.flight = null;
+        this.sleigh.visible = false;
+        this.sleighIn = 30000;
+      }
+    }
+    const gift = this.gift;
+    if (!gift) return;
+    gift.age += delta;
+    const fall = Math.min(1, gift.age / 1600);
+    const ground = new THREE.Vector3(worldX(gift.x), WALL_H + .2, worldZ(gift.y));
+    gift.mesh.position.lerpVectors(gift.from, ground, fall);
+    gift.mesh.rotation.y += delta / 700;
+    gift.mesh.visible = gift.age < 11000 || Math.floor(gift.age / 150) % 2 === 0;
+    const hero = this.game.hero;
+    if (fall === 1 && Math.hypot(hero.x - gift.x, hero.y - gift.y) < 40) {
+      const progress = readProgress();
+      progress.coins = Math.max(0, Number(progress.coins) || 0) + 25;
+      writeProgress(progress);
+      this.popup(gift.x, gift.y - 30, "+25 Silver Arrows", "#ffd35c");
+      this.burst(ground.x, ground.z, this.goldLook, 24, { rise: true, height: .7, size: [.04, .09] });
+    } else if (gift.age < 14000) return;
+    this.scene.remove(gift.mesh);
+    this.gift = null;
+  }
+
   // The scenery of the chosen place. The Castle Wall needs none; the bridge adds a river and a plank lane.
   buildPlace(place) {
     if (this.placeGroup) this.scene.remove(this.placeGroup);
@@ -532,6 +635,7 @@ class ActionArena extends Arena3D {
     this.enemyViews.clear();
     this.dying = [];
     this.boltViews.clear();
+    this.clearSleigh();
     // A guest's daily run uses the seed in the address; practice gets a new one each time.
     const seed = new URLSearchParams(location.search).get("seed");
     const date = /^daily-(\d{4}-\d{2}-\d{2})$/.exec(seed ?? "")?.[1];
@@ -1587,6 +1691,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.paintAct(this.act, this.actBlend);
     }
     this.drawSnow(delta);
+    this.drawSleigh(delta);
     this.syncEnemies(delta);
     this.syncArrows();
     this.drawWarnings();

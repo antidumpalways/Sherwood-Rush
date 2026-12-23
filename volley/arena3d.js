@@ -497,6 +497,25 @@ function soldier(block) {
     }
   });
   if (bowstring) setBowstring(bowstring, 0);
+  // At Christmas the common raiders are snowmen: same spear, same threat stand, stick arms.
+  if (festive && type === "raider") {
+    for (const child of figure.children) if (!arms.includes(child)) child.visible = false;
+    for (const arm of arms) arm.traverse(child => { if (child.isMesh && child.material === cloth) child.material = k.wood; });
+    const snow = toon({ color: 0xf4f9ff });
+    const carrot = toon({ color: 0xf07c1e });
+    const ball = (radius, y) => add(part(new THREE.SphereGeometry(radius, 14, 10), snow, 0, y, 0));
+    ball(.25, .25);
+    ball(.19, .56);
+    ball(.15, .84);
+    for (const x of [-.055, .055]) add(part(new THREE.SphereGeometry(.024, 6, 6), k.black, x, .88, .14));
+    add(part(new THREE.ConeGeometry(.032, .15, 7), carrot, 0, .83, .2)).rotation.x = Math.PI / 2;
+    for (const y of [.62, .52]) add(part(new THREE.SphereGeometry(.022, 6, 6), k.black, 0, y, .19));
+    const scarf = add(part(k.chain, k.red, 0, .72, 0));
+    scarf.rotation.x = Math.PI / 2;
+    scarf.scale.set(1.05, 1.05, 2.4);
+    add(part(k.brim, k.black, 0, .96, 0)).scale.setScalar(.85);
+    add(part(k.hatCrown, k.black, 0, 1.04, 0));
+  }
   // Headgear, which can fly off when its wearer falls.
   const hats = figure.children.filter(child => child.isMesh && child.position.y >= .9);
   // A coloured stand under every raider shows how dangerous it is, as the 2D stands do.
