@@ -1372,13 +1372,37 @@
     roomsTitle.focus();
   }
 
+  // The foe on a room's banner, by tier.
+  const ROOM_FOES = { explorer: "soldier-1", contender: "boss-sheriff", challenger: "boss-knight", champion: "boss-guy" };
+
+  function roomCard(room, tier, open) {
+    const card = document.createElement("article");
+    card.className = "room-card";
+    card.dataset.tier = tier.name.toLowerCase();
+    const head = document.createElement("header");
+    const name = document.createElement("strong");
+    name.textContent = room.name;
+    const seats = document.createElement("small");
+    seats.textContent = room.capacity ? `${room.capacity} players` : "";
+    head.append(name, seats);
+    const art = document.createElement("div");
+    art.className = "room-art";
+    art.append(...["archer-draw", ROOM_FOES[card.dataset.tier]].map(file => {
+      const image = document.createElement("img");
+      image.src = `assets/art/${file}.png`;
+      image.alt = "";
+      return image;
+    }));
+    const price = room.fee === 0 ? "FREE" : room.fee === null ? "" : `${scoreFormat.format(room.fee)} PLAYR`;
+    const enter = roomButton(!room.method ? "UNAVAILABLE" : price ? `ENTER · ${price}` : "ENTER", open, Boolean(room.method));
+    card.append(head, art, enter);
+    return card;
+  }
+
   function showTierRooms(catalog, tier, rooms) {
     roomsTitle.textContent = `${tier.name} rooms`;
     roomStatus.textContent = "Select a room to review entry.";
-    roomChoices.replaceChildren(...rooms.map(room => {
-      const label = room.capacity ? `${room.name} · ${room.capacity} players` : room.name;
-      return roomButton(room.method ? label : `${label} · Unavailable`, () => showRoomEntry(catalog, tier, rooms, room));
-    }), roomButton("BACK TO TIERS", () => showRoomTiers(catalog)));
+    roomChoices.replaceChildren(...rooms.map(room => roomCard(room, tier, () => showRoomEntry(catalog, tier, rooms, room))), roomButton("BACK TO TIERS", () => showRoomTiers(catalog)));
     roomsTitle.focus();
   }
 

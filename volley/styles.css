@@ -357,6 +357,19 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .room-tier[data-tier="challenger"] { --tier-color: #5f3596; }
 .room-tier[data-tier="champion"] { --tier-color: #9a6200; }
 .room-tier { border-width: 2px; }
+.room-card { --tier-color: #2f6b1f; display: grid; gap: 8px; align-content: start; width: min(260px, 100%); padding: 8px; border: 2px solid var(--tier-color); border-radius: 10px; background: #f3e3b8; }
+.room-card[data-tier="contender"] { --tier-color: #1f5f8f; }
+.room-card[data-tier="challenger"] { --tier-color: #5f3596; }
+.room-card[data-tier="champion"] { --tier-color: #9a6200; }
+.room-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left; }
+.room-card strong { color: var(--tier-color); font: 700 .95rem var(--display); }
+.room-card small { flex: none; color: var(--ink-soft); }
+.room-art { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 6px; background: linear-gradient(color-mix(in srgb, var(--tier-color) 35%, transparent), color-mix(in srgb, var(--tier-color) 35%, transparent)), url("assets/art/lobby.jpg") 25% 45% / cover; }
+.room-art img { position: absolute; bottom: 2%; height: 92%; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .55)); }
+.room-art img:first-child { left: 3%; height: 84%; }
+.room-art img:last-child { right: 5%; }
+.room-card button { width: 100%; margin: 0; }
+.room-choices > .room-card ~ button { flex-basis: 100%; max-width: 260px; }
 [data-upgrade] { --tone: #8a5a12; }
 [data-upgrade="pierce"] { --tone: #1f6f9f; }
 [data-upgrade="fire"] { --tone: #c2410c; }
