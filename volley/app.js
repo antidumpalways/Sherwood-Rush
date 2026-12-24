@@ -614,9 +614,9 @@
       }));
       const detail = document.createElement("small");
       detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
-        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "A Funtico reward. It cannot be bought." : item.sold ? "Christmas costume shop. Yours to keep." : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
-      // The bow is not a costume.
-      if (item.sold && item.slot === "bow") detail.textContent = "Christmas shop. Yours to keep.";
+        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "A Funtico reward. It cannot be bought." : item.sold ? (item.season ? "Christmas shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
+      // Only a cloak is a costume.
+      if (item.sold && !item.season && item.slot !== "cloak") detail.textContent = "Shop. Yours to keep.";
       const on = worn[item.slot].id === item.id;
       const pick = roomButton(!owned ? "LOCKED" : on ? "EQUIPPED" : "EQUIP", () => {
         progress.equipped = { ...progress.equipped, [item.slot]: item.id };
