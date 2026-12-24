@@ -593,13 +593,16 @@
     const worn = looks.worn(progress);
     element("inventoryBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
     // Christmas gifts come first. ITEMS keeps its order, because the first of each slot is the default.
-    const listed = [...looks.listed(progress)].sort((a, b) => Boolean(b.season) - Boolean(a.season));
+    const listed = looks.listed(progress)
+      .filter(item => !item.later || products[item.id]?.available || looks.owns(item, progress.stars, progress.granted))
+      .sort((a, b) => Boolean(b.season) - Boolean(a.season));
     element("cosmeticList").replaceChildren(...listed.map(item => {
       const owned = looks.owns(item, progress.stars, progress.granted);
       const entry = document.createElement("li");
       entry.classList.toggle("locked", !owned);
       entry.classList.toggle("gift", Boolean(item.season));
       entry.classList.toggle("premium", Boolean(item.sold || item.platform));
+      entry.classList.toggle("platform", Boolean(item.platform));
       const kind = document.createElement("span");
       kind.className = "pips";
       kind.textContent = looks.SLOTS[item.slot].toUpperCase();
@@ -614,7 +617,7 @@
       }));
       const detail = document.createElement("small");
       detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
-        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "A Funtico reward. It cannot be bought." : item.sold ? (item.season ? "Christmas shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
+        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "Platform Exclusive: only from Funtico. It cannot be bought." : item.sold ? (item.season ? "Christmas shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
       // Only a cloak is a costume.
       if (item.sold && !item.season && item.slot !== "cloak") detail.textContent = "Shop. Yours to keep.";
       const on = worn[item.slot].id === item.id;

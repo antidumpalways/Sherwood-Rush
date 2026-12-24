@@ -29,15 +29,16 @@
   );
 
   // Shop looks that stay on sale all year, and two more for Christmas.
+  // later: kept out of the inventory until Funtico has a product for it.
   ITEMS.push(
-    { id: "cloak_raven", slot: "cloak", name: "Raven Outlaw", sold: true, colors: { cloth: 0x2a2833, cape: 0x17151f, quill: 0x6f6aa8 }, look: { outfit: "raven" } },
-    { id: "cloak_guard", slot: "cloak", name: "Royal Guard", sold: true, colors: { cloth: 0xd9a520, cape: 0xa81f24, quill: 0xfff1c2 }, look: { outfit: "guard" } },
-    { id: "cloak_forest", slot: "cloak", name: "Forest Spirit", sold: true, colors: { cloth: 0x2f6b3c, cape: 0x1d4a2c, quill: 0xb8ff7a }, look: { outfit: "forest" } },
-    { id: "bow_dragon", slot: "bow", name: "Dragon Bow", sold: true, colors: { bow: 0x1f7a5a }, look: { bowStyle: "dragon" } },
-    { id: "trail_phoenix", slot: "trail", name: "Phoenix Trail", sold: true, colors: { trail: 0xff5a14 }, look: { trailStyle: "phoenix" } },
-    { id: "banner_lion", slot: "banner", name: "Lion Banner", sold: true, colors: { banner: 0x9b1c1c }, look: { bannerStyle: "lion" } },
-    { id: "cloak_snowman", slot: "cloak", name: "Snowman Archer", season: true, sold: true, colors: { cloth: 0xf4f7fb, cape: 0xc0261c, quill: 0xffffff }, look: { outfit: "snowman" } },
-    { id: "bow_ginger", slot: "bow", name: "Gingerbread Bow", season: true, sold: true, colors: { bow: 0xa8642c }, look: { bowStyle: "ginger" } }
+    { id: "cloak_raven", slot: "cloak", name: "Raven Outlaw", sold: true, later: true, colors: { cloth: 0x2a2833, cape: 0x17151f, quill: 0x6f6aa8 }, look: { outfit: "raven" } },
+    { id: "cloak_guard", slot: "cloak", name: "Royal Guard", sold: true, later: true, colors: { cloth: 0xd9a520, cape: 0xa81f24, quill: 0xfff1c2 }, look: { outfit: "guard" } },
+    { id: "cloak_forest", slot: "cloak", name: "Forest Spirit", sold: true, later: true, colors: { cloth: 0x2f6b3c, cape: 0x1d4a2c, quill: 0xb8ff7a }, look: { outfit: "forest" } },
+    { id: "bow_dragon", slot: "bow", name: "Dragon Bow", sold: true, later: true, colors: { bow: 0x1f7a5a }, look: { bowStyle: "dragon" } },
+    { id: "trail_phoenix", slot: "trail", name: "Phoenix Trail", sold: true, later: true, colors: { trail: 0xff5a14 }, look: { trailStyle: "phoenix" } },
+    { id: "banner_lion", slot: "banner", name: "Lion Banner", sold: true, later: true, colors: { banner: 0x9b1c1c }, look: { bannerStyle: "lion" } },
+    { id: "cloak_snowman", slot: "cloak", name: "Snowman Archer", season: true, sold: true, later: true, colors: { cloth: 0xf4f7fb, cape: 0xc0261c, quill: 0xffffff }, look: { outfit: "snowman" } },
+    { id: "bow_ginger", slot: "bow", name: "Gingerbread Bow", season: true, sold: true, later: true, colors: { bow: 0xa8642c }, look: { bowStyle: "ginger" } }
   );
 
   const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
