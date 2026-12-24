@@ -774,14 +774,11 @@ class ActionArena extends Arena3D {
     if (this.musicOn) audio.music(this.act);
     // What is special about this run.
     const rule = game.DAILY[this.game.rule];
-    const tier = game.TIERS[this.game.tier];
     const level = game.LEVELS[this.game.stage - 1];
     if (level) this.announce(`LEVEL ${this.game.stage}: ${level.name.toUpperCase()}
 ${level.tip}`, 300, { size: 18, color: "#ffd35c", delay: 300 });
     else if (rule) this.announce(`${rule.name.toUpperCase()}
 ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
-    else if (tier && tier.name !== "Explorer") this.announce(`${tier.name.toUpperCase()} ROOM
-${this.game.waveLimit} waves · tougher raiders`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     if (this.game.phase === "level") this.showPerks();
   }
 

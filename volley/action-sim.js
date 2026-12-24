@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 9;
+  const RULES = 10;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -119,12 +119,13 @@
   ];
 
   // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
-  // hp and speed scale every raider; early brings archers and runners that many waves sooner.
+  // Every tier plays the same run; only the entry fee differs, and Funtico sets that.
+  const ROOM = { waves: 15, hp: 1, speed: 1, early: 0, bolt: .9, score: 1 };
   const TIERS = {
-    3: { name: "Explorer", waves: 15, hp: 1, speed: 1, early: 0, bolt: .9, score: 1 },
-    0: { name: "Contender", waves: 15, hp: 1.15, speed: 1.08, early: 1, bolt: 1.1, score: 1.25 },
-    1: { name: "Challenger", waves: 18, hp: 1.3, speed: 1.15, early: 2, bolt: 1.2, score: 1.5 },
-    2: { name: "Champion", waves: 20, hp: 1.45, speed: 1.22, early: 3, bolt: 1.3, score: 2 }
+    3: { name: "Explorer", ...ROOM },
+    0: { name: "Contender", ...ROOM },
+    1: { name: "Challenger", ...ROOM },
+    2: { name: "Champion", ...ROOM }
   };
   // One rule a day for the daily run, the same for everyone.
   const DAILY = {

@@ -1363,7 +1363,7 @@
       details.textContent = `${fee === 0 ? "Free" : fee === null ? "—" : `${fees.some(value => value !== fee) ? "From " : ""}${scoreFormat.format(fee)} PLAYR`} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`;
       const feel = document.createElement("small");
       const rule = globalThis.ActionSim.TIERS[tier.id];
-      feel.textContent = `${rule.waves} real-time waves · boss every 5${rule.hp > 1 ? " · tougher raiders" : ""}`;
+      feel.textContent = `${rule.waves} real-time waves · boss every 5`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
       card.append(emblem, title, details, feel, check);
