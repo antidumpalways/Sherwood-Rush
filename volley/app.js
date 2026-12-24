@@ -1668,6 +1668,7 @@
     element("actionLink").addEventListener("click", event => { event.currentTarget.href = withSession("action.html"); });
     element("armoryPlay").addEventListener("click", event => { event.currentTarget.href = withSession("action.html"); });
     element("armoryCampaign").addEventListener("click", openCampaign);
+    element("campaignArmory").addEventListener("click", openTalents);
     element("tournamentsButton").addEventListener("click", () => void openCompetition("tournaments"));
     element("hallButton").addEventListener("click", () => void openCompetition("hall"));
     element("historyTab").addEventListener("click", openHistory);

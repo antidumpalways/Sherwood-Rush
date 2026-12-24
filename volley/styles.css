@@ -64,6 +64,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset:
 .panel-screen > * { flex-shrink: 0; max-width: 100%; }
 .panel-screen h2, .history-heading h2, dialog h2 { margin: 4px 0 8px; font: 700 clamp(1.5rem, 4vw, 2.4rem) Georgia, serif; }
 .panel-screen > .secondary-button { margin-top: 10px; }
+.campaign-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 .start-screen { align-items: flex-start; text-align: left; padding: clamp(20px, 5vw, 90px); background: linear-gradient(90deg, #0b1611 0%, rgba(11, 22, 17, .97) 30%, rgba(11, 22, 17, .7) 52%, transparent 80%), url("sherwood.svg") center right / cover; }
 .lobby-copy { width: min(460px, 100%); }
 .start-screen h1 { margin: 0; }
