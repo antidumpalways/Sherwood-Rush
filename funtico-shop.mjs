@@ -1,8 +1,8 @@
 // Looks that are sold or granted by Funtico. The product key and the item id are the look's own id.
 // Funtico charges the player inside Purchase; this server never takes money itself.
 export const SOLD = ['cloak_santa', 'cloak_reindeer', 'bow_candy', 'cloak_snowman', 'bow_ginger',
-  'cloak_raven', 'cloak_guard', 'cloak_forest', 'bow_dragon', 'trail_phoenix', 'banner_lion'];
-export const GRANTED = [...SOLD, 'cloak_ice', 'trail_snow'];
+  'cloak_raven', 'cloak_guard', 'bow_dragon', 'trail_phoenix', 'banner_lion'];
+export const GRANTED = [...SOLD, 'cloak_ice', 'trail_snow', 'cloak_forest'];
 
 const settled = new Set(['Delivered', 'Failed', 'Refunded', 'NeedsAttention']);
 const guid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
