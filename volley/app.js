@@ -648,19 +648,55 @@
   let products = {};
   let confirming = "";
   let purchasing = false;
-  async function loadShop() {
-    if (!platformReady) return;
-    try {
-      const shop = await explorerRequest("shop", {});
-      products = shop.products ?? {};
-      if (Array.isArray(shop.owned)) {
-        progress.granted = shop.owned;
-        saveProgress();
+  let shopState = "loading";
+  let shopRequest = null;
+  let accessKnown = false;
+
+  // Asked again twice when it fails; one request at a time.
+  function loadShop() {
+    if (!platformReady) return Promise.resolve();
+    shopRequest ??= (async () => {
+      shopState = "loading";
+      refreshShopView();
+      for (const delay of [0, 1500, 4000]) {
+        await new Promise(resolve => setTimeout(resolve, delay));
+        try {
+          const shop = await explorerRequest("shop", {});
+          if (Array.isArray(shop.owned)) {
+            progress.granted = shop.owned;
+            saveProgress();
+          }
+          if (shop.failed) throw new Error("Funtico did not answer.");
+          products = shop.products ?? {};
+          shopState = "ready";
+          return;
+        } catch (error) {
+          console.info("The shop could not be loaded.", error.message);
+        }
       }
-      if (!element("inventoryScreen").hidden) renderInventory();
-    } catch (error) {
-      console.info("The shop could not be loaded.", error.message);
-    }
+      shopState = "error";
+    })().finally(() => {
+      shopRequest = null;
+      refreshShopView();
+    });
+    return shopRequest;
+  }
+
+  function refreshShopView() {
+    if (!element("inventoryScreen").hidden) renderInventory();
+  }
+
+  // A price button shows the PLAYR coin in place of the word.
+  function priceButton(before, amount, currency, action, primary) {
+    const value = scoreFormat.format(amount);
+    if (currency !== "PLAYR") return roomButton(`${before} ${value} ${currency}`, action, primary);
+    const button = roomButton(`${before} ${value} `, action, primary);
+    const coin = document.createElement("span");
+    coin.className = "playr";
+    coin.setAttribute("aria-hidden", "true");
+    button.append(coin);
+    button.setAttribute("aria-label", `${before} ${value} PLAYR`);
+    return button;
   }
 
   // The purchase id is kept until Funtico answers for certain, so a retry is never charged twice.
@@ -685,6 +721,7 @@
     }
     if (answered) delete progress.buying[item.id];
     saveProgress();
+    await shopRequest;
     await loadShop();
     purchasing = false;
     renderInventory();
@@ -694,12 +731,15 @@
   function buyButton(item) {
     const product = products[item.id];
     if (!product?.available) {
-      const soon = roomButton("COMING SOON", () => {});
-      soon.disabled = true;
-      return soon;
+      if (accessKnown && platformReady && shopState === "error") return roomButton("SHOP ERROR · TRY AGAIN", () => void loadShop());
+      const label = !accessKnown || (platformReady && shopState === "loading") ? "LOADING…"
+        : platformReady ? "COMING SOON" : "SIGN IN TO BUY";
+      const waiting = roomButton(label, () => {});
+      waiting.disabled = true;
+      return waiting;
     }
-    const price = `${product.price} ${product.currency}`;
-    const button = roomButton(confirming === item.id ? `CONFIRM: PAY ${price}` : `BUY · ${price}`, () => {
+    const sure = confirming === item.id;
+    const button = priceButton(sure ? "CONFIRM: PAY" : "BUY ·", product.price, product.currency, () => {
       if (confirming === item.id) return void buy(item, product.price);
       confirming = item.id;
       renderInventory();
@@ -1393,8 +1433,9 @@
       image.alt = "";
       return image;
     }));
-    const price = room.fee === 0 ? "FREE" : room.fee === null ? "" : `${scoreFormat.format(room.fee)} PLAYR`;
-    const enter = roomButton(!room.method ? "UNAVAILABLE" : price ? `ENTER · ${price}` : "ENTER", open, Boolean(room.method));
+    const enter = !room.method ? roomButton("UNAVAILABLE", open)
+      : room.fee > 0 ? priceButton("ENTER ·", room.fee, "PLAYR", open, true)
+      : roomButton(room.fee === 0 ? "ENTER · FREE" : "ENTER", open, true);
     card.append(head, art, enter);
     return card;
   }
@@ -1814,7 +1855,11 @@
           const wantsCampaign = location.hash.startsWith("#campaign");
           explorerReady = prepareExplorer().finally(() => {
             signedIn = platformReady;
+            accessKnown = true;
             renderAccess();
+            // Inventory may already be open, waiting for the sign-in.
+            void loadShop();
+            refreshShopView();
           });
           if (wantsArmory || wantsCampaign) {
             if (location.hash) history.replaceState(null, "", location.pathname + location.search);

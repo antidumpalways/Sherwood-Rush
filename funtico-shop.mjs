@@ -25,6 +25,8 @@ export async function readShop(sdk, log) {
     }
   } catch (error) {
     log('load shop', error);
+    // Told apart from an empty shop, so the page can say so and ask again.
+    return { owned, products, failed: true };
   }
   return { owned, products };
 }

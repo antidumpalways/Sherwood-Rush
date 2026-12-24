@@ -364,6 +364,8 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .room-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; text-align: left; }
 .room-card strong { color: var(--tier-color); font: 700 .95rem var(--display); }
 .room-card small { flex: none; color: var(--ink-soft); }
+.playr { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; margin-left: 2px; vertical-align: -.35em; border-radius: 50%; border: 1px solid #fff9; background: linear-gradient(135deg, #3fd8ff, #4c6bff 55%, #9a4bff); color: #fff; }
+.playr::before { content: "P"; font: 800 .82em system-ui, sans-serif; letter-spacing: 0; }
 .room-art { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 6px; background: linear-gradient(color-mix(in srgb, var(--tier-color) 35%, transparent), color-mix(in srgb, var(--tier-color) 35%, transparent)), url("assets/art/lobby.jpg") 25% 45% / cover; }
 .room-art img { position: absolute; bottom: 2%; height: 92%; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .55)); }
 .room-art img:first-child { left: 3%; height: 84%; }
