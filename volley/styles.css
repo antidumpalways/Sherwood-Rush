@@ -534,12 +534,12 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 #levelSheet .panel { max-height: 94dvh; overflow: auto; }
 @media (max-width: 599px) { .cards button > .glyph { width: 24px; height: 24px; margin-bottom: 2px; } }
 
-/* Christmas: light snow over the lobby. It never takes a click. */
-html.festive body:not(:has(#stage))::after { content: ""; position: fixed; inset: -200px 0 0; z-index: 50; pointer-events: none; opacity: .75;
-  background-image: radial-gradient(3px 3px at 20px 30px, #fff 60%, transparent), radial-gradient(2px 2px at 120px 110px, #fff 60%, transparent), radial-gradient(2px 2px at 70px 170px, #e8f4ff 60%, transparent);
-  background-size: 190px 200px; animation: festive-snow 9s linear infinite; }
-@keyframes festive-snow { to { transform: translateY(200px); } }
-@media (prefers-reduced-motion: reduce) { html.festive body::after { display: none !important; } }
+/* Christmas: snow over the menus, made by festive.js. It never takes a click. */
+.snowfall { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
+.snowfall i { position: absolute; top: -24px; left: var(--x); width: var(--size); height: var(--size); opacity: var(--fade); background-size: contain;
+  filter: drop-shadow(0 0 2px rgba(120, 190, 255, .7)); animation: flake-fall var(--seconds) linear var(--delay) infinite; }
+@keyframes flake-fall { 50% { translate: var(--drift) calc(50vh + 12px); } to { translate: 0 calc(100vh + 48px); rotate: var(--turn); } }
+@media (prefers-reduced-motion: reduce) { .snowfall { display: none; } }
 
 /* Christmas gifts: a sticker on the lobby button and red-framed cards with a ribbon. */
 .gift-tag { display: none; }
@@ -573,9 +573,6 @@ body { background: #0f201a repeating-linear-gradient(92deg, rgba(190, 230, 190, 
 .start-actions .primary-button { grid-column: 1 / -1; justify-content: center; min-height: 64px; box-shadow: 0 2px 0 #14100a; }
 .start-actions .primary-button b { font-size: 1.35rem; letter-spacing: .08em; }
 .start-actions .primary-button .crest { width: 32px; height: 32px; }
-/* Fewer snowflakes, so the words stay easy to read. */
-html.festive body:not(:has(#stage))::after { inset: -320px 0 0; opacity: .5; background-size: 300px 320px; animation-name: festive-snow-light; animation-duration: 14s; }
-@keyframes festive-snow-light { to { transform: translateY(320px); } }
 /* The Christmas tag sits inside the Inventory button. */
 html.festive .gift-tag { top: 3px; right: 4px; padding: 0 5px; border-width: 1px; font-size: .5rem; transform: none; animation: none; }
 @media (max-width: 600px) { .start-screen h1 img { width: min(72%, 260px); } }
