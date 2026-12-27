@@ -1268,7 +1268,7 @@
   function renderAccess() {
     const streak = streakCount();
     const labels = {
-      roomsButton: "15–20 wave match", dailyButton: streak ? `${streak}-day streak` : "One ranked run a day",
+      roomsButton: "15-wave match", dailyButton: streak ? `${streak}-day streak` : "One ranked run a day",
       tournamentsButton: "Browse events", hallButton: "Top scores"
     };
     for (const [id, label] of Object.entries(labels)) {

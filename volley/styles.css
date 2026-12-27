@@ -283,7 +283,7 @@ dialog li b { color: var(--text); }
    Panels are parchment with ink, the table around them stays dark. */
 :root {
   --bg: #1b120a;
-  --panel: #f1deb0;
+  --panel: #e8e1fb;
   --line: #6b4a26;
   --text: #f4e6c8;
   --muted: #cdb994;
@@ -293,7 +293,7 @@ dialog li b { color: var(--text); }
   --seal: #8c2a1c;
   --gold-ink: #8a6200;
   --green-ink: #2f6b1f;
-  --paper: radial-gradient(ellipse at 50% 40%, #f6e6be 0%, #ecd6a4 62%, #d9b981 100%);
+  --paper: radial-gradient(ellipse at 50% 40%, #efeaff 0%, #ecd6a4 62%, #d9b981 100%);
   --display: "Cinzel", "Palatino Linotype", Georgia, serif;
   --title: "IM Fell English SC", "Palatino Linotype", Georgia, serif;
 }
@@ -337,7 +337,7 @@ body { background: #1b120a repeating-linear-gradient(92deg, rgba(255, 220, 170, 
 .upgrade-card em, .tier-crest { background: rgba(107, 74, 38, .12); }
 .history-row { border-bottom-color: rgba(42, 26, 12, .15); }
 /* The history title sits on the dark page, not on parchment. */
-.history-heading h2 { color: #f6e6be; }
+.history-heading h2 { color: #efeaff; }
 .history-heading p { color: #cdb994; }
 dialog p, dialog li { color: #4a3620; }
 dialog li b { color: var(--ink); }
@@ -359,7 +359,7 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .room-tier[data-tier="challenger"] { --tier-color: #5f3596; }
 .room-tier[data-tier="champion"] { --tier-color: #9a6200; }
 .room-tier { border-width: 2px; }
-.room-card { --tier-color: #2f6b1f; display: grid; gap: 8px; align-content: start; width: min(260px, 100%); padding: 8px; border: 2px solid var(--tier-color); border-radius: 10px; background: #f3e3b8; }
+.room-card { --tier-color: #2f6b1f; display: grid; gap: 8px; align-content: start; width: min(260px, 100%); padding: 8px; border: 2px solid var(--tier-color); border-radius: 10px; background: #ece6ff; }
 .room-card[data-tier="contender"] { --tier-color: #1f5f8f; }
 .room-card[data-tier="challenger"] { --tier-color: #5f3596; }
 .room-card[data-tier="champion"] { --tier-color: #9a6200; }
@@ -386,13 +386,13 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .upgrade-card { background: var(--paper); border-width: 2px; box-shadow: 0 4px 0 rgba(42, 26, 12, .25); }
 .upgrade-card b { font-weight: 800; }
 .effects li { background: var(--paper); }
-.effects li.synergy { background: linear-gradient(90deg, #f7d77a, #f1deb0); }
+.effects li.synergy { background: linear-gradient(90deg, #f7d77a, #e8e1fb); }
 .talent-branch[data-branch="archer"] { --tone: #1f6f9f; }
 .talent-branch[data-branch="fortress"] { --tone: #4a6478; }
 .talent-branch[data-branch="treasure"] { --tone: #8a6200; }
 
 /* The lobby: the key art on parchment, the menu written on the left. */
-.start-screen { color: var(--ink); background: linear-gradient(90deg, #f1deb0 0%, rgba(241, 222, 176, .97) 34%, rgba(241, 222, 176, .6) 50%, rgba(241, 222, 176, 0) 68%), url("assets/art/lobby.jpg") right center / cover, #f1deb0; }
+.start-screen { color: var(--ink); background: linear-gradient(90deg, #e8e1fb 0%, rgba(241, 222, 176, .97) 34%, rgba(241, 222, 176, .6) 50%, rgba(241, 222, 176, 0) 68%), url("assets/art/lobby.jpg") right center / cover, #e8e1fb; }
 .start-screen::before, .start-screen::after { display: none; }
 .loading-screen h1, .start-screen h1 { font-family: var(--title); font-weight: 400; letter-spacing: -.01em; text-shadow: none; }
 .start-screen h1 { color: var(--ink); }
@@ -406,8 +406,8 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 #arena canvas { box-shadow: 0 0 0 1px #5a3d1f, 0 14px 40px rgba(0, 0, 0, .6); }
 
 @media (max-width: 600px) {
-  .start-screen { background: linear-gradient(180deg, rgba(241, 222, 176, 0) calc(46% - 240px), rgba(241, 222, 176, .75) calc(46% - 165px), #f1deb0 calc(46% - 84px)), url("assets/art/lobby.jpg") 100% -50px / auto 46% no-repeat, #f1deb0; }
-  .start-screen .lobby-copy > h1, .start-screen .lobby-copy > p { text-shadow: 0 0 6px #f1deb0, 0 0 12px #f1deb0, 0 0 18px #f1deb0; }
+  .start-screen { background: linear-gradient(180deg, rgba(241, 222, 176, 0) calc(46% - 240px), rgba(241, 222, 176, .75) calc(46% - 165px), #e8e1fb calc(46% - 84px)), url("assets/art/lobby.jpg") 100% -50px / auto 46% no-repeat, #e8e1fb; }
+  .start-screen .lobby-copy > h1, .start-screen .lobby-copy > p { text-shadow: 0 0 6px #e8e1fb, 0 0 12px #e8e1fb, 0 0 18px #e8e1fb; }
 }
 /* Headings take focus only so screen readers announce a new screen. */
 [tabindex="-1"]:focus { outline: none; }
@@ -422,11 +422,11 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 @keyframes arena-call { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
   22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
 .arena-popup { font-weight: 800; font-size: 17px; -webkit-text-stroke: 4px #1a0f06; paint-order: stroke fill; opacity: 0; }
-.arena-quiver { padding: 1px 8px; border: 2px solid #2a1a0c; border-radius: 99px; background: #f6e6be; color: #2a1a0c; font-weight: 800; font-size: 15px; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
+.arena-quiver { padding: 1px 8px; border: 2px solid #2a1a0c; border-radius: 99px; background: #efeaff; color: #2a1a0c; font-weight: 800; font-size: 15px; box-shadow: 0 2px 0 rgba(0,0,0,.4); }
 .arena-quiver[hidden] { display: none; }
-.arena-speed { left: auto !important; right: 10px; top: 10px !important; color: #fff4d6; font-weight: 800; font-size: 13px; -webkit-text-stroke: 3px #1a0f06; paint-order: stroke fill; }
+.arena-speed { left: auto !important; right: 10px; top: 10px !important; color: #fbf9ff; font-weight: 800; font-size: 13px; -webkit-text-stroke: 3px #1a0f06; paint-order: stroke fill; }
 .arena-combo { left: 50% !important; top: 30% !important; font-weight: 800; font-size: 30px; -webkit-text-stroke: 6px #1a0f06; paint-order: stroke fill; opacity: 0; white-space: nowrap; }
-.arena-finger { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff4d6; background: rgba(255,244,214,.35); box-shadow: 0 0 0 3px #1a0f06; opacity: 0; transition: opacity .2s; }
+.arena-finger { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fbf9ff; background: rgba(255,244,214,.35); box-shadow: 0 0 0 3px #1a0f06; opacity: 0; transition: opacity .2s; }
 .arena-veil { inset: 0; width: 100%; height: 100%; opacity: 0; }
 .arena-danger { inset: 0; width: 100%; height: 100%; opacity: 0; box-shadow: inset 0 -70px 60px -30px rgba(200, 30, 15, .9); }
 .arena-split { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); display: grid; justify-items: center; min-height: 48px; padding: 6px 22px; pointer-events: auto;
@@ -441,7 +441,7 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
   .arena-split, .arena-split:active { left: auto; right: 6px; transform: none; padding: 6px 12px; }
 }
 .start-actions .action-link { color: var(--ink); }
-.new-tag { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: #8c2a1c; color: #fff4d6; font: 700 .55rem var(--display); font-style: normal; letter-spacing: .08em; vertical-align: middle; }
+.new-tag { margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: #8c2a1c; color: #fbf9ff; font: 700 .55rem var(--display); font-style: normal; letter-spacing: .08em; vertical-align: middle; }
 
 .perk-heading { margin: 18px 0 4px; }
 .perk-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 8px 0 12px; padding: 0; list-style: none; text-align: left; }
@@ -455,7 +455,7 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 /* Armory tabs and the list of places. */
 .armory-tabs { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; }
 .armory-tab { padding: 8px 18px; border: 1px solid var(--line); border-radius: 99px; background: rgba(255, 248, 225, .55); color: inherit; font: 700 .8rem var(--display); letter-spacing: .1em; cursor: pointer; }
-.armory-tab.on { background: #8c2a1c; border-color: #4a120a; color: #fff4d6; }
+.armory-tab.on { background: #8c2a1c; border-color: #4a120a; color: #fbf9ff; }
 .place-list { display: grid; gap: 10px; margin: 8px 0 12px; padding: 0; list-style: none; text-align: left; }
 .place-list li { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 248, 225, .55); }
 .place-list li small { opacity: .85; }
@@ -516,8 +516,8 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .cards .demo-wrap > button:first-child { width: 100%; }
 .perk-list .demo-wrap { padding: 0; }
 .perk-list .demo-card { display: grid; align-content: start; gap: 3px; padding: 9px 34px 9px 10px; }
-.info-button, .cards .info-button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 1px solid #6b4a26; border-radius: 50%; background: #fff4d6; color: #6b4a26; font: italic 700 14px Georgia, serif; line-height: 1; cursor: pointer; box-shadow: none; }
-.demo-box { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; display: grid; grid-template-columns: 1fr auto; gap: 6px; width: min(260px, 80vw); padding: 10px; border: 2px solid #6b4a26; border-radius: 14px; background: #f6e6be; color: #2a1a0c; text-align: left; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+.info-button, .cards .info-button { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 1px solid #6b4a26; border-radius: 50%; background: #fbf9ff; color: #6b4a26; font: italic 700 14px Georgia, serif; line-height: 1; cursor: pointer; box-shadow: none; }
+.demo-box { position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; display: grid; grid-template-columns: 1fr auto; gap: 6px; width: min(260px, 80vw); padding: 10px; border: 2px solid #6b4a26; border-radius: 14px; background: #efeaff; color: #2a1a0c; text-align: left; box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
 .demo-box b { font: 700 15px Cinzel, serif; }
 .demo-box > button { border: 0; background: none; color: #6b4a26; font-size: 14px; cursor: pointer; }
 .demo-box canvas, .demo-box small { grid-column: 1 / -1; }
@@ -552,10 +552,10 @@ html.festive #inventoryButton { position: relative; overflow: visible; }
 #cosmeticList li.gift.premium::before { content: "CHRISTMAS"; background: #1f6b34; }
 #cosmeticList li.platform::before, #cosmeticList li.gift.premium.platform::before { content: "PLATFORM EXCLUSIVE"; justify-self: center; padding: 2px 10px; border-radius: 999px; background: #5b2a86; color: #fff; font: 700 .62rem var(--display); letter-spacing: .1em; }
 #shopStatus:empty { display: none; }
-.panel-screen > .secondary-button:last-child, .campaign-actions > .secondary-button { background: #ead6a4; box-shadow: 0 0 0 4px #f3e3b8, 0 -4px 14px 4px rgb(60 40 15 / .25); }
+.panel-screen > .secondary-button:last-child, .campaign-actions > .secondary-button { background: #ddd2fb; box-shadow: 0 0 0 4px #ece6ff, 0 -4px 14px 4px rgb(60 40 15 / .25); }
 
 /* The colours of the lobby art: forest green, rust red, sun gold, parchment, ink. */
-:root { --bg: #0f201a; --line: #3f6b52; --seal: #9c2f22; --brass: #efb54e; --ink: #17130c; --paper: radial-gradient(ellipse at 50% 40%, #fbeabb 0%, #f4dca2 62%, #e0bd7c 100%); }
+:root { --bg: #0f201a; --line: #3f6b52; --seal: #9c2f22; --brass: #efb54e; --ink: #17130c; --paper: radial-gradient(ellipse at 50% 40%, #f7f4ff 0%, #e6defc 62%, #c9b8f5 100%); }
 body { background: #0f201a repeating-linear-gradient(92deg, rgba(190, 230, 190, .025) 0 2px, transparent 2px 9px, rgba(0, 0, 0, .06) 9px 11px, transparent 11px 23px); }
 .topbar { border-bottom-color: rgba(239, 181, 78, .28); }
 .primary-button { border-color: #14100a; box-shadow: inset 0 1px 0 rgba(255, 200, 170, .25), 0 3px 0 #14100a; }
@@ -583,7 +583,7 @@ html.festive .gift-tag { top: 3px; right: 4px; padding: 0 5px; border-width: 1px
 /* Nearly square screens: the art on top and the menu under it, so they never overlap. */
 @media (min-width: 601px) and (max-aspect-ratio: 5/4) {
   .start-screen { justify-content: safe end; align-items: center; text-align: center; padding: 20px;
-    background: linear-gradient(180deg, rgba(241, 222, 176, 0) 38%, #f1deb0 55%), url("assets/art/lobby.jpg") center top / 100% auto no-repeat, #f1deb0; }
+    background: linear-gradient(180deg, rgba(241, 222, 176, 0) 38%, #e8e1fb 55%), url("assets/art/lobby.jpg") center top / 100% auto no-repeat, #e8e1fb; }
   .start-screen .lobby-copy { width: min(760px, 100%); }
   .start-screen h1 img { margin: 0 auto; width: 260px; }
   .start-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -594,4 +594,27 @@ html.festive .gift-tag { top: 3px; right: 4px; padding: 0 5px; border-width: 1px
   .start-actions b { font-size: .8rem; }
   .start-actions .primary-button b { font-size: 1.35rem; }
   html.festive .gift-tag { top: auto; bottom: 3px; }
+}
+
+/* The colours of the new covers: deep blue, violet, sunset orange. */
+:root { --bg: #150b45; --line: #6a55c8; --seal: #d2352f; --brass: #ffc24a; --ink: #1c1248; --paper: radial-gradient(ellipse at 50% 40%, #f7f4ff 0%, #e6defc 62%, #c9b8f5 100%); }
+body { background: #150b45 linear-gradient(180deg, #1b0f5c, #150b45 60%, #2a0f55); }
+.topbar { border-bottom-color: rgba(255, 194, 74, .3); }
+.primary-button { background: linear-gradient(180deg, #ff9a2e, #f0552a); border-color: #3a0d2e; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 240, 210, .45), 0 3px 0 #3a0d2e; }
+.primary-button:hover { background: linear-gradient(180deg, #ffad45, #ff6533); }
+.secondary-button, .app-shell.running .top-actions button { background: #2b1a7a; border-color: #7a63e0; }
+.secondary-button:not(:disabled):hover { background: #3a259c; border-color: #ffc24a; }
+.start-actions .primary-button small { color: #fff1dc; }
+.start-actions .secondary-button { background: rgba(247, 244, 255, .92); border-color: #7a63e0; color: var(--ink); }
+.start-actions .secondary-button:not(:disabled):hover { background: #fff; border-color: #ff8a2a; }
+.start-screen { color: #fff; background: linear-gradient(90deg, #150b45 0%, rgba(21, 11, 69, .94) 30%, rgba(21, 11, 69, .5) 46%, rgba(21, 11, 69, 0) 62%), url("assets/art/lobby.jpg") right center / cover, #150b45; }
+.start-screen .lead, .start-screen .studio-credit, .start-screen .nav-button, .start-actions .action-link { color: #fff; }
+.start-screen .resume-card, .start-screen .sign-in { color: var(--ink); background: #f7f4ff; border-radius: 12px; padding: 10px; }
+.loading-screen { background: linear-gradient(rgba(21, 11, 69, .62), #150b45), url("assets/art/lobby.jpg") center / cover; }
+@media (max-width: 600px) {
+  .start-screen { background: linear-gradient(180deg, rgba(21, 11, 69, 0) calc(46% - 240px), rgba(21, 11, 69, .75) calc(46% - 165px), #150b45 calc(46% - 84px)), url("assets/art/lobby.jpg") 82% -10px / auto 46% no-repeat, #150b45; }
+  .start-screen .lobby-copy > h1, .start-screen .lobby-copy > p { text-shadow: 0 0 6px #150b45, 0 0 12px #150b45; }
+}
+@media (min-width: 601px) and (max-aspect-ratio: 5/4) {
+  .start-screen { background: linear-gradient(180deg, rgba(21, 11, 69, 0) 38%, #150b45 55%), url("assets/art/lobby.jpg") 70% top / auto 56% no-repeat, #150b45; }
 }
