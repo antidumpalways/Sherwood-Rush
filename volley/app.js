@@ -1412,9 +1412,6 @@
     roomsTitle.focus();
   }
 
-  // The foe on a room's banner, by tier.
-  const ROOM_FOES = { explorer: "soldier-1", contender: "boss-sheriff", challenger: "boss-knight", champion: "boss-guy" };
-
   function roomCard(room, tier, open) {
     const card = document.createElement("article");
     card.className = "room-card";
@@ -1427,12 +1424,6 @@
     head.append(name, seats);
     const art = document.createElement("div");
     art.className = "room-art";
-    art.append(...["archer-draw", ROOM_FOES[card.dataset.tier]].map(file => {
-      const image = document.createElement("img");
-      image.src = `assets/art/${file}.png`;
-      image.alt = "";
-      return image;
-    }));
     const enter = !room.method ? roomButton("UNAVAILABLE", open)
       : room.fee > 0 ? priceButton("ENTER ·", room.fee, "PLAYR", open, true)
       : roomButton(room.fee === 0 ? "ENTER · FREE" : "ENTER", open, true);

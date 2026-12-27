@@ -368,10 +368,11 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .room-card small { flex: none; color: var(--ink-soft); }
 .playr { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; margin-left: 2px; vertical-align: -.35em; border-radius: 50%; border: 1px solid #fff9; background: linear-gradient(135deg, #3fd8ff, #4c6bff 55%, #9a4bff); color: #fff; }
 .playr::before { content: "P"; font: 800 .82em system-ui, sans-serif; letter-spacing: 0; }
-.room-art { position: relative; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 6px; background: linear-gradient(color-mix(in srgb, var(--tier-color) 35%, transparent), color-mix(in srgb, var(--tier-color) 35%, transparent)), url("assets/art/lobby.jpg") 25% 45% / cover; }
-.room-art img { position: absolute; bottom: 2%; height: 92%; filter: drop-shadow(0 3px 4px rgb(0 0 0 / .55)); }
-.room-art img:first-child { left: 3%; height: 84%; }
-.room-art img:last-child { right: 5%; }
+.room-art { aspect-ratio: 2 / 1; border: 2px solid #14100a; border-radius: 6px; background: center / cover no-repeat #1c3a2f; }
+.room-card[data-tier="explorer"] .room-art { background-image: url("assets/art/room-explorer.jpg"); }
+.room-card[data-tier="contender"] .room-art { background-image: url("assets/art/room-contender.jpg"); }
+.room-card[data-tier="challenger"] .room-art { background-image: url("assets/art/room-challenger.jpg"); }
+.room-card[data-tier="champion"] .room-art { background-image: url("assets/art/room-champion.jpg"); }
 .room-card button { width: 100%; margin: 0; }
 .room-choices > .room-card ~ button { flex-basis: 100%; max-width: 260px; }
 [data-upgrade] { --tone: #8a5a12; }
@@ -552,3 +553,45 @@ html.festive #inventoryButton { position: relative; overflow: visible; }
 #cosmeticList li.platform::before, #cosmeticList li.gift.premium.platform::before { content: "PLATFORM EXCLUSIVE"; justify-self: center; padding: 2px 10px; border-radius: 999px; background: #5b2a86; color: #fff; font: 700 .62rem var(--display); letter-spacing: .1em; }
 #shopStatus:empty { display: none; }
 .panel-screen > .secondary-button:last-child, .campaign-actions > .secondary-button { background: #ead6a4; box-shadow: 0 0 0 4px #f3e3b8, 0 -4px 14px 4px rgb(60 40 15 / .25); }
+
+/* The colours of the lobby art: forest green, rust red, sun gold, parchment, ink. */
+:root { --bg: #0f201a; --line: #3f6b52; --seal: #9c2f22; --brass: #efb54e; --ink: #17130c; --paper: radial-gradient(ellipse at 50% 40%, #fbeabb 0%, #f4dca2 62%, #e0bd7c 100%); }
+body { background: #0f201a repeating-linear-gradient(92deg, rgba(190, 230, 190, .025) 0 2px, transparent 2px 9px, rgba(0, 0, 0, .06) 9px 11px, transparent 11px 23px); }
+.topbar { border-bottom-color: rgba(239, 181, 78, .28); }
+.primary-button { border-color: #14100a; box-shadow: inset 0 1px 0 rgba(255, 200, 170, .25), 0 3px 0 #14100a; }
+.primary-button:hover { background: #b23a29; }
+.secondary-button, .app-shell.running .top-actions button { background: #1c3a2f; border-color: #4f7a5c; }
+.secondary-button:not(:disabled):hover { background: #27503f; border-color: #efb54e; }
+.start-actions .secondary-button { background: rgba(255, 244, 210, .82); border: 2px solid #17130c; box-shadow: 0 3px 0 rgba(23, 19, 12, .75); color: var(--ink); }
+.start-actions .secondary-button:not(:disabled):hover { background: #fff4d2; }
+
+/* Gold logo, the same as on the covers. */
+.start-screen h1 img, .loading-screen h1 img { display: block; width: min(100%, 340px); height: auto; }
+.loading-screen h1 img { margin: 0 auto; }
+/* Cleaner buttons, with Play well ahead of the rest. */
+.start-actions .secondary-button { border-width: 1px; box-shadow: none; }
+.start-actions .primary-button { grid-column: 1 / -1; justify-content: center; min-height: 64px; box-shadow: 0 2px 0 #14100a; }
+.start-actions .primary-button b { font-size: 1.35rem; letter-spacing: .08em; }
+.start-actions .primary-button .crest { width: 32px; height: 32px; }
+/* Fewer snowflakes, so the words stay easy to read. */
+html.festive body:not(:has(#stage))::after { inset: -320px 0 0; opacity: .5; background-size: 300px 320px; animation-name: festive-snow-light; animation-duration: 14s; }
+@keyframes festive-snow-light { to { transform: translateY(320px); } }
+/* The Christmas tag sits inside the Inventory button. */
+html.festive .gift-tag { top: 3px; right: 4px; padding: 0 5px; border-width: 1px; font-size: .5rem; transform: none; animation: none; }
+@media (max-width: 600px) { .start-screen h1 img { width: min(72%, 260px); } }
+@media (max-height: 560px) { .start-screen h1 img { width: 200px; } .start-actions .primary-button { min-height: 44px; } }
+/* Nearly square screens: the art on top and the menu under it, so they never overlap. */
+@media (min-width: 601px) and (max-aspect-ratio: 5/4) {
+  .start-screen { justify-content: safe end; align-items: center; text-align: center; padding: 20px;
+    background: linear-gradient(180deg, rgba(241, 222, 176, 0) 38%, #f1deb0 55%), url("assets/art/lobby.jpg") center top / 100% auto no-repeat, #f1deb0; }
+  .start-screen .lobby-copy { width: min(760px, 100%); }
+  .start-screen h1 img { margin: 0 auto; width: 260px; }
+  .start-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Phones: long names stay inside their buttons. */
+@media (max-width: 600px) {
+  .start-actions button { gap: 6px; padding-inline: 8px; }
+  .start-actions b { font-size: .8rem; }
+  .start-actions .primary-button b { font-size: 1.35rem; }
+  html.festive .gift-tag { top: auto; bottom: 3px; }
+}
