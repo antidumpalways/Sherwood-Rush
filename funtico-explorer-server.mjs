@@ -168,6 +168,12 @@ export async function readRank(sdk, session) {
   }
 }
 
+// Funtico sends the balance in its smallest unit: 10,000 of them are 1 PLAYR.
+function playrBalance(balance) {
+  // Rounded down to two decimals, so the screen never shows more than the player has.
+  return Number.isFinite(balance?.Diamonds) ? Math.floor(balance.Diamonds / 100) / 100 : null;
+}
+
 async function listRooms(sdk) {
   const rooms = await sdk.GetRooms(0, 100);
   return rooms.filter(room => typeof room.Guid === 'string' && room.Guid && typeof room.Name === 'string')
@@ -252,8 +258,8 @@ export function createExplorerServer(sdk, playerId, {
       }
       if (room.method === 'token') {
         if (!allowPlayrEntry) return sendJson(response, 403, { error: 'PLAYR entry is not enabled.' });
-        const balance = await sdk.GetBalance(false);
-        if (!Number.isFinite(balance?.Diamonds) || balance.Diamonds < room.fee) {
+        const playr = playrBalance(await sdk.GetBalance(false));
+        if (playr === null || playr < room.fee) {
           return sendJson(response, 409, { error: 'You do not have enough PLAYR to enter this room.' });
         }
       }
@@ -274,6 +280,11 @@ export function createExplorerServer(sdk, playerId, {
       sendJson(response, 200, runView(run));
     } catch (error) {
       log(entryRequested ? 'join room' : 'load rooms', error);
+      // A definite refusal: nothing was charged, so the player is not made to wait.
+      if (entryRequested && String(error?.message).includes('INSUFFICIENT_FUNDS')) {
+        store.update(playerId, { hold: undefined });
+        return sendJson(response, 409, { error: 'You do not have enough PLAYR to enter this room.' });
+      }
       sendJson(response, 502, { error: entryRequested ? 'Funtico did not confirm the room entry. Check your room session before trying again.' : 'The room list could not be loaded.' });
     } finally {
       joining.delete(key);
@@ -392,7 +403,7 @@ export function createExplorerServer(sdk, playerId, {
         const balance = typeof sdk.GetBalance === 'function' ? await sdk.GetBalance(false).catch(() => null) : null;
         return sendJson(response, 200, {
           rooms, allowPlayrEntry,
-          playr: Number.isFinite(balance?.Diamonds) ? balance.Diamonds : null
+          playr: playrBalance(balance)
         });
       } catch (error) {
         log('load rooms', error);

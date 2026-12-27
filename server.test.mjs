@@ -37,10 +37,10 @@ async function setup({ method = 'free', fake = {}, ...options } = {}) {
       if (fake.roomsFail) throw new Error('rooms');
       return [{ Guid: 'r1', Name: 'Room', Tier: 0, IsFree: method === 'free', EntryFee: 5, UserCanJoinWithVoucher: method === 'voucher' }];
     },
-    async GetBalance() { return { Diamonds: 100 }; },
+    async GetBalance() { return { Diamonds: fake.diamonds ?? 1_000_000 }; },
     async JoinRoom() {
       fake.joins++;
-      if (fake.joinFails) throw new Error('join');
+      if (fake.joinFails) throw new Error(typeof fake.joinFails === 'string' ? fake.joinFails : 'join');
       return { EventId: fake.event ?? `e${fake.joins}`, SessionOrMatchId: `s${fake.joins}` };
     },
     async EndRoomSP(_event, _session, score) {
@@ -659,4 +659,27 @@ test('a sold look is bought once, at the confirmed price', async () => {
   assert.equal((await buyLook(sdk, order, quiet)).body.result, 'Delivered');
   assert.equal(charges, 1);
   assert.deepEqual((await readShop(sdk, quiet)).owned, ['cloak_santa']);
+});
+
+test('a room entry refused for lack of funds is not held against the player', async () => {
+  const fake = {};
+  const { join, launch } = await setup({ method: 'token', fake });
+  const key = await launch('poor');
+  fake.joinFails = 'Failed to join room: {"message":"INSUFFICIENT_FUNDS"}';
+  const refused = await join(key);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /not have enough PLAYR/);
+  fake.joinFails = false;
+  assert.equal((await join(key)).status, 200);
+});
+
+test('the balance Funtico sends counts 10,000 units to one PLAYR', async () => {
+  const fake = { diamonds: 49_999 };
+  const { join, launch, call } = await setup({ method: 'token', fake });
+  const key = await launch('units');
+  assert.equal((await call('rooms', {}, key)).body.playr, 4.99);
+  assert.equal((await join(key)).status, 409);
+  assert.equal(fake.joins, 0);
+  fake.diamonds = 50_000;
+  assert.equal((await join(key)).status, 200);
 });
