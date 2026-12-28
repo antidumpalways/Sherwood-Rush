@@ -587,16 +587,22 @@
     element("talentsTitle").focus({ preventScroll: true });
   }
 
+  // The tab being looked at. Empty means the first one.
+  let inventoryTab = "";
+
   // Looks worn by the archer. Ones not yet earned say how to earn them.
   function renderInventory() {
     const looks = globalThis.VolleyCosmetics;
     const worn = looks.worn(progress);
     element("inventoryBalance").textContent = `${scoreFormat.format(progress.coins)} Silver Arrows`;
-    // Christmas gifts come first. ITEMS keeps its order, because the first of each slot is the default.
+    // Christmas first, then one group for each slot. Inside a group: yours, on sale, from Funtico, from the campaign.
+    // ITEMS keeps its own order, because the first of each slot is the default.
     const listed = looks.listed(progress)
-      .filter(item => !item.later || products[item.id]?.available || looks.owns(item, progress.stars, progress.granted))
-      .sort((a, b) => Boolean(b.season) - Boolean(a.season));
-    element("cosmeticList").replaceChildren(...listed.map(item => {
+      .filter(item => !item.later || products[item.id]?.available || looks.owns(item, progress.stars, progress.granted));
+    const slots = Object.keys(looks.SLOTS);
+    const state = item => looks.owns(item, progress.stars, progress.granted) ? 0 : item.sold ? 1 : item.platform ? 2 : 3;
+    const groups = [["Christmas", item => item.season], ...["cloak", "bow", "trail", "banner"].map(slot => [looks.SLOTS[slot], item => !item.season && item.slot === slot])];
+    const card = item => {
       const owned = looks.owns(item, progress.stars, progress.granted);
       const entry = document.createElement("li");
       entry.classList.toggle("locked", !owned);
@@ -627,7 +633,26 @@
       pick.disabled = !owned || on;
       entry.append(picture, kind, title, detail, !owned && item.sold ? buyButton(item) : pick);
       return entry;
+    };
+    // One tab for each group that has something to show, and one for the battlefields.
+    const tabs = [...groups.map(([name, belongs]) => [name, listed.filter(belongs)]).filter(([, items]) => items.length), ["Battlefields", null]];
+    const [open, items] = tabs.find(([name]) => name === inventoryTab) ?? tabs[0];
+    element("inventoryTabs").replaceChildren(...tabs.map(([name]) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = name === open ? "armory-tab on" : "armory-tab";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(name === open));
+      tab.textContent = name.toUpperCase();
+      tab.addEventListener("click", () => {
+        inventoryTab = name;
+        renderInventory();
+      });
+      return tab;
     }));
+    element("looksPane").hidden = !items;
+    element("placesPane").hidden = Boolean(items);
+    element("cosmeticList").replaceChildren(...(items ?? []).sort((a, b) => state(a) - state(b) || slots.indexOf(a.slot) - slots.indexOf(b.slot)).map(card));
     renderPlaces();
   }
 
@@ -635,6 +660,7 @@
     if (busy || arena.playing) return;
     leaveResult();
     showView("arena");
+    inventoryTab = "";
     renderInventory();
     element("shopStatus").textContent = "";
     showPanel("inventoryScreen");

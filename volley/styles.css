@@ -625,3 +625,12 @@ body { background: #150b45 linear-gradient(180deg, #1b0f5c, #150b45 60%, #2a0f55
 #cosmeticList li.locked:not(.premium) .item-art { filter: saturate(.55) brightness(.85); }
 #cosmeticList li > button { width: 100%; margin-top: auto; }
 @media (max-width: 599px) { #cosmeticList { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } #cosmeticList li { padding: 6px; } #cosmeticList li > button { padding-inline: 4px; } }
+/* Tabs keep each kind to one screen, so the cards are small. */
+#inventoryTabs { flex-wrap: wrap; width: min(900px, 100%); max-width: none; }
+#looksPane, #placesPane { width: min(900px, 100%); }
+#placesPane > * { margin-inline: auto; }
+#cosmeticList { width: 100%; grid-template-columns: repeat(auto-fit, minmax(140px, 190px)); justify-content: center; }
+#cosmeticList .item-art { max-width: 112px; }
+#cosmeticList li { gap: 3px; padding: 8px; }
+#cosmeticList li small { font-size: .72rem; line-height: 1.25; }
+@media (max-width: 599px) { #cosmeticList { grid-template-columns: repeat(2, minmax(0, 1fr)); } #inventoryTabs { gap: 5px; } #inventoryTabs .armory-tab { padding: 6px 11px; font-size: .68rem; } }

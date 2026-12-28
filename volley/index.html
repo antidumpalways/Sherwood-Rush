@@ -205,12 +205,15 @@
             <p class="studio-credit">YOUR ITEMS</p>
             <h2 id="inventoryTitle" tabindex="-1">Inventory</h2>
             <p class="coin-balance" id="inventoryBalance">0 Silver Arrows</p>
-            <h3>Looks</h3>
-            <p id="shopStatus" role="status"></p>
-            <ul class="place-list" id="cosmeticList"></ul>
-            <h3>Battlefields</h3>
-            <p class="explorer-status">Pick where to fight in Play. Rooms, Tournaments and Daily always use the Castle Wall, so they stay fair.</p>
-            <ul class="place-list" id="placeList"></ul>
+            <div class="armory-tabs" id="inventoryTabs" role="tablist"></div>
+            <div id="looksPane">
+              <p id="shopStatus" role="status"></p>
+              <ul class="place-list" id="cosmeticList"></ul>
+            </div>
+            <div id="placesPane" hidden>
+              <p class="explorer-status">Pick where to fight in Play. Rooms, Tournaments and Daily always use the Castle Wall, so they stay fair.</p>
+              <ul class="place-list" id="placeList"></ul>
+            </div>
             <button class="secondary-button" id="inventoryBack" type="button">BACK TO LOBBY</button>
           </div>
 
