@@ -608,13 +608,11 @@
       kind.textContent = looks.SLOTS[item.slot].toUpperCase();
       const title = document.createElement("b");
       title.textContent = item.name;
-      const swatch = document.createElement("span");
-      swatch.className = "swatches";
-      swatch.append(...Object.values(item.colors).map(color => {
-        const dot = document.createElement("i");
-        dot.style.background = `#${color.toString(16).padStart(6, "0")}`;
-        return dot;
-      }));
+      const picture = document.createElement("img");
+      picture.className = "item-art";
+      picture.src = `assets/art/items/${item.id}.jpg`;
+      picture.alt = "";
+      picture.loading = "lazy";
       const detail = document.createElement("small");
       detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
         : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "Platform Exclusive: only from Funtico. It cannot be bought." : item.sold ? (item.season ? "Christmas shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
@@ -627,7 +625,7 @@
         renderInventory();
       }, owned && !on);
       pick.disabled = !owned || on;
-      entry.append(kind, title, swatch, detail, !owned && item.sold ? buyButton(item) : pick);
+      entry.append(picture, kind, title, detail, !owned && item.sold ? buyButton(item) : pick);
       return entry;
     }));
     renderPlaces();

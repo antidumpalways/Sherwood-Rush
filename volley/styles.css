@@ -615,3 +615,13 @@ body { background: #150b45 linear-gradient(180deg, #1b0f5c, #150b45 60%, #2a0f55
 @media (min-width: 601px) and (max-aspect-ratio: 5/4) {
   .start-screen { background: linear-gradient(180deg, rgba(21, 11, 69, 0) 38%, #150b45 55%), url("assets/art/lobby.jpg") 70% top / auto 56% no-repeat, #150b45; }
 }
+
+/* Inventory: each look is a framed card with its picture. */
+#cosmeticList { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+#cosmeticList li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px; border: 3px solid #c9971f; border-radius: 14px; box-shadow: 0 3px 10px rgba(21, 11, 69, .25); }
+#cosmeticList li.gift { border-color: #c0261c; }
+#cosmeticList li.platform { border-color: #5b2a86; }
+#cosmeticList .item-art { width: 100%; max-width: 160px; aspect-ratio: 1; border-radius: 10px; object-fit: cover; }
+#cosmeticList li.locked:not(.premium) .item-art { filter: saturate(.55) brightness(.85); }
+#cosmeticList li > button { width: 100%; margin-top: auto; }
+@media (max-width: 599px) { #cosmeticList { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } #cosmeticList li { padding: 6px; } #cosmeticList li > button { padding-inline: 4px; } }

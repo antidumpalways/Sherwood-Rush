@@ -57,7 +57,7 @@ const assets = {
 };
 // Sounds and songs are listed once at start, so only files that exist then are served.
 const mediaTypes = { '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.png': 'image/png', '.jpg': 'image/jpeg' };
-for (const folder of ['music', 'sfx', 'fx', 'art', 'art/rig']) {
+for (const folder of ['music', 'sfx', 'fx', 'art', 'art/rig', 'art/items']) {
   for (const name of readdirSync(new URL(`./volley/assets/${folder}/`, import.meta.url))) {
     const type = mediaTypes[name.slice(name.lastIndexOf('.'))];
     if (type) assets[`/assets/${folder}/${name}`] = [`assets/${folder}/${name}`, type, 'public, max-age=86400'];
