@@ -487,7 +487,12 @@
       title.textContent = place.name;
       const detail = document.createElement("small");
       detail.textContent = place.text;
-      item.append(kind, title, detail);
+      const picture = document.createElement("img");
+      picture.className = "place-art";
+      picture.src = `assets/art/place-${id}.jpg`;
+      picture.alt = "";
+      picture.loading = "lazy";
+      item.append(picture, kind, title, detail);
       if (owned) {
         const chosen = progress.lastPlace === id;
         const pick = roomButton(chosen ? "SELECTED" : "SELECT", () => {
