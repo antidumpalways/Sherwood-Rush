@@ -27,7 +27,6 @@ function readProgress() {
 
 // The battlefields the player can use (free, bought, or opened by campaign progress), and the one chosen last.
 function unlockedPlaces() {
-  if (game.OPEN_PLACES) return Object.keys(game.PLACES).filter(id => !game.PLACES[id].tokens);
   const progress = readProgress();
   const cleared = Object.keys(progress.stars ?? {}).length;
   return Object.entries(game.PLACES)

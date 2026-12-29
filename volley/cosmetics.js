@@ -43,12 +43,8 @@
 
   const total = stars => Object.values(stars ?? {}).reduce((sum, value) => sum + value, 0);
   const festive = () => Boolean(globalThis.VolleyFestive?.on);
-  // TEMPORARY, for filming: every look can be worn by everyone. Set back to false afterwards.
-  const OPEN_LOOKS = true;
-
   // granted: the ids Funtico says the player owns.
-  const owns = (item, stars, granted) => OPEN_LOOKS ? true
-    : item.sold || item.platform ? Boolean(granted?.includes(item.id))
+  const owns = (item, stars, granted) => item.sold || item.platform ? Boolean(granted?.includes(item.id))
     : item.season ? festive()
     : item.level ? (stars?.[item.level] ?? 0) > 0 : item.stars ? total(stars) >= item.stars : true;
 
