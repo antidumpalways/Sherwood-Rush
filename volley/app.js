@@ -477,7 +477,7 @@
   function renderPlaces() {
     const cleared = Object.keys(progress.stars).length;
     element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).map(([id, place]) => {
-      const owned = Boolean(progress.places[id]) || (!place.tokens && cleared >= (place.campaign ?? 0));
+      const owned = Boolean(progress.places[id]) || (!place.tokens && (globalThis.ActionSim.OPEN_PLACES || cleared >= (place.campaign ?? 0)));
       const item = document.createElement("li");
       item.classList.toggle("locked", !owned);
       const kind = document.createElement("span");

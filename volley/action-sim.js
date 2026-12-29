@@ -101,6 +101,9 @@
     village: { name: "Burning Village", tokens: true, text: "Hold the line while the village burns behind you." }
   };
 
+  // TEMPORARY, for filming: every battlefield that exists is open to everyone. Set back to false afterwards.
+  const OPEN_PLACES = true;
+
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
   // foes: the kinds that march; a level usually brings one new kind, explained by its tip.
   const LEVELS = [
@@ -1080,7 +1083,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, OPEN_PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
     TRAP, createGame, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();
