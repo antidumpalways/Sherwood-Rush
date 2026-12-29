@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 10;
+  const RULES = 11;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -74,6 +74,9 @@
   ];
   // Cooldowns in ticks.
   const WEAPONS = { ballista: 840, oil: 1020, rain: 1200 };
+  const RAIN_FLIGHT = 90;
+  const RAIN_BURN = 240;
+  const BALLISTA_FORCE = 2.5;
   // Taking both perks of a pair unlocks a bonus for the rest of the run.
   const COMBOS = [
     { id: "firestorm", name: "Firestorm", parts: ["fire", "blast"], text: "Explosions set raiders burning and reach further" },
@@ -207,7 +210,7 @@
         arrows: QUIVER.size + owned("quiver") * 2, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [], traps: [],
-      xp: 0, level: 1, next: 5, offers: [], picks: 0, rerolls: REROLLS, rerolled: 0, perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
+      xp: 0, level: 1, next: 7, offers: [], picks: 0, rerolls: REROLLS, rerolled: 0, perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
       score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0]
     };
     startWave(state, []);
@@ -468,7 +471,7 @@
     if (state.xp < state.next || state.phase !== "play") return;
     state.xp -= state.next;
     state.level += 1;
-    state.next = Math.round(state.next * 1.32 + 3);
+    state.next = Math.round(state.next * 1.36 + 4);
     offerPerks(state, events);
   }
 
@@ -814,7 +817,7 @@
   // Fires the second weapon. Returns false when there is nothing to use it on.
   function useWeapon(state, events) {
     const hero = state.hero;
-    const power = Math.round((8 + state.wave * 2) * (state.weapon === "ballista" ? state.mods.ballista ?? 1 : 1));
+    const power = Math.round((8 + state.wave * 2) * BALLISTA_FORCE * (state.weapon === "ballista" ? state.mods.ballista ?? 1 : 1));
     if (state.weapon === "ballista") {
       const target = nearest(state);
       const aim = state.input[2];
@@ -844,13 +847,14 @@
         if (near > crowd || (near === crowd && enemy.y > best.y)) { best = enemy; crowd = near; }
       }
       if (!best) return false;
-      state.zones.push({ kind: "rain", x: best.x, y: best.y, r: 95, timer: 240, total: 240 });
+      state.zones.push({ kind: "rain", x: best.x, y: best.y, r: 95, timer: RAIN_FLIGHT + RAIN_BURN, total: RAIN_FLIGHT + RAIN_BURN });
       events.push({ type: "weapon", id: "rain", x: best.x, y: best.y });
       return true;
     }
     return false;
   }
 
+  // Fire Rain burns for RAIN_BURN ticks, once its first arrows have come down after RAIN_FLIGHT ticks.
   // Oil and fire on the ground.
   function tickZones(state, events) {
     for (const zone of state.zones) {
@@ -860,12 +864,13 @@
         if (zone.kind === "oil" && enemy.y > zone.y - zone.h / 2 && enemy.y < zone.y + zone.h / 2) {
           enemy.slow = Math.max(enemy.slow, 30);
           enemy.burn = Math.max(enemy.burn, 60);
-        } else if (zone.kind === "rain" && zone.timer % 15 === 0 && (enemy.x - zone.x) ** 2 + (enemy.y - zone.y) ** 2 < (zone.r + enemy.radius) ** 2) {
+          if (zone.timer % 30 === 0 && state.enemies.includes(enemy)) hurt(state, enemy, Math.max(1, Math.round(state.wave * .2)), "oil", events);
+        } else if (zone.kind === "rain" && zone.timer < RAIN_BURN && zone.timer % 15 === 0 && (enemy.x - zone.x) ** 2 + (enemy.y - zone.y) ** 2 < (zone.r + enemy.radius) ** 2) {
           enemy.burn = Math.max(enemy.burn, 120);
           if (state.enemies.includes(enemy)) hurt(state, enemy, power, "rain", events);
         }
       }
-      if (zone.kind === "rain" && zone.timer % 15 === 0) events.push({ type: "pulse", x: zone.x, y: zone.y, r: zone.r });
+      if (zone.kind === "rain" && zone.timer < RAIN_BURN && zone.timer % 15 === 0) events.push({ type: "pulse", x: zone.x, y: zone.y, r: zone.r });
     }
     state.zones = state.zones.filter(zone => zone.timer > 0);
   }

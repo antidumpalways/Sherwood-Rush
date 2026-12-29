@@ -110,6 +110,7 @@ class ActionArena extends Arena3D {
     this.markViews = new Map();
     this.landViews = new Map();
     this.zoneViews = new Map();
+    this.engines = [];
     this.trapViews = new Map();
     this.beams = [];
     this.fireHeld = false;
@@ -447,28 +448,32 @@ class ActionArena extends Arena3D {
     if (this.gift) this.scene.remove(this.gift.mesh);
     this.gift = null;
     this.flight = null;
-    this.sleighIn = 8000;
     this.giftsLeft = 3;
     if (this.sleigh) this.sleigh.visible = false;
+  }
+
+  // A combo, a fallen boss or a lucky wave may bring him: three presents a run at most.
+  callSanta(chance) {
+    if (this.flight || !(this.giftsLeft > 0) || !globalThis.VolleyFestive?.on || reducedMotion.matches || Math.random() >= chance) return;
+    this.flight = {
+      time: 0, dropped: false, x: random(60, game.WIDTH - 60), way: Math.random() < .5 ? 1 : -1,
+      span: random(10500, 13500), height: random(1.5, 2.3), depth: random(200, 400), swerve: random(-.8, .8)
+    };
+    audio.play("bells");
   }
 
   drawSleigh(delta) {
     if (!globalThis.VolleyFestive?.on || reducedMotion.matches) return;
     if (!this.playing || this.game.phase !== "play") return;
     this.sleigh ??= this.makeSleigh();
-    if (!this.flight) {
-      this.sleighIn -= delta;
-      if (this.sleighIn <= 0 && this.giftsLeft > 0) {
-        this.flight = { time: 0, dropped: false, x: random(60, game.WIDTH - 60) };
-        audio.play("bells");
-      }
-    } else {
+    if (this.flight) {
       const flight = this.flight;
       flight.time += delta;
-      const t = flight.time / 8000;
+      const t = flight.time / flight.span;
       this.sleigh.visible = true;
-      this.sleigh.position.set(-7.6 + t * 14, 1.7 + Math.sin(flight.time / 350) * .12, worldZ(330));
-      if (!flight.dropped && this.sleigh.position.x >= worldX(flight.x)) {
+      this.sleigh.position.set((-7.6 + t * 15) * flight.way, flight.height + Math.sin(flight.time / 420) * .3, worldZ(flight.depth) + Math.sin(t * Math.PI * 2) * flight.swerve);
+      this.sleigh.rotation.y = flight.way > 0 ? 0 : Math.PI;
+      if (!flight.dropped && (this.sleigh.position.x - worldX(flight.x)) * flight.way >= 0) {
         flight.dropped = true;
         this.giftsLeft -= 1;
         if (this.gift) this.scene.remove(this.gift.mesh);
@@ -476,11 +481,10 @@ class ActionArena extends Arena3D {
       }
       this.animateSleigh(flight.time);
       // A trail of gold dust behind the runners.
-      if (Math.random() < delta / 45) this.burst(this.sleigh.position.x - .7, this.sleigh.position.z, this.goldLook, 1, { power: .12, height: this.sleigh.position.y - .25, size: [.025, .055] });
+      if (Math.random() < delta / 45) this.burst(this.sleigh.position.x - .7 * flight.way, this.sleigh.position.z, this.goldLook, 1, { power: .12, height: this.sleigh.position.y - .25, size: [.025, .055] });
       if (t >= 1) {
         this.flight = null;
         this.sleigh.visible = false;
-        this.sleighIn = 30000;
       }
     }
     const gift = this.gift;
@@ -561,29 +565,10 @@ class ActionArena extends Arena3D {
   bindInput() {
     const canvas = this.canvas;
     const stick = element("stick");
-    canvas.addEventListener("pointerdown", event => {
-      audio.unlock();
-      if (!this.musicOn) {
-        this.musicOn = true;
-        audio.music(this.act);
-      }
-      // A mouse only aims; the keyboard moves.
-      if (event.pointerType === "mouse") return;
-      canvas.setPointerCapture?.(event.pointerId);
-      this.stick = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false, at: performance.now() };
-      element("help").style.opacity = 0;
-    });
-    canvas.addEventListener("pointermove", event => {
-      if (event.pointerType === "mouse") {
-        this.cursor = this.groundPoint(event);
-        return;
-      }
-      if (!this.stick || event.pointerId !== this.stick.id) return;
-      // The stick shows only once the finger really drags; a short tap aims instead.
-      if (!this.stick.moved && Math.hypot(event.clientX - this.stick.x, event.clientY - this.stick.y) > 12) {
-        this.stick.moved = true;
-        Object.assign(stick.style, { display: "block", left: `${this.stick.x}px`, top: `${this.stick.y}px` });
-      }
+    const fixed = matchMedia("(pointer: coarse)").matches;
+    stick.classList.toggle("fixed", fixed);
+    // Where the finger is, as a push from the middle of the stick.
+    const push = event => {
       let dx = event.clientX - this.stick.x;
       let dy = event.clientY - this.stick.y;
       const length = Math.hypot(dx, dy);
@@ -593,18 +578,58 @@ class ActionArena extends Arena3D {
       }
       this.stick.dx = dx;
       this.stick.dy = dy;
-      stick.firstElementChild.style.transform = `translate(${dx}px, ${dy}px)`;
+      const reach = fixed ? 1.3 : 1;
+      stick.firstElementChild.style.transform = `translate(${dx * reach}px, ${dy * reach}px)`;
+    };
+    canvas.addEventListener("pointerdown", event => {
+      audio.unlock();
+      if (!this.musicOn) {
+        this.musicOn = true;
+        audio.music(this.act);
+      }
+      // A mouse only aims; the keyboard moves.
+      if (event.pointerType === "mouse") return;
+      canvas.setPointerCapture?.(event.pointerId);
+      element("help").style.opacity = 0;
+      const touch = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false, at: performance.now() };
+      if (!fixed) {
+        this.stick = touch;
+      } else if (!this.stick && event.clientX < innerWidth * .5 && event.clientY > innerHeight * .5) {
+        const home = stick.getBoundingClientRect();
+        this.stick = { ...touch, x: home.x + home.width / 2, y: home.y + home.height / 2, moved: true };
+        push(event);
+      } else this.tap = touch;
+    });
+    canvas.addEventListener("pointermove", event => {
+      if (event.pointerType === "mouse") {
+        this.cursor = this.groundPoint(event);
+        return;
+      }
+      if (!this.stick || event.pointerId !== this.stick.id) return;
+      // A floating stick shows only once the finger really drags; a short tap aims instead.
+      if (!this.stick.moved && Math.hypot(event.clientX - this.stick.x, event.clientY - this.stick.y) > 12) {
+        this.stick.moved = true;
+        Object.assign(stick.style, { display: "block", left: `${this.stick.x}px`, top: `${this.stick.y}px` });
+      }
+      push(event);
     });
     const release = event => {
-      if (this.stick && !this.stick.moved && performance.now() - this.stick.at < 350) {
+      const own = this.stick?.id === event.pointerId;
+      const touch = own ? this.stick : this.tap?.id === event.pointerId ? this.tap : null;
+      if (!touch) return;
+      if (!touch.moved && performance.now() - touch.at < 350) {
         const point = this.groundPoint(event);
         if (point) {
           this.tapAim = this.aimTo(point);
           this.tapUntil = this.game.tick + TAP_AIM;
         }
       }
+      if (!own) {
+        this.tap = null;
+        return;
+      }
       this.stick = null;
-      stick.style.display = "none";
+      if (!fixed) stick.style.display = "none";
       stick.firstElementChild.style.transform = "";
     };
     canvas.addEventListener("pointerup", release);
@@ -770,6 +795,8 @@ class ActionArena extends Arena3D {
     this.trapViews.clear();
     for (const beam of this.beams) this.scene.remove(beam.mesh);
     this.beams = [];
+    for (const { engine, bolt } of this.engines ?? []) this.scene.remove(engine, bolt);
+    this.engines = [];
     this.drawHud();
     if (this.musicOn) audio.music(this.act);
     // What is special about this run.
@@ -850,14 +877,7 @@ ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     this.shakeBy(.35);
     audio.play("clear");
     if (id === "ballista") {
-      const length = 13;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(length, .07, .16), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: .95 }));
-      const fromX = worldX(x);
-      const fromZ = worldZ(y);
-      mesh.position.set(fromX + Math.cos(angle) * length / 2, lift(y) + .8, fromZ - Math.sin(angle) * length / 2);
-      mesh.rotation.y = angle;
-      this.scene.add(mesh);
-      this.beams.push({ mesh, life: 320 });
+      this.fireBallista(x, y, angle);
     } else if (id === "oil") {
       for (let step = 0; step < 7; step += 1) this.burst(worldX(game.WIDTH * (step + .5) / 7), worldZ(game.GATE_Y), this.steelLook, 4, { power: .5, height: .7, size: [.05, .1] });
       this.ring(worldX(x), worldZ(y), 0xff8a2a, 3);
@@ -872,6 +892,7 @@ ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
   }
 
   event_combo({ id }) {
+    this.callSanta(.8);
     const item = game.COMBOS.find(entry => entry.id === id);
     this.announce(`COMBO!
 ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
@@ -977,11 +998,12 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.punch = 1;
       view.flashUntil = this.clock + 80;
     }
-    this.popup(enemy.x, enemy.y, keen ? `${amount}!` : `-${amount}`, keen ? "#ffd35c" : source === "burn" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
+    this.popup(enemy.x, enemy.y, keen ? `${amount}!` : `-${amount}`, keen ? "#ffd35c" : source === "burn" || source === "oil" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
     if (source === "arrow") audio.play("hit", 1);
   }
 
   event_kill({ enemy, streak }) {
+    if (enemy.kind === "boss" && !enemy.decoy) this.callSanta(1);
     const view = this.enemyViews.get(enemy.id);
     const x = worldX(enemy.x);
     const z = worldZ(enemy.y);
@@ -1082,6 +1104,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
   }
 
   event_wave({ wave, boss }) {
+    if (wave > 1) this.callSanta(.2);
     const act = this.actFor(wave);
     if (act !== this.act) {
       this.actFrom = this.actNow ?? this.act;
@@ -1156,6 +1179,9 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     // The last kill can level up and end the run at once; then there is nothing to pick.
     if (this.game.phase !== "level") return;
     const cards = element("cards");
+    cards.classList.add("waking");
+    clearTimeout(this.waking);
+    this.waking = setTimeout(() => cards.classList.remove("waking"), 800);
     cards.replaceChildren(...this.game.offers.map(id => {
       const item = game.PERKS.find(perk => perk.id === id);
       const button = document.createElement("button");
@@ -1514,11 +1540,14 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         this.scene.add(group);
         this.zoneViews.set(zone, view = { group, look });
         if (zone.kind === "rain") this.addRain(view, zone.r / 60);
+        else this.addOil(view, zone);
       }
       const left = zone.timer / zone.total;
       view.look.opacity = Math.min(.45, left * 1.6) * (.75 + Math.sin(this.clock / 90) * .25);
       if (view.drops) this.drawRain(view, zone, delta);
+      if (view.pots) this.drawOil(view, zone, delta);
     }
+    this.drawEngines(delta);
     for (const beam of this.beams) {
       beam.life -= delta;
       beam.mesh.material.opacity = Math.max(0, beam.life / 320) * .95;
@@ -1559,7 +1588,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       arrow.quaternion.copy(lean);
       arrow.visible = false;
       view.group.add(arrow);
-      return { arrow, spot: spot(), t: -index / 26 };
+      return { arrow, spot: spot(), t: -index / 22 - .15 };
     });
     view.flames = Array.from({ length: still ? 5 : 16 }, () => {
       const flame = new THREE.Mesh(kit.flame, kit.fire);
@@ -1569,27 +1598,221 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       return { flame, phase: Math.random() * 6 };
     });
     view.spot = spot;
+    view.age = 0;
+    view.risers = Array.from({ length: still ? 1 : 5 }, () => {
+      const arrow = view.drops[0].arrow.clone();
+      arrow.scale.setScalar(1.35);
+      view.group.add(arrow);
+      return arrow;
+    });
+    view.volley = null;
   }
 
   drawRain(view, zone, delta) {
-    for (const drop of view.drops) {
-      drop.t += delta / 330;
-      if (drop.t >= 1) {
-        const [x, z] = drop.spot;
-        if (!reducedMotion.matches) this.burst(view.group.position.x + x, view.group.position.z + z, this.flameLook, 3, { power: .55, height: .12, size: [.04, .09] });
-        // No new arrows once the storm is nearly over.
-        drop.spot = view.spot();
-        drop.t = zone.timer > 25 ? 0 : -1e6;
-      }
-      drop.arrow.visible = drop.t >= 0;
-      const high = 1 - drop.t;
-      drop.arrow.position.set(drop.spot[0], high * HEIGHT + .25, drop.spot[1] + high * SLANT);
+    const still = reducedMotion.matches;
+    const origin = view.group.position;
+    const { root } = this.archer;
+    const DRAW = 190, RISE = 500, HUSH = 380, FALL = 430, GAP = 9, EVERY = 1750, FAR = 15;
+    view.age += delta;
+    // Straight up the screen, whatever the tilt of the camera: the arrows leave the picture.
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    // No new volley once there is not time left for it to land.
+    if ((!view.volley || view.age - view.volley.start >= EVERY) && zone.timer > 105) {
+      view.volley = {
+        start: view.age,
+        from: null,
+        spots: view.drops.map(() => { const [x, z] = view.spot(); return new THREE.Vector3(x, 0, z); }),
+        landed: new Set()
+      };
     }
-    const left = Math.min(1, zone.timer / 40);
+    const volley = view.volley;
+    if (!volley) return;
+    const local = view.age - volley.start;
+    // He turns to the target, leans back to draw, and only then looses at the sky.
+    if (local < DRAW + RISE) this.sky = { at: this.clock, facing: Math.atan2(root.position.z - origin.z, origin.x - root.position.x) - Math.PI / 2, amount: Math.min(1, (DRAW + RISE - local) / 140) };
+    // The arrows start exactly where the one on his string is.
+    if (!volley.from && local >= DRAW) {
+      volley.from = this.archer.nocked.getWorldPosition(new THREE.Vector3()).sub(origin);
+      this.recoil = 1;
+    }
+    const pointUp = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), up);
+    const pointDown = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), up.clone().negate());
+    view.risers.forEach((arrow, index) => {
+      const t = (local - DRAW) / RISE - index * .018;
+      arrow.visible = Boolean(volley.from) && t >= 0 && t < 1;
+      if (!arrow.visible) return;
+      // One tight bundle off the bow; it only fans out high up.
+      const spread = (index - (view.risers.length - 1) / 2) * t * t * t * .7;
+      arrow.position.copy(volley.from).addScaledVector(up, t * (.35 + .65 * t) * FAR);
+      arrow.position.x += spread;
+      arrow.scale.setScalar(.8 + Math.min(1, t * 3) * .55);
+      arrow.quaternion.copy(pointUp);
+    });
+    // A quiet sky, then they come back down onto the whole circle.
+    view.drops.forEach((drop, index) => {
+      const to = volley.spots[index];
+      const t = (local - DRAW - RISE - HUSH - index * GAP) / FALL;
+      drop.arrow.visible = t >= 0 && t < 1;
+      if (drop.arrow.visible) {
+        drop.arrow.position.copy(to).addScaledVector(up, (1 - t) * FAR);
+        drop.arrow.quaternion.copy(pointDown);
+      }
+      if (t >= 1 && !volley.landed.has(index)) {
+        volley.landed.add(index);
+        if (!still) this.burst(origin.x + to.x, origin.z + to.z, this.flameLook, 3, { power: .55, height: .12, size: [.04, .09] });
+      }
+    });
+    const left = Math.min(1, zone.timer / 40, Math.max(0, (view.age - 1450) / 300));
     for (const { flame, phase } of view.flames) {
       const flicker = reducedMotion.matches ? .8 : .7 + Math.sin(this.clock / 70 + phase) * .3;
       flame.scale.set(left, left * flicker * 1.4, left);
     }
+  }
+
+  // Boiling Oil: cauldrons tip over the parapet, the oil pours down, then the pool boils and steams.
+  addOil(view, zone) {
+    this.oilKit ??= {
+      pot: new THREE.LatheGeometry([[.001, 0], [.2, .02], [.3, .14], [.31, .3], [.26, .4], [.28, .44]].map(([x, y]) => new THREE.Vector2(x, y)), 20),
+      rim: new THREE.TorusGeometry(.28, .04, 8, 24).rotateX(Math.PI / 2),
+      surface: new THREE.CircleGeometry(.25, 20).rotateX(-Math.PI / 2),
+      ball: new THREE.SphereGeometry(1, 10, 8),
+      iron: toon({ color: 0x2f2b2e }),
+      oil: new THREE.MeshBasicMaterial({ color: 0xffa51f }),
+      hot: new THREE.MeshBasicMaterial({ color: 0xffd45c }),
+      steam: new THREE.MeshBasicMaterial({ color: 0xf4efe6, transparent: true, opacity: .28, depthWrite: false })
+    };
+    const kit = this.oilKit;
+    const wall = worldZ(game.GATE_Y) - view.group.position.z;
+    const mesh = (geometry, material, parent = view.group) => {
+      const made = new THREE.Mesh(geometry, material);
+      parent.add(made);
+      return made;
+    };
+    view.age = 0;
+    view.wall = wall;
+    view.pots = [.2, .5, .8].map(share => {
+      const pot = new THREE.Group();
+      mesh(kit.pot, kit.iron, pot).material.side = THREE.DoubleSide;
+      mesh(kit.rim, kit.iron, pot).position.y = .44;
+      mesh(kit.surface, kit.oil, pot).position.y = .38;
+      pot.position.set(worldX(game.WIDTH * share) - view.group.position.x, WALK + .3, wall - .02);
+      return pot;
+    });
+    view.pots.forEach(pot => view.group.add(pot));
+    view.stream = view.pots.flatMap(pot => Array.from({ length: reducedMotion.matches ? 4 : 14 }, (_, index) => {
+      const drop = mesh(kit.ball, index % 3 ? kit.oil : kit.hot);
+      drop.visible = false;
+      return { drop, pot, offset: index / 14, sway: random(-.07, .07) };
+    }));
+    const onPool = () => [random(-.5, .5) * zone.w / 60, random(-.5, .5) * zone.h / 60];
+    view.bubbles = Array.from({ length: reducedMotion.matches ? 6 : 34 }, (_, index) => ({ drop: mesh(kit.ball, index % 4 ? kit.oil : kit.hot), at: onPool(), t: Math.random(), rate: random(380, 800) }));
+    view.puffs = Array.from({ length: reducedMotion.matches ? 0 : 14 }, () => ({ drop: mesh(kit.ball, kit.steam), at: onPool(), t: Math.random(), rate: random(1100, 1900) }));
+    view.onPool = onPool;
+  }
+
+  drawOil(view, zone, delta) {
+    view.age += delta;
+    const age = view.age;
+    const tipped = Math.min(1, Math.max(0, (age - 180) / 260));
+    const pouring = age > 380 && age < 2300;
+    const gone = Math.max(0, (age - 2500) / 350);
+    for (const pot of view.pots) {
+      // They swell into place, tip forward, and sink behind the wall when empty.
+      pot.visible = gone < 1;
+      pot.scale.setScalar(Math.max(.01, Math.min(1, age / 180) * (1 - gone)));
+      pot.rotation.x = -1.35 * tipped * (1 - Math.min(1, gone * 2));
+    }
+    for (const { drop, pot, offset, sway } of view.stream) {
+      const t = (age / 420 + offset) % 1;
+      drop.visible = pouring && age - 380 > t * 420;
+      if (!drop.visible) continue;
+      drop.position.set(pot.position.x + sway * t * 6, (WALK + .72) * (1 - t * t) + Math.sin(Math.PI * t) * .55, view.wall - .3 - t * 1.55);
+      drop.scale.set(.11 + t * .04, .17, .11 + t * .04);
+      if (t > .93 && Math.random() < .12) this.burst(view.group.position.x + pot.position.x, view.group.position.z + view.wall - 1.85, this.oilKit.oil, 2, { power: .5, height: .1, size: [.04, .08] });
+    }
+    const heat = Math.min(1, Math.max(0, (age - 500) / 500), zone.timer / 50);
+    for (const bubble of view.bubbles) {
+      bubble.t += delta / bubble.rate;
+      if (bubble.t >= 1) { bubble.t = 0; bubble.at = view.onPool(); }
+      const size = .03 + bubble.t * .16;
+      bubble.drop.position.set(bubble.at[0], size * .3, bubble.at[1] - .45);
+      bubble.drop.scale.set(size * heat + .001, size * .7 * heat + .001, size * heat + .001);
+    }
+    for (const puff of view.puffs) {
+      puff.t += delta / puff.rate;
+      if (puff.t >= 1) { puff.t = 0; puff.at = view.onPool(); }
+      const size = (.07 + puff.t * .2) * (1 - puff.t * puff.t) * heat + .001;
+      puff.drop.position.set(puff.at[0] + puff.t * .2, .1 + puff.t * 1.7, puff.at[1] - .45);
+      puff.drop.scale.setScalar(size);
+    }
+  }
+
+  // Ballista: the engine rises on the wall, its arms snap forward, and a great bolt tears down the line.
+  fireBallista(x, y, angle) {
+    const wood = toon({ color: 0x7a4a22 });
+    const iron = toon({ color: 0x8f99a3 });
+    const cord = new THREE.MeshBasicMaterial({ color: 0xf6ecd2 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending });
+    const part = (parent, geometry, material, px = 0, py = 0, pz = 0) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(px, py, pz);
+      parent.add(mesh);
+      return mesh;
+    };
+    // Everything points along +x, then turns to the aim.
+    const engine = new THREE.Group();
+    part(engine, new THREE.BoxGeometry(1.25, .16, .26), wood, 0, 0, 0);
+    part(engine, new THREE.BoxGeometry(.18, .5, .18), wood, -.15, -.28, 0);
+    part(engine, new THREE.BoxGeometry(.6, .08, .6), wood, -.15, -.52, 0);
+    const arms = [-1, 1].map(side => {
+      const arm = new THREE.Group();
+      arm.position.set(.45, .02, side * .12);
+      part(arm, new THREE.BoxGeometry(.11, .11, .85), wood, 0, 0, side * .42);
+      part(arm, new THREE.SphereGeometry(.085, 8, 6), iron, 0, 0, side * .84);
+      part(arm, new THREE.CylinderGeometry(.014, .014, 1.05, 5).rotateX(Math.PI / 2), cord, -.3, 0, side * .4).rotation.y = side * .55;
+      engine.add(arm);
+      return { arm, side };
+    });
+    const bolt = new THREE.Group();
+    part(bolt, new THREE.CylinderGeometry(.06, .06, 1.7, 8).rotateZ(Math.PI / 2), wood);
+    part(bolt, new THREE.ConeGeometry(.17, .46, 8).rotateZ(-Math.PI / 2), iron, 1.05);
+    for (const turn of [0, Math.PI / 2]) part(bolt, new THREE.BoxGeometry(.36, .3, .025), glow, -.75).rotation.x = turn;
+    const trail = part(bolt, new THREE.ConeGeometry(.2, 3.2, 10, 1, true).rotateZ(Math.PI / 2), glow, -2.3);
+    const base = new THREE.Vector3(worldX(x) + Math.cos(angle) * .55, lift(y) + .72, worldZ(y) - Math.sin(angle) * .55);
+    const ahead = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
+    for (const thing of [engine, bolt]) {
+      thing.position.copy(base);
+      thing.rotation.y = angle;
+      this.scene.add(thing);
+    }
+    this.engines.push({ engine, bolt, trail, arms, base, ahead, age: 0, dust: 0 });
+  }
+
+  drawEngines(delta) {
+    for (const siege of this.engines) {
+      siege.age += delta;
+      const { engine, bolt, trail, arms, base, ahead } = siege;
+      // Draw back for a moment, then loose.
+      const loose = Math.max(0, siege.age - 170);
+      const snap = loose ? Math.min(1, loose / 70) : -Math.min(1, siege.age / 170);
+      for (const { arm, side } of arms) arm.rotation.y = side * (loose ? .5 - snap * .75 : .5 * -snap);
+      const sink = Math.max(0, (siege.age - 700) / 300);
+      engine.scale.setScalar(Math.max(.01, Math.min(1, siege.age / 120) * (1 - sink)));
+      const run = loose * .03;
+      bolt.position.copy(base).addScaledVector(ahead, loose ? run : -siege.age / 700);
+      bolt.visible = run < 16;
+      trail.visible = loose > 30;
+      while (bolt.visible && siege.dust < run) {
+        siege.dust += 1.6;
+        const at = base.clone().addScaledVector(ahead, siege.dust);
+        this.burst(at.x, at.z, this.sparkLook, 4, { power: .6, height: .55, size: [.04, .09] });
+      }
+      if (sink >= 1 && !bolt.visible) {
+        this.scene.remove(engine, bolt);
+        siege.done = true;
+      }
+    }
+    this.engines = this.engines.filter(siege => !siege.done);
   }
 
   drawMarks() {
@@ -1703,7 +1926,9 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     // Facing: where he runs, or the raider he shoots at.
     const [dx, dy] = this.game.input;
     const facing = hero.moving ? Math.atan2(-dy, dx) : hero.aim;
-    let turn = facing - Math.PI / 2 - root.rotation.y;
+    // Fire Rain is loosed at the sky: see drawRain.
+    const sky = this.sky && this.clock - this.sky.at < 100 && !hero.moving ? this.sky : null;
+    let turn = (sky ? sky.facing : facing - Math.PI / 2) - root.rotation.y;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     root.rotation.y += turn * Math.min(1, delta / (this.roll ? 25 : 70));
     this.run = (this.run ?? 0) + (hero.moving && !still ? delta / 90 : 0);
@@ -1716,7 +1941,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     nocked.visible = !hero.moving && this.playing && !hero.reload && !this.roll;
     this.poseArcher({
       pull: this.pull, run: hero.moving && !this.roll ? this.run : null, reload: hero.reload > 0, roll: this.roll || 0,
-      fall: this.fall, recoil: this.recoil, lean: hero.moving ? .18 : 0, clock: this.clock, still
+      fall: this.fall, recoil: this.recoil, lean: sky ? -.95 * sky.amount : hero.moving ? .18 : 0, clock: this.clock, still
     });
   }
 

@@ -30,6 +30,9 @@
     .meter.gate i { background: #8c2a1c; }
     .stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 3px solid rgba(255,244,214,.55); border-radius: 50%; pointer-events: none; display: none; z-index: 4; }
     .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,244,214,.6); }
+    /* Touch screens: the joystick stays in the bottom left corner. */
+    .stick.fixed { display: block; left: max(22px, env(safe-area-inset-left)); bottom: max(62px, calc(env(safe-area-inset-bottom) + 48px)); top: auto; width: 136px; height: 136px; margin: 0; background: rgba(27,18,10,.28); }
+    .stick.fixed i { width: 58px; height: 58px; margin: -29px 0 0 -29px; background: rgba(255,244,214,.82); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
     .help { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 99px; background: rgba(27,18,10,.72); color: #f6e6be; font: 700 13px Cinzel, serif; letter-spacing: .06em; white-space: nowrap; pointer-events: none; z-index: 4; transition: opacity .4s; }
     @media (max-width: 599px) { .help { width: max-content; max-width: 92vw; white-space: normal; text-align: center; font-size: 11px; border-radius: 12px; } }
     .sheet { position: fixed; inset: 0; display: none; place-items: center; background: rgba(20,12,6,.55); z-index: 10; }
@@ -38,6 +41,8 @@
     .panel h2 { margin: 0 0 4px; font: 400 30px "IM Fell English SC", Cinzel, serif; }
     .panel p { margin: 0 0 14px; font: 14px Inter, sans-serif; color: #6b5233; }
     .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .cards.waking { pointer-events: none; opacity: .55; }
+    .cards { transition: opacity .2s; }
     .cards button { padding: 14px 10px; border: 2px solid #6b4a26; border-radius: 12px; background: #f6e6be; color: #2a1a0c; cursor: pointer; font: inherit; box-shadow: 0 3px 0 #6b4a26; }
     .cards button:hover, .cards button:focus-visible { background: #fff4d6; outline: none; transform: translateY(-2px); }
     .cards b { display: block; font-size: 17px; color: #8c2a1c; }
