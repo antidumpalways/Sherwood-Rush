@@ -2370,7 +2370,7 @@ function askToLeave() {
   element("leaveScore").textContent = run.score.toLocaleString("en-US");
   element("leaveWave").textContent = `Wave ${run.wave} · ${run.kills} raiders down`;
   element("leaveText").textContent = !ranked ? "Your score and the Silver Arrows you earned are saved."
-    : mode === "room" ? "Your score is sent to the room and this entry cannot be played again."
+    : mode === "room" ? "Your score is sent to Funtico and this entry cannot be played again."
       : "This is your one Daily run for today; the score is sent as it stands.";
   element("leaveEnd").textContent = ranked ? "End run & send score" : "End run & save score";
   element("leaveLater").hidden = !ranked;
@@ -2566,7 +2566,7 @@ async function finishOnline() {
       const result = await request(online.last?.over ? "finish" : "end", { runId: online.runId });
       online.ended = true;
       const rank = result.rank ? ` · room rank #${result.rank}${result.ranking === "pending" ? " (provisional)" : ""}` : "";
-      text.textContent = `Score ${result.score.toLocaleString("en-US")} sent to Funtico${rank}.`;
+      text.textContent = `Score ${result.score.toLocaleString("en-US")} sent to Funtico${online.tournament ? rank.replace("room rank", "tournament rank") : rank}.`;
     } else {
       if (!online.last?.over) await request("end", { runId: online.runId });
       online.ended = true;
@@ -2711,6 +2711,8 @@ if (mode === "practice") {
     stopWith("Open from Funtico", "Open Sherwood Ambush from Funtico to play Daily and Rooms. Practice is free from the lobby.");
   } else {
     loadRun().then(view => {
+      online.tournament = view.tournament;
+      if (view.tournament) element("tag").textContent = "TOURNAMENT";
       element("help").textContent = helpText();
       if (view.over || arena.game.phase === "over") {
         stopWith("Run finished", `Score ${arena.game.score.toLocaleString("en-US")}`);

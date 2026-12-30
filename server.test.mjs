@@ -683,3 +683,39 @@ test('the balance Funtico sends counts 10,000 units to one PLAYR', async () => {
   fake.diamonds = 50_000;
   assert.equal((await join(key)).status, 200);
 });
+
+test('tournament: join, enter, main, lalu skor dikirim dengan id skornya', async () => {
+  const calls = [];
+  const sdk = {
+    async GetTournaments() {
+      return [
+        { Id: 't1', Name: 'Weekly', EntryFeeType: 2, EntryFee: 100, StartDate: new Date(clock - 1000).toISOString(), EndDate: new Date(clock + 3_600_000).toISOString() },
+        { Id: 't2', Name: 'Old', EntryFeeType: 5, EndDate: new Date(clock - 1000).toISOString() },
+        { Id: 't3', Name: 'Locked', EntryFeeType: 5, HavePassword: true }
+      ];
+    },
+    async GetBalance() { return { Diamonds: 1_000_000 }; },
+    async JoinTournament(id) { calls.push(['join', id]); return true; },
+    async EnterTournament(id) { calls.push(['enter', id]); return { TournamentScoreUuid: 'score-1' }; },
+    async ResultTournament_Client(id, uuid, score, ok) { calls.push(['result', id, uuid, score, ok]); return true; },
+    async GetTournamentLeaderboard() { return { CurrentPlayer: { Place: 3 } }; }
+  };
+  const { call, launch } = await setup({ realTime: true, async authenticate() { return { sdk, playerId: 'p' }; } });
+  const key = await launch('p');
+  const list = (await call('tournaments', {}, key)).body.entries;
+  assert.deepEqual(list.map(item => [item.id, item.method]), [['t1', 'token'], ['t3', null]]);
+  assert.ok(list[0].twist);
+  const wrong = await call('tournament-join', { tournamentId: 't1', method: 'token', fee: 1, rules: sim.RULES }, key);
+  assert.equal(wrong.status, 409);
+  assert.equal(calls.length, 0);
+  const joined = await call('tournament-join', { tournamentId: 't1', method: 'token', fee: 100, rules: sim.RULES }, key);
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.tournament, true);
+  assert.equal(joined.body.state.rule, list[0].twist);
+  // Selama run belum selesai, join lagi ditolak agar usaha yang terbuka tidak hangus.
+  assert.equal((await call('tournament-join', { tournamentId: 't1', method: 'token', fee: 100, rules: sim.RULES }, key)).status, 409);
+  const ended = await call('end', { runId: joined.body.runId }, key);
+  assert.equal(ended.status, 200);
+  assert.equal(ended.body.rank, 3);
+  assert.deepEqual(calls, [['join', 't1'], ['enter', 't1'], ['result', 't1', 'score-1', joined.body.state.score, true]]);
+});

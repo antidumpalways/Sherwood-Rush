@@ -7,6 +7,7 @@ import { createRunStore } from './funtico-run-store.mjs';
 import { readShop, buyLook } from './funtico-shop.mjs';
 import './volley/sim.js';
 import './volley/action-sim.js';
+import { listTournaments, tournamentRank } from './funtico-tournaments.mjs';
 
 // The browser and the server run the same rules. The server plays every shot itself,
 // so a score is never taken from the browser.
@@ -71,7 +72,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['profile', 'shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
+const actions = ['profile', 'shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'tournament-join', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Ambush from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -90,7 +91,7 @@ function isOver(run) {
 // What the browser needs to continue a run.
 function runView(run) {
   if (run?.kind === 'action') {
-    return { runId: run.id, roomName: run.roomName, kind: 'action', rules: live.RULES, over: isOver(run), failed: run.failed > 0, state: run.state };
+    return { runId: run.id, roomName: run.roomName, kind: 'action', tournament: Boolean(run.session?.tournamentId), rules: live.RULES, over: isOver(run), failed: run.failed > 0, state: run.state };
   }
   return run ? {
     runId: run.id, roomName: run.roomName, rules: sim.RULES,
@@ -156,6 +157,7 @@ async function campaignLevels(sdk) {
 }
 
 export async function readRank(sdk, session) {
+  if (session.tournamentId) return tournamentRank(sdk, session);
   try {
     const board = await sdk.GetLeaderboard(session.EventId, session.SessionOrMatchId);
     if (board.ClosedUnsuccessfully) return { rank: null, ranking: 'closed' };
@@ -213,9 +215,10 @@ export function createExplorerServer(sdk, playerId, {
     submitting.add(key);
     try {
       const run = store.get(playerId).activeRun;
-      const { EventId, SessionOrMatchId } = run.session;
+      const { EventId, SessionOrMatchId, tournamentId, scoreUuid } = run.session;
       try {
-        await sdk.EndRoomSP(EventId, SessionOrMatchId, run.state.score, playerId);
+        if (tournamentId) await sdk.ResultTournament_Client(tournamentId, scoreUuid, run.state.score, true);
+        else await sdk.EndRoomSP(EventId, SessionOrMatchId, run.state.score, playerId);
       } catch (error) {
         log('send score', error);
         store.update(playerId, { activeRun: { ...run, failed: run.failed + 1 } });
@@ -292,6 +295,63 @@ export function createExplorerServer(sdk, playerId, {
     }
   }
 
+  // Each tournament has its own twist and its own waves, the same for everyone who plays it.
+  async function joinTournament(request, response, { sdk, playerId }) {
+    const wanted = await readJson(request);
+    if (typeof wanted?.tournamentId !== 'string' || !wanted.tournamentId || !realTime) {
+      return sendJson(response, 400, { error: 'Choose a tournament first.' });
+    }
+    // Checked before anything is charged.
+    if (wanted.rules !== sim.RULES) return sendJson(response, 409, { error: updatedMessage, outdated: true });
+    const key = String(playerId);
+    if (joining.has(key) || submitting.has(key)) return sendJson(response, 409, { error: 'Another entry is still in progress.' });
+    const { activeRun, hold } = store.get(playerId);
+    // Joining ends an unsent attempt on Funtico, so an unfinished run always goes first.
+    if (activeRun) return sendJson(response, 409, { error: 'You have an unfinished run. Resume it from the lobby first.', resume: true });
+    if (hold && Date.now() < hold.until) return sendJson(response, 409, { error: holdMessage(hold) });
+    joining.add(key);
+    let entryRequested = false;
+    try {
+      const found = (await listTournaments(sdk)).find(item => item.id === wanted.tournamentId);
+      if (!found || !found.open || !found.method) return sendJson(response, 404, { error: 'This tournament is not open for entry.' });
+      if (found.method !== wanted.method || found.fee !== wanted.fee) {
+        return sendJson(response, 409, { error: 'The entry conditions changed. Open Tournaments again and review them.' });
+      }
+      if (found.method === 'token') {
+        if (!allowPlayrEntry) return sendJson(response, 403, { error: 'PLAYR entry is not enabled.' });
+        const playr = playrBalance(await sdk.GetBalance(false));
+        if (playr === null || playr < found.fee) return sendJson(response, 409, { error: 'You do not have enough PLAYR to enter this tournament.' });
+      }
+      const paid = found.method !== 'free';
+      // Saved before Funtico is asked, so the hold also survives a crash.
+      store.update(playerId, { hold: { paid, until: Date.now() + (paid ? paidHoldMs : freeHoldMs) } });
+      entryRequested = true;
+      await sdk.JoinTournament(found.id);
+      const entered = await sdk.EnterTournament(found.id);
+      const scoreUuid = entered?.TournamentScoreUuid;
+      if (!scoreUuid) throw new Error('Incomplete tournament entry');
+      const run = {
+        id: randomUUID(), roomName: found.name, ended: false, failed: 0, kind: 'action',
+        session: { tournamentId: found.id, scoreUuid },
+        state: actionGame(roomSeed(`tournament:${found.id}`), { rule: live.dailyRuleFor(`tournament:${found.id}`) })
+      };
+      store.update(playerId, { activeRun: run, hold: undefined });
+      sendJson(response, 200, runView(run));
+    } catch (error) {
+      log(entryRequested ? 'join tournament' : 'load tournaments', error);
+      // Funtico answered and refused the join, so nothing was charged and the player is not made to wait.
+      const refused = String(error?.message).includes('Failed to join special tournament');
+      if (entryRequested && refused) store.update(playerId, { hold: undefined });
+      sendJson(response, 502, {
+        error: !entryRequested ? 'Funtico tournaments could not be loaded.'
+          : refused ? 'Funtico did not let you join this tournament. Check your balance or tickets.'
+            : 'Funtico did not confirm the tournament entry. Check your history on Funtico before trying again.'
+      });
+    } finally {
+      joining.delete(key);
+    }
+  }
+
   async function handle(request, response) {
     response.setHeader('Referrer-Policy', 'no-referrer');
     if (request.headers.host !== publicHost) return sendJson(response, 403, { error: 'Use the configured game URL.' });
@@ -363,11 +423,15 @@ export function createExplorerServer(sdk, playerId, {
     }
     const { sdk, playerId } = player;
 
+    if (action === 'tournament-join') return joinTournament(request, response, player);
     if (action === 'tournaments' || action === 'hall') {
       const isTournaments = action === 'tournaments';
       try {
         const entries = isTournaments
-          ? (await sdk.GetTournaments(1, 20)).map(item => ({ name: item.Name, start: item.StartDate, prize: item.PrizePoolLabel }))
+          ? (await listTournaments(sdk)).map(item => ({
+            ...item, twist: live.dailyRuleFor(`tournament:${item.id}`),
+            method: item.method === 'token' && !allowPlayrEntry ? null : item.method
+          }))
           : (await sdk.GetHallOfFame(0, 1, 10)).leaderboard.map(item => ({ name: item.displayName, rank: item.rank, score: item.totalPoints }));
         return sendJson(response, 200, { entries });
       } catch (error) {

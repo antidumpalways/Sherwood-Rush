@@ -1625,7 +1625,7 @@
       const { entries } = await explorerRequest(kind, {});
       if (request !== competitionRequest) return;
       status.textContent = kind === "tournaments"
-        ? entries.length ? "Upcoming tournaments for this game." : "No tournaments are listed for this game."
+        ? entries.length ? "Each tournament has its own twist. Your best score counts." : "No tournaments are listed for this game."
         : entries.length ? "Top 10 · All-time best scores" : "No ranked scores are available yet.";
       for (const entry of entries) {
         const item = document.createElement("li");
@@ -1633,8 +1633,16 @@
         const detail = document.createElement("span");
         if (kind === "tournaments") {
           name.textContent = entry.name;
-          const start = new Date(entry.start || NaN);
-          detail.textContent = Number.isNaN(start.getTime()) ? entry.prize || "" : [dateFormat.format(start), entry.prize].filter(Boolean).join(" · ");
+          const twist = globalThis.ActionSim.DAILY[entry.twist];
+          const date = new Date((entry.open ? entry.end : entry.start) || NaN);
+          detail.textContent = [
+            Number.isNaN(date.getTime()) ? "" : `${entry.open ? "Ends" : "Starts"} ${dateFormat.format(date)}`,
+            entry.prize, twist ? `${twist.name}: ${twist.text}` : ""
+          ].filter(Boolean).join(" · ");
+          item.append(name, detail);
+          if (entry.open && entry.method) item.append(tournamentButton(entry, status));
+          list.append(item);
+          continue;
         } else {
           name.textContent = `#${entry.rank} ${entry.name}`;
           detail.textContent = scoreFormat.format(entry.score);
@@ -1645,6 +1653,41 @@
     } catch (error) {
       if (request === competitionRequest) status.textContent = error instanceof TypeError ? "No connection. Go back and try again." : error.message;
     }
+  }
+
+  // A paid entry is pressed twice: the second press is the confirmation.
+  function tournamentButton(entry, status) {
+    const price = entry.method === "free" ? "FREE"
+      : entry.method === "ticket" ? `${entry.fee} ${entry.ticket}${entry.fee === 1 ? "" : "s"}`
+        : `${scoreFormat.format(entry.fee)} PLAYR`;
+    let confirmed = entry.method === "free";
+    const button = roomButton(`PLAY · ${price}`, async () => {
+      if (busy || arena.playing) return;
+      if (!confirmed) {
+        confirmed = true;
+        button.textContent = `CONFIRM · PAY ${price}`;
+        return;
+      }
+      busy = true;
+      button.disabled = true;
+      status.textContent = "Joining tournament…";
+      let joined;
+      let unfinished = false;
+      try {
+        joined = await explorerRequest("tournament-join", { tournamentId: entry.id, method: entry.method, fee: entry.fee, rules: sim.RULES });
+        if (!joined.runId || !joined.state) throw new Error("Funtico did not confirm entry.");
+      } catch (error) {
+        joined = undefined;
+        unfinished = Boolean(error.data?.resume);
+        status.textContent = error.fromServer ? error.message : "No connection. If you were charged, your run is waiting in the lobby.";
+      } finally {
+        button.disabled = false;
+        busy = false;
+      }
+      if (joined) startServerRun(joined);
+      else if (unfinished) goToLobby();
+    }, true);
+    return button;
   }
 
   async function submitRun(runId) {
