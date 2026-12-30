@@ -71,7 +71,7 @@ const paidHoldMs = 2 * 60 * 60 * 1000;
 // Renewed by every request. A run outlives its session.
 const sessionLifetime = 2 * 60 * 60 * 1000;
 const maxLaunchesInFlight = 100;
-const actions = ['shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
+const actions = ['profile', 'shop', 'shop-buy', 'run', 'rooms', 'tournaments', 'hall', 'join', 'turn', 'ticks', 'finish', 'end', 'discard', 'rank', 'daily', 'daily-start', 'campaign', 'campaign-start', 'campaign-finish'];
 const updatedMessage = 'The game was updated. Reopen Sherwood Ambush from Funtico; your run is saved.';
 const goneMessage = 'This run is no longer active.';
 
@@ -374,6 +374,22 @@ export function createExplorerServer(sdk, playerId, {
         log(`load ${action}`, error);
         return sendJson(response, 502, { error: isTournaments ? 'Funtico tournaments could not be loaded.' : 'Funtico rankings could not be loaded.' });
       }
+    }
+
+    // Who is playing: the player's own name, avatar and PLAYR balance for the lobby.
+    if (action === 'profile') {
+      const user = typeof sdk.GetUserData === 'function' ? await sdk.GetUserData().catch(() => null) : null;
+      // The public name and avatar come from the platform; without them the game's own user data is used.
+      const known = user?.PlatformId != null && typeof sdk.getUsersInfo === 'function'
+        ? (await sdk.getUsersInfo([user.PlatformId]).catch(() => null))?.get(user.PlatformId) : null;
+      const balance = typeof sdk.GetBalance === 'function' ? await sdk.GetBalance(false).catch(() => null) : null;
+      const name = [known?.name, player.name, user?.Name].find(value => typeof value === 'string' && value.trim());
+      const avatar = known?.avatar?.url;
+      return sendJson(response, 200, {
+        name: name ?? null,
+        avatar: typeof avatar === 'string' && avatar.startsWith('https://') ? avatar : null,
+        playr: playrBalance(balance)
+      });
     }
 
     // Bought and granted looks. Shop calls use the newer SDK when the server has one.

@@ -754,6 +754,7 @@
     saveProgress();
     await shopRequest;
     await loadShop();
+    void loadProfile();
     purchasing = false;
     renderInventory();
   }
@@ -1177,6 +1178,26 @@
       busy = false;
     }
     if (view) startServerRun(view, "ranked");
+  }
+
+  // The signed-in player's avatar, name and PLAYR balance, in the corner of the lobby.
+  async function loadProfile() {
+    if (!platformReady) return;
+    try {
+      const profile = await explorerRequest("profile", {});
+      const name = profile.name ?? "Player";
+      element("playerName").textContent = name;
+      element("playerLetter").textContent = name.trim().charAt(0).toUpperCase();
+      const face = element("playerAvatar");
+      face.hidden = true;
+      face.onload = () => { face.hidden = false; };
+      if (profile.avatar) face.src = profile.avatar;
+      element("playerBalance").hidden = profile.playr === null;
+      if (profile.playr !== null) element("playerPlayr").textContent = scoreFormat.format(profile.playr);
+      element("playerChip").hidden = false;
+    } catch (error) {
+      console.info("The player profile could not be loaded.", error.message);
+    }
   }
 
   async function explorerRequest(action, data) {
@@ -1885,6 +1906,7 @@
             renderAccess();
             // Inventory may already be open, waiting for the sign-in.
             void loadShop();
+            void loadProfile();
             refreshShopView();
           });
           if (wantsArmory || wantsCampaign) {

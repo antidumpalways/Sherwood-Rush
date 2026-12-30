@@ -672,3 +672,15 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 
 /* Tabbed screens start at the top, so the title and tabs stay put from one tab to the next. */
 .panel-screen:has(.armory-tabs) { justify-content: flex-start; scrollbar-gutter: stable; }
+
+/* Who is playing: avatar, name and PLAYR balance, level with the settings button. */
+.player-chip { position: absolute; top: max(30px, env(safe-area-inset-top, 0px)); left: max(32px, env(safe-area-inset-left, 0px)); z-index: 6; box-sizing: border-box; height: 48px; display: flex; align-items: center; gap: 9px; max-width: calc(100% - 140px); padding: 0 16px 0 3px; border: 2px solid #f4c95d; border-radius: 999px; background: rgba(23, 14, 66, .86); color: #fff; text-align: left; line-height: 1.2; box-shadow: 0 4px 10px rgba(0, 0, 0, .35); }
+.player-chip[hidden], .app-shell:has(#startScreen[hidden]) .player-chip, .app-shell:has(#historyView:not([hidden])) .player-chip { display: none; }
+.player-face { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; overflow: hidden; border-radius: 50%; background: linear-gradient(#ff9a2e, #ef5a2a); font: 700 1.1rem var(--display); }
+.player-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.player-chip > span:last-child { display: grid; min-width: 0; }
+.player-chip > span:last-child > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.player-chip small { color: #ffd35c; font-size: .8rem; font-weight: 700; }
+.player-chip small[hidden] { display: none; }
+.player-chip .playr { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
+.app-shell:has(.player-chip:not([hidden])) .studio-credit { visibility: hidden; }
