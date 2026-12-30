@@ -8,10 +8,10 @@
   // level: the campaign level that opens it; stars: the total stars that open it.
   const ITEMS = [
     { id: "cloak_greenwood", slot: "cloak", name: "Greenwood Cloak", colors: { cloth: 0x3f7a34, cape: 0x8c2a1c, quill: 0xc0392b } },
-    { id: "cloak_sheriff", slot: "cloak", name: "Sheriff's Crimson", level: 4, colors: { cloth: 0x9b1c1c, cape: 0x2b1a12, quill: 0xf2c14e } },
-    { id: "cloak_legend", slot: "cloak", name: "Legend of Sherwood", stars: 36, colors: { cloth: 0xc9971f, cape: 0x1f5c2e, quill: 0xfff4d6 } },
+    { id: "cloak_sheriff", slot: "cloak", name: "Sheriff's Crimson", level: 4, colors: { cloth: 0x9b1c1c, cape: 0x2b1a12, quill: 0xf2c14e }, look: { outfit: "sheriff" } },
+    { id: "cloak_legend", slot: "cloak", name: "Legend of Sherwood", stars: 36, colors: { cloth: 0xc9971f, cape: 0x1f5c2e, quill: 0xfff4d6 }, look: { outfit: "legend" } },
     { id: "bow_yew", slot: "bow", name: "Yew Bow", colors: { bow: 0x6b4421 } },
-    { id: "bow_blackknight", slot: "bow", name: "Black Knight's Bow", level: 8, colors: { bow: 0x1c1c22 } },
+    { id: "bow_blackknight", slot: "bow", name: "Black Knight's Bow", level: 8, colors: { bow: 0x1c1c22 }, look: { bowStyle: "blackknight" } },
     { id: "trail_none", slot: "trail", name: "No trail", colors: {} },
     { id: "trail_flaming", slot: "trail", name: "Flaming Fletching", level: 12, colors: { trail: 0xff8a2a } },
     { id: "banner_none", slot: "banner", name: "No banner", colors: {} },

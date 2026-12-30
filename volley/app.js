@@ -1419,12 +1419,9 @@
       const card = document.createElement("article");
       card.className = "room-tier";
       card.dataset.tier = tier.name.toLowerCase();
-      const emblem = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      const symbol = document.createElementNS("http://www.w3.org/2000/svg", "use");
-      emblem.setAttribute("class", "crest tier-crest");
-      emblem.setAttribute("aria-hidden", "true");
-      symbol.setAttribute("href", `#crest-${card.dataset.tier}`);
-      emblem.append(symbol);
+      const art = document.createElement("span");
+      art.className = "room-art";
+      art.setAttribute("aria-hidden", "true");
       const title = document.createElement("strong");
       title.textContent = tier.name;
       const details = document.createElement("small");
@@ -1435,7 +1432,7 @@
       feel.textContent = `${rule.waves} real-time waves · boss every 5`;
       const check = roomButton("CHECK ROOMS", () => showTierRooms(catalog, tier, rooms));
       check.disabled = !rooms.length;
-      card.append(emblem, title, details, feel, check);
+      card.append(art, title, details, feel, check);
       roomChoices.append(card);
     }
     roomsTitle.focus();

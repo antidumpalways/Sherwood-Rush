@@ -25,6 +25,20 @@ function readProgress() {
   }
 }
 
+// Finishing a Daily or Room run extends the streak once a day and pays Silver Arrows for it, up to a week's worth.
+function advanceStreak() {
+  const day = offset => new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const progress = readProgress();
+  const { last, count } = progress.streak ?? {};
+  if (last === day(0)) return null;
+  const days = last === day(-1) ? (Number(count) || 0) + 1 : 1;
+  const bonus = 50 * Math.min(days, 7);
+  progress.streak = { last: day(0), count: days };
+  progress.coins = Math.max(0, Number(progress.coins) || 0) + bonus;
+  writeProgress(progress);
+  return { days, bonus };
+}
+
 // The battlefields the player can use (free, bought, or opened by campaign progress), and the one chosen last.
 function unlockedPlaces() {
   const progress = readProgress();
@@ -1155,6 +1169,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
     const { score, wave, kills, level, waveLimit } = this.game;
     const { coins, best } = mode === "practice" ? this.bank() : { coins: 0, best: "" };
+    const streak = mode === "practice" ? null : advanceStreak();
     this.record();
     setTimeout(() => {
       element("overTitle").textContent = won ? "The gate held!" : cause === "gate" ? "The gate fell" : "The archer fell";
@@ -1166,6 +1181,17 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         if (next) element("overText").textContent += " · Perks start fresh next level";
       }
       element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
+      if (streak) element("overText").textContent += ` · ${streak.days}-day streak, +${streak.bonus} Silver Arrows`;
+      // The end of the campaign: say so, name what it opened, and point to what is next.
+      if (won && this.game.stage === game.LEVELS.length) {
+        const total = Object.values(readProgress().stars ?? {}).reduce((sum, value) => sum + value, 0);
+        const all = game.LEVELS.length * 3;
+        element("overTitle").textContent = "Sherwood is safe!";
+        element("overText").textContent = `You cleared all ${game.LEVELS.length} levels. Unlocked: Flaming Fletching, equip it in Inventory. `
+          + (total >= all ? "All stars earned: the Legend of Sherwood cloak is yours. " : `Stars ${total}/${all}: earn them all for the Legend of Sherwood cloak. `)
+          + `Next: hold the gate in endless waves. Score ${score.toLocaleString("en-US")}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
+        again.textContent = "Play endless";
+      }
       element("continueRun").hidden = mode !== "practice" || !game.canContinue(this.game);
       // The way to the permanent upgrades, with what there is to spend.
       element("armoryHint").textContent = `upgrades · ${Math.max(0, Number(readProgress().coins) || 0).toLocaleString("en-US")} Silver Arrows`;
@@ -2440,6 +2466,10 @@ if (mode === "practice") {
   element("toCampaign").hidden = !campaignStage();
   again.addEventListener("click", () => {
     const { stage, won } = arena.game;
+    if (stage === game.LEVELS.length && won) {
+      location.href = sessionKey() ? `action.html#s=${sessionKey()}` : "action.html";
+      return;
+    }
     // After a win the address moves on, so a reload stays on the new level.
     if (stage && won && stage < game.LEVELS.length) history.replaceState(null, "", `?level=${stage + 1}`);
     if (stage) again.textContent = "Play again";

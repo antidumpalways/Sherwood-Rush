@@ -369,10 +369,11 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .playr { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; margin-left: 2px; vertical-align: -.35em; border-radius: 50%; border: 1px solid #fff9; background: linear-gradient(135deg, #3fd8ff, #4c6bff 55%, #9a4bff); color: #fff; }
 .playr::before { content: "P"; font: 800 .82em system-ui, sans-serif; letter-spacing: 0; }
 .room-art { aspect-ratio: 2 / 1; border: 2px solid #14100a; border-radius: 6px; background: center / cover no-repeat #1c3a2f; }
-.room-card[data-tier="explorer"] .room-art { background-image: url("assets/art/room-explorer.jpg"); }
-.room-card[data-tier="contender"] .room-art { background-image: url("assets/art/room-contender.jpg"); }
-.room-card[data-tier="challenger"] .room-art { background-image: url("assets/art/room-challenger.jpg"); }
-.room-card[data-tier="champion"] .room-art { background-image: url("assets/art/room-champion.jpg"); }
+.room-tier .room-art { justify-self: stretch; }
+:is(.room-card, .room-tier)[data-tier="explorer"] .room-art { background-image: url("assets/art/room-explorer.jpg"); }
+:is(.room-card, .room-tier)[data-tier="contender"] .room-art { background-image: url("assets/art/room-contender.jpg"); }
+:is(.room-card, .room-tier)[data-tier="challenger"] .room-art { background-image: url("assets/art/room-challenger.jpg"); }
+:is(.room-card, .room-tier)[data-tier="champion"] .room-art { background-image: url("assets/art/room-champion.jpg"); }
 .room-card button { width: 100%; margin: 0; }
 .room-choices > .room-card ~ button { flex-basis: 100%; max-width: 260px; }
 [data-upgrade] { --tone: #8a5a12; }

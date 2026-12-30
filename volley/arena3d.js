@@ -851,7 +851,7 @@ class Arena3D {
       smooth(.062, white, .24, .98, .12, santaHat);
 
       // Costumes change the archer's shape; dress() shows the worn one.
-      for (const name of ["santa", "reindeer", "ice", "raven", "guard", "forest", "snowman"]) {
+      for (const name of ["santa", "reindeer", "ice", "raven", "guard", "forest", "snowman", "sheriff", "legend"]) {
         outfits[name] = new THREE.Group();
         outfits[name].visible = false;
         body.add(outfits[name]);
@@ -985,6 +985,48 @@ class Arena3D {
       }
       for (const [x, y, z] of [[-.36, .9, .1], [.38, .72, .12], [-.3, .45, .22], [.3, 1.02, -.05]]) smooth(.022, glow, x, y, z, outfits.forest);
 
+      // Sheriff's Crimson: a wide black hat with a long red feather, a standing collar and a gold chain.
+      const felt = toon({ color: 0x1f1716 });
+      const crimson2 = toon({ color: 0xb3201c, emissive: 0x200404 });
+      ring(.21, .034, felt, .935, outfits.sheriff);
+      part(new THREE.CylinderGeometry(.2, .2, .03, 32), felt, 0, .935, 0, outfits.sheriff);
+      part(profile([[.001, 0], [.14, 0], [.13, .08], [.105, .15], [.001, .165]]), felt, 0, .935, 0, outfits.sheriff);
+      ring(.138, .022, gold, .972, outfits.sheriff);
+      taper([[.11, .98, .03], [.24, 1.1, .08], [.3, 1.2, .17], [.27, 1.22, .28]], .045, .008, crimson2, outfits.sheriff);
+      for (const side of [-1, 1]) {
+        taper([[side * .08, .68, .11], [side * .17, .76, .1], [side * .2, .87, .08]], .055, .012, crimson2, outfits.sheriff);
+        smooth(.085, felt, side * .17, .66, .02, outfits.sheriff).scale.set(1.15, .55, 1.1);
+        smooth(.026, gold, side * .2, .68, -.05, outfits.sheriff);
+      }
+      for (let index = -4; index <= 4; index += 1) smooth(.018, gold, index * .032, .655 - (1 - (index / 4) ** 2) * .09, -.185, outfits.sheriff);
+      part(new THREE.CircleGeometry(.045, 5), gold, 0, .545, -.213, outfits.sheriff).rotation.y = Math.PI;
+
+      // Legend of Sherwood: a golden hood in a laurel crown, leaf-shaped pauldrons and drifting gold light.
+      const bright = toon({ color: 0xffd34d, emissive: 0x6b4400 });
+      const laurel = toon({ color: 0x2f8a45, emissive: 0x0a2a10 });
+      const shine = new THREE.MeshBasicMaterial({ color: 0xfff1a8 });
+      const leaf = (width, height, material, x, y, z, tiltX, tiltZ) => {
+        const mesh = part(new THREE.SphereGeometry(1, 14, 10).scale(width, height, width * .4), material, x, y, z, outfits.legend);
+        mesh.rotation.set(tiltX, 0, tiltZ);
+        return mesh;
+      };
+      part(new THREE.SphereGeometry(.166, 28, 18, 0, Math.PI * 2, 0, Math.PI * .5), bright, 0, .855, .012, outfits.legend).rotation.x = .3;
+      ring(.163, .018, laurel, .9, outfits.legend);
+      for (let index = 0; index < 12; index += 1) {
+        const angle = index / 12 * Math.PI * 2;
+        const x = Math.sin(angle) * .165, z = Math.cos(angle) * .165;
+        leaf(.032, .082, index % 2 ? bright : laurel, x, .955, z, Math.cos(angle) * .55, -Math.sin(angle) * .55);
+      }
+      smooth(.038, shine, 0, .945, -.175, outfits.legend);
+      for (const side of [-1, 1]) {
+        smooth(.1, bright, side * .18, .665, .01, outfits.legend).scale.set(1.1, .65, 1.1);
+        for (let index = 0; index < 3; index += 1) leaf(.04, .12 - index * .018, index % 2 ? bright : laurel, side * (.25 + index * .035), .67 - index * .04, .05 + index * .02, .5, -side * (1.2 + index * .25));
+      }
+      ring(.188, .028, bright, .41, outfits.legend);
+      part(new THREE.CircleGeometry(.07, 6), bright, 0, .55, -.212, outfits.legend).rotation.y = Math.PI;
+      smooth(.026, shine, 0, .55, -.218, outfits.legend);
+      for (const [x, y, z] of [[-.38, .95, .08], [.4, .7, .12], [-.32, .42, .2], [.31, 1.1, -.04], [0, 1.22, .1]]) smooth(.022, shine, x, y, z, outfits.legend);
+
       // Snowman: three soft balls, a tall hat, a carrot nose and a long scarf.
       const snow = toon({ color: 0xf6f9fd, emissive: 0x1a222c });
       const carrot = toon({ color: 0xf2811d });
@@ -1067,7 +1109,7 @@ class Arena3D {
       });
     }
     // The dragon bow has a head at each tip and a ridge of spines; the gingerbread bow has icing.
-    const bowParts = { candy: stripes, dragon: [], ginger: [] };
+    const bowParts = { candy: stripes, dragon: [], ginger: [], blackknight: [] };
     limbs.forEach((limb, index) => {
       const side = index ? -1 : 1;
       const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .13, .005], [0, .25, .05], [0, .34, .14]].map(([x, y, z]) => new THREE.Vector3(x, y * side, z)));
@@ -1101,7 +1143,18 @@ class Arena3D {
       }
       add(ginger, new THREE.SphereGeometry(.052, 18, 14), toon({ color: side > 0 ? 0xd8261c : 0x22903c }), 0, .365 * side, .155);
       add(ginger, new THREE.TorusGeometry(.04, .011, 8, 20), icing, 0, .338 * side, .14).rotation.x = Math.PI / 2 - side * .9;
-      for (const [name, group] of [["dragon", dragon], ["ginger", ginger]]) {
+      const knight = new THREE.Group();
+      const iron = toon({ color: 0x8d96a6, emissive: 0x10141c });
+      const ruby = new THREE.MeshBasicMaterial({ color: 0xff2a3c });
+      for (let step = 1; step <= 4; step += 1) {
+        const point = curve.getPoint(step / 5);
+        const band = add(knight, new THREE.TorusGeometry(.03, .011, 8, 14), iron, 0, point.y, point.z);
+        band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), curve.getTangent(step / 5).normalize());
+        add(knight, new THREE.ConeGeometry(.02, .09, 8), iron, 0, point.y, point.z - .055).rotation.x = -Math.PI / 2 + side * .5;
+      }
+      add(knight, new THREE.OctahedronGeometry(.065), ruby, 0, .36 * side, .15);
+      add(knight, new THREE.ConeGeometry(.032, .15, 8), iron, 0, .43 * side, .19).rotation.x = side > 0 ? .6 : Math.PI - .6;
+      for (const [name, group] of [["dragon", dragon], ["ginger", ginger], ["blackknight", knight]]) {
         group.visible = false;
         limb.add(group);
         bowParts[name].push(group);
