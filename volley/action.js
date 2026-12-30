@@ -39,6 +39,9 @@ function advanceStreak() {
   return { days, bonus };
 }
 
+// The sleigh that drops presents. Set to true for the next Christmas.
+const SANTA = false;
+
 // Endless bounties: Silver Arrows the first time a wave is reached. app.js names the same ones on Play.
 const BOUNTIES = [[10, 500], [20, 1500], [30, 3000]];
 
@@ -622,7 +625,8 @@ class ActionArena extends Arena3D {
 
   // A combo, a fallen boss or a lucky wave may bring him: three presents a run at most.
   callSanta(chance) {
-    if (this.flight || !(this.giftsLeft > 0) || !globalThis.VolleyFestive?.on || reducedMotion.matches || Math.random() >= chance) return;
+    // Christmas is over, so Santa stays home. The snow remains for winter.
+    if (!SANTA || this.flight || !(this.giftsLeft > 0) || !globalThis.VolleyFestive?.on || reducedMotion.matches || Math.random() >= chance) return;
     this.flight = {
       time: 0, dropped: false, x: random(60, game.WIDTH - 60), way: Math.random() < .5 ? 1 : -1,
       span: random(10500, 13500), height: random(1.5, 2.3), depth: random(200, 400), swerve: random(-.8, .8)
@@ -631,7 +635,7 @@ class ActionArena extends Arena3D {
   }
 
   drawSleigh(delta) {
-    if (!globalThis.VolleyFestive?.on || reducedMotion.matches) return;
+    if (!SANTA || !globalThis.VolleyFestive?.on || reducedMotion.matches) return;
     if (!this.playing || this.game.phase !== "play") return;
     this.sleigh ??= this.makeSleigh();
     if (this.flight) {

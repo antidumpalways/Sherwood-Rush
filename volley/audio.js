@@ -44,7 +44,8 @@
   ];
   // Seconds per beat for each act: the tune hurries as the run goes on.
   const CAROL_PACE = [.27, .25, .22];
-  const festive = () => Boolean(globalThis.VolleyFestive?.on);
+  // Christmas is over: the recorded songs play again. For the next one, use Boolean(globalThis.VolleyFestive?.on).
+  const festive = () => false;
   const pitch = midi => 440 * 2 ** ((midi - 69) / 12);
 
   let enabled = true;
