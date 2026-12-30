@@ -9,7 +9,12 @@
   const toggle = document.getElementById("settingsButton");
   const menu = document.getElementById("settingsMenu");
   if (toggle && menu) {
-    const show = open => { menu.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); };
+    const show = open => {
+      if (menu.hidden !== open) return;
+      menu.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      dispatchEvent(new CustomEvent("settings", { detail: open }));
+    };
     toggle.addEventListener("click", () => { show(menu.hidden); toggle.blur(); });
     document.addEventListener("pointerdown", event => { if (!menu.contains(event.target) && !toggle.contains(event.target)) show(false); }, true);
     menu.addEventListener("click", event => { event.target.closest("a, button")?.blur(); show(false); });
@@ -17,7 +22,7 @@
   }
 
   // Menus: everything on one screen where it can be, down to a readable size.
-  const SMALLEST = .6;
+  const SMALLEST = .7;
   const fit = () => {
     for (const panel of document.querySelectorAll(".panel-screen, .start-screen")) {
       if (panel.hidden || !panel.clientHeight) continue;

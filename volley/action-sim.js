@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 11;
+  const RULES = 12;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -113,12 +113,12 @@
     { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .7, speed: .9, bolt: .75, count: .8, tip: "A red line warns of a shot. DODGE through it." },
     { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], kinds: { bowman: 1 }, hp: .75, speed: .9, bolt: .8, count: .75, tip: "Many bowmen today. Keep moving." },
     { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1 }, hp: .85, tip: "Runners stop, then charge at you. Dodge sideways." },
-    { name: "Green Mist", waves: 6, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .85, tip: "Healers mend the others. Shoot them first." },
-    { name: "Black Knight", waves: 6, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .8, bolt: .85, count: .85, tip: "Knights are slow and very tough." },
-    { name: "Blood March", waves: 7, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1, tip: "Every kind of raider, and tougher." },
-    { name: "Siege Night", waves: 7, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.08, night: true, tip: "They march faster in the dark." },
-    { name: "Sir Guy", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.04, boss: "chief", tip: "Sir Guy calls for help and fills the air with bolts." },
-    { name: "Last Stand", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1.05, speed: 1.06, boss: "chief", tip: "Hold the gate. Sherwood is behind you." }
+    { name: "Green Mist", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .85, tip: "Healers mend the others. Shoot them first." },
+    { name: "Black Knight", waves: 8, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .8, bolt: .85, count: .85, tip: "Knights are slow and very tough." },
+    { name: "Blood March", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1, tip: "Every kind of raider, and tougher." },
+    { name: "Siege Night", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.08, night: true, tip: "They march faster in the dark." },
+    { name: "Sir Guy", waves: 11, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.04, boss: "chief", tip: "Sir Guy calls for help and fills the air with bolts." },
+    { name: "Last Stand", waves: 12, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1.05, speed: 1.06, boss: "chief", tip: "Hold the gate. Sherwood is behind you." }
   ];
 
   // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.

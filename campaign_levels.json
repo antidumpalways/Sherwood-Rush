@@ -290,7 +290,7 @@
       "MinDurationSeconds": 78,
       "LevelData": {
         "level": 7,
-        "waves": 6,
+        "waves": 8,
         "boss": "none"
       },
       "StarRules": {
@@ -337,7 +337,7 @@
       "MinDurationSeconds": 68,
       "LevelData": {
         "level": 8,
-        "waves": 6,
+        "waves": 8,
         "boss": "THE BLACK KNIGHT"
       },
       "StarRules": {
@@ -384,7 +384,7 @@
       "MinDurationSeconds": 98,
       "LevelData": {
         "level": 9,
-        "waves": 7,
+        "waves": 10,
         "boss": "none"
       },
       "StarRules": {
@@ -431,7 +431,7 @@
       "MinDurationSeconds": 97,
       "LevelData": {
         "level": 10,
-        "waves": 7,
+        "waves": 10,
         "boss": "none"
       },
       "StarRules": {
@@ -478,7 +478,7 @@
       "MinDurationSeconds": 118,
       "LevelData": {
         "level": 11,
-        "waves": 8,
+        "waves": 11,
         "boss": "SIR GUY"
       },
       "StarRules": {
@@ -525,7 +525,7 @@
       "MinDurationSeconds": 160,
       "LevelData": {
         "level": 12,
-        "waves": 10,
+        "waves": 12,
         "boss": "SIR GUY"
       },
       "StarRules": {

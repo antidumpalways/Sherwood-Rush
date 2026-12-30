@@ -1178,10 +1178,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         if (won) element("overTitle").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  Level ${this.game.stage} cleared`;
         const next = won && this.game.stage < game.LEVELS.length;
         element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
-        if (next) element("overText").textContent += " · Perks start fresh next level";
       }
       element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
       if (streak) element("overText").textContent += ` · ${streak.days}-day streak, +${streak.bonus} Silver Arrows`;
+      if (this.game.stage && won && this.game.stage < game.LEVELS.length) element("overText").textContent += " · Perks start fresh next level";
       // The end of the campaign: say so, name what it opened, and point to what is next.
       if (won && this.game.stage === game.LEVELS.length) {
         const total = Object.values(readProgress().stars ?? {}).reduce((sum, value) => sum + value, 0);
@@ -2170,6 +2170,22 @@ function sessionKey() {
 
 // Back to the lobby, still signed in.
 const lobbyUrl = () => (sessionKey() ? `./#s=${sessionKey()}` : "./");
+// The settings menu holds the run while it is open.
+let menuPause = null;
+function releaseMenuPause() {
+  if (menuPause === null) return;
+  arena.playing = menuPause;
+  menuPause = null;
+}
+addEventListener("settings", event => {
+  if (!event.detail) return releaseMenuPause();
+  if (menuPause !== null || !arena.playing) return;
+  menuPause = true;
+  arena.playing = false;
+  arena.keys.clear();
+  arena.dashHeld = arena.fireHeld = false;
+});
+
 // Leaving in the middle of a run asks first. The run is paused while the question is open.
 let pausedFrom = null;
 
@@ -2213,6 +2229,7 @@ function awaitKey(action) {
 }
 element("keysButton").addEventListener("click", event => {
   event.currentTarget.blur();
+  releaseMenuPause();
   if (pausedFrom !== null) return;
   pausedFrom = arena.playing;
   arena.playing = false;
@@ -2257,6 +2274,7 @@ addEventListener("keydown", event => {
 }, true);
 
 document.querySelector("a.back").addEventListener("click", event => {
+  releaseMenuPause();
   event.currentTarget.href = lobbyUrl();
   // Nothing to lose before the run starts or after it ends.
   const underway = arena.game.phase !== "over" && arena.game.tick > 0 && (mode === "practice" || (online.runId && !online.ended));

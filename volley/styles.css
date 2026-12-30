@@ -669,3 +669,10 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
   .start-actions b { font-size: .74rem; }
   .start-actions .primary-button b { font-size: 1.3rem; }
 }
+
+/* Settings belong to the lobby; other menus keep their corner clear. */
+.app-shell:has(#startScreen[hidden]) :is(#settingsButton, .settings-menu), .app-shell:has(#historyView:not([hidden])) :is(#settingsButton, .settings-menu) { display: none; }
+
+/* Long lists pass under a solid footer, not under a floating button. */
+.panel-screen > .secondary-button:last-child { box-shadow: 0 0 0 100vmax #e6defc; clip-path: inset(-10px -100vmax -40px); }
+.panel-screen > .campaign-actions:last-child { padding: 8px 0; background: #e6defc; box-shadow: 0 0 0 100vmax #e6defc; clip-path: inset(0 -100vmax -40px); }

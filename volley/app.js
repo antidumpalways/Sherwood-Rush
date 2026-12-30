@@ -476,7 +476,8 @@
   // and some are only for Funtico tokens.
   function renderPlaces() {
     const cleared = Object.keys(progress.stars).length;
-    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).map(([id, place]) => {
+    // Battlefields that are not on sale yet are left out.
+    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).filter(([id, place]) => !place.tokens || progress.places[id]).map(([id, place]) => {
       const owned = Boolean(progress.places[id]) || (!place.tokens && cleared >= (place.campaign ?? 0));
       const item = document.createElement("li");
       item.classList.toggle("locked", !owned);
@@ -502,10 +503,6 @@
         }, !chosen);
         pick.disabled = chosen;
         item.append(pick);
-      } else if (place.tokens) {
-        const soon = roomButton("FUNTICO TOKENS · COMING SOON", () => {});
-        soon.disabled = true;
-        item.append(soon);
       } else {
         const play = roomButton(`CLEAR ${place.campaign} CAMPAIGN LEVELS · ${Math.min(cleared, place.campaign)}/${place.campaign}`, openCampaign);
         item.append(play);
@@ -762,7 +759,7 @@
     if (!product?.available) {
       if (accessKnown && platformReady && shopState === "error") return roomButton("SHOP ERROR · TRY AGAIN", () => void loadShop());
       const label = !accessKnown || (platformReady && shopState === "loading") ? "LOADING…"
-        : platformReady ? "COMING SOON" : "SIGN IN TO BUY";
+        : platformReady ? "UNAVAILABLE" : "SIGN IN TO BUY";
       const waiting = roomButton(label, () => {});
       waiting.disabled = true;
       return waiting;
@@ -1476,10 +1473,10 @@
       message = "This room is not available for entry.";
     } else if (room.method === "prepaid") {
       label = null;
-      message = "Prepaid entry is not enabled.";
+      message = "This room is not available right now.";
     } else if (room.method === "token" && !catalog.allowPlayrEntry) {
       label = null;
-      message = "PLAYR entry is not enabled.";
+      message = "PLAYR entry is not available for this room.";
     } else if (room.method === "token" && (catalog.playr === null || catalog.playr < room.fee)) {
       label = null;
       message = catalog.playr === null ? "PLAYR balance is unavailable." : "Not enough PLAYR to enter.";
@@ -1538,7 +1535,7 @@
       showRoomTiers(catalog);
     } catch (error) {
       if (request !== roomsRequest) return;
-      roomStatus.textContent = error.message;
+      roomStatus.textContent = error instanceof TypeError ? "No connection. Try again." : error.message;
       roomChoices.replaceChildren(roomButton("RETRY", loadRoomCatalog));
     }
   }
@@ -1583,7 +1580,7 @@
       const { entries } = await explorerRequest(kind, {});
       if (request !== competitionRequest) return;
       status.textContent = kind === "tournaments"
-        ? entries.length ? "Tournament listing only. Entry is not available in this build." : "No tournaments are listed for this game."
+        ? entries.length ? "Upcoming tournaments for this game." : "No tournaments are listed for this game."
         : entries.length ? "Top 10 · All-time best scores" : "No ranked scores are available yet.";
       for (const entry of entries) {
         const item = document.createElement("li");
@@ -1601,7 +1598,7 @@
         list.append(item);
       }
     } catch (error) {
-      if (request === competitionRequest) status.textContent = error.message;
+      if (request === competitionRequest) status.textContent = error instanceof TypeError ? "No connection. Go back and try again." : error.message;
     }
   }
 

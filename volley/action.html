@@ -94,6 +94,11 @@
     #settingsButton .gear { display: block; width: 26px; height: 26px; }
     .gear-menu { position: fixed; z-index: 7; right: max(10px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 42px); display: flex; flex-direction: column; gap: 6px; min-width: 130px; }
     .gear-menu[hidden] { display: none; }
+    /* Above the battlefield and power cards, so there is always a way out. */
+    #settingsButton.back { z-index: 11; }
+    .gear-menu { z-index: 12; }
+    .sheet .panel { max-height: 94dvh; overflow: auto; }
+    @media (max-width: 420px) { #settingsButton { width: 34px; height: 34px; } #settingsButton .gear { width: 21px; height: 21px; } }
     .gear-menu .back { position: static; text-align: center; }
   </style>
 </head>
