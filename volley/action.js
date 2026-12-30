@@ -1447,7 +1447,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (this.game.stage) {
         const stars = game.stars(this.game);
         if (won) element("overTitle").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  Level ${this.game.stage} cleared`;
-        element("again").textContent = won ? "March on" : "Try again";
+        element("again").textContent = won ? "Continue" : "Try again";
       }
       // Only what the run brought: the score and the Silver Arrows earned, streak bonus included.
       const earned = coins + (streak?.bonus ?? 0);
