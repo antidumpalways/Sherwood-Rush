@@ -1934,6 +1934,26 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
   }
 
+  // Legend of Sherwood: gold light and leaves where he steps, and a golden burst when he dodges.
+  legendSteps(delta, hero, at) {
+    const leaves = this.laurelLook ??= toon({ color: 0x3fae57 });
+    if (this.roll && this.roll <= delta / 300) {
+      this.burst(at.x, at.z, this.goldLook, 22, { rise: true, height: .25, size: [.05, .11] });
+      this.burst(at.x, at.z, leaves, 16, { power: 1.1, height: .5, size: [.06, .12] });
+      if (!this.legendRing) {
+        this.legendRing = new THREE.Mesh(new THREE.RingGeometry(.42, .55, 48).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: 0xffd35c, transparent: true, depthWrite: false }));
+        this.legendRing.userData.age = 0;
+        this.scene.add(this.legendRing);
+      }
+      this.legendRing.position.set(at.x, WALK + .04, at.z);
+      this.legendRing.userData.age = 0;
+    }
+    if (!hero.moving) return;
+    if (Math.random() < delta / 45) this.burst(at.x, at.z, this.goldLook, 1, { rise: true, height: .08, size: [.04, .08] });
+    if (Math.random() < delta / 90) this.burst(at.x, at.z, leaves, 1, { power: .3, height: .25, size: [.05, .09] });
+  }
+
   drawHero(delta) {
     const hero = this.game.hero;
     const { root, nocked } = this.archer;
@@ -1963,6 +1983,13 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     root.visible = hero.hurt === 0 || Math.floor(this.clock / 80) % 2 === 0 || !this.playing;
     // Dust behind a roll.
     if (this.roll && !still && Math.random() < .6) this.burst(root.position.x, root.position.z, this.dustLook ??= toon({ color: 0xcbb58a }), 2, { power: .35, height: .06, size: [.04, .09] });
+    if (this.costume.hem.visible && !still) this.legendSteps(delta, hero, root.position);
+    if (this.legendRing) {
+      const age = this.legendRing.userData.age += delta;
+      this.legendRing.visible = age < 450;
+      this.legendRing.scale.setScalar(.3 + age / 260);
+      this.legendRing.material.opacity = Math.max(0, 1 - age / 450);
+    }
     // While reloading, the hand goes back to the quiver and no arrow is on the string.
     nocked.visible = !hero.moving && this.playing && !hero.reload && !this.roll;
     this.poseArcher({

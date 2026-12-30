@@ -124,6 +124,8 @@ steps.needsUpdate = true;
 const toon = options => new THREE.MeshToonMaterial({ gradientMap: steps, ...options });
 const outlineMaterial = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
 const flashOutline = new THREE.MeshBasicMaterial({ color: 0xfff4d6, side: THREE.BackSide });
+const softOutline = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide });
+const softened = root => root.traverse(child => { if (child.name === "outline") child.material = softOutline; });
 
 // The same shape, slightly larger and drawn inside out, makes an ink outline.
 function outlineGeometry(geometry, grow) {
@@ -784,7 +786,7 @@ class Arena3D {
     const feather = toon({ color: 0xc0392b });
     const skin = toon({ color: 0xe2b48a });
     const part = (geometry, material, x, y, z, parent = body) => {
-      const mesh = inked(new THREE.Mesh(geometry, material), festive ? .024 : .035);
+      const mesh = inked(new THREE.Mesh(geometry, material), .007);
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
@@ -793,20 +795,20 @@ class Arena3D {
       const hip = new THREE.Group();
       hip.position.set(side * .085, HIP, 0);
       inner.add(hip);
-      part(festive ? new THREE.CapsuleGeometry(.062, .09, 6, 16) : new THREE.BoxGeometry(.11, .17, .12), hose, 0, -.08, 0, hip);
+      part(new THREE.CapsuleGeometry(.062, .09, 6, 16), hose, 0, -.08, 0, hip);
       const knee = new THREE.Group();
       knee.position.y = -.16;
       hip.add(knee);
-      part(festive ? new THREE.CapsuleGeometry(.054, .08, 6, 16) : new THREE.BoxGeometry(.095, .15, .105), brown, 0, -.07, 0, knee);
-      const boot = part(festive ? new THREE.CapsuleGeometry(.055, .09, 6, 16).rotateX(Math.PI / 2) : new THREE.BoxGeometry(.12, .07, .19), brown, 0, -.14, -.035, knee);
-      if (festive) boot.scale.set(1.1, .75, 1);
+      part(new THREE.CapsuleGeometry(.054, .08, 6, 16), brown, 0, -.07, 0, knee);
+      const boot = part(new THREE.CapsuleGeometry(.055, .09, 6, 16).rotateX(Math.PI / 2), brown, 0, -.14, -.035, knee);
+      boot.scale.set(1.1, .75, 1);
       return { hip, knee };
     });
     // A turned profile: rounded shoulders and a flared hem.
     const profile = points => new THREE.LatheGeometry(new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(28), 32);
-    part(festive ? profile([[.001, .27], [.2, .275], [.232, .31], [.19, .42], [.17, .56], [.155, .66], [.09, .72], [.001, .73]]) : new THREE.CylinderGeometry(.15, .21, .4, 8), green, 0, festive ? 0 : .48, 0);
-    part(new THREE.CylinderGeometry(.215, .215, .05, festive ? 32 : 8), brown, 0, .34, 0);
-    part(new THREE.SphereGeometry(.145, festive ? 28 : 12, festive ? 20 : 10), skin, 0, .8, -.02);
+    part(profile([[.001, .27], [.2, .275], [.232, .31], [.19, .42], [.17, .56], [.155, .66], [.09, .72], [.001, .73]]), green, 0, 0, 0);
+    part(new THREE.CylinderGeometry(.215, .215, .05, 32), brown, 0, .34, 0);
+    part(new THREE.SphereGeometry(.145, 28, 20), skin, 0, .8, -.02);
     // He looks the way he shoots, down the -z axis.
     const looksAt = face({ mood: -.4, beard: 0x7a4a1c, moustache: 0x7a4a1c });
     looksAt.position.set(0, .8, -.02);
@@ -1048,15 +1050,15 @@ class Arena3D {
     santaHat.visible = festive;
     plainHead.visible = !festive;
     {
-      const hood = part(new THREE.ConeGeometry(.18, .32, 8), green, 0, .99, .05, plainHead);
+      const hood = part(new THREE.ConeGeometry(.18, .32, 32), green, 0, .99, .05, plainHead);
       hood.rotation.x = -.35;
-      const quill = part(new THREE.ConeGeometry(.03, .26, 5), feather, .12, 1.08, .06, plainHead);
+      const quill = part(new THREE.ConeGeometry(.03, .26, 14), feather, .12, 1.08, .06, plainHead);
       quill.rotation.z = -.7;
     }
     // The cape hangs from the shoulders, so it swings from the top.
     let capeGeometry = new THREE.BoxGeometry(.34, .42, .03);
     capeGeometry.translate(0, -.21, 0);
-    if (festive) {
+    {
       // A draped cloak with a scalloped hem.
       const drape = new THREE.Shape();
       drape.moveTo(-.11, 0);
@@ -1067,12 +1069,27 @@ class Arena3D {
       capeGeometry = new THREE.ExtrudeGeometry(drape, { depth: .02, curveSegments: 14, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 3 });
     }
     const cape = part(capeGeometry, capeCloth, 0, .72, .17);
-    const quiver = part(new THREE.CylinderGeometry(.06, .05, .36, festive ? 20 : 6), brown, .1, .6, .2);
+    const hem = new THREE.Group();
+    const hemGold = toon({ color: 0xffd34d, emissive: 0x6b4400 });
+    for (let fold = -2; fold <= 2; fold += 1) {
+      const bead = new THREE.Mesh(new THREE.SphereGeometry(.028, 12, 10), hemGold);
+      bead.position.set(fold * .08, -.445, .02);
+      hem.add(bead);
+    }
+    for (const side of [-1, 1]) {
+      const edge = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .44, 8), hemGold);
+      edge.position.set(side * .155, -.2, .022);
+      edge.rotation.z = side * .21;
+      hem.add(edge);
+    }
+    hem.visible = false;
+    cape.add(hem);
+    const quiver = part(new THREE.CylinderGeometry(.06, .05, .36, 20), brown, .1, .6, .2);
     quiver.rotation.z = -.4;
     // One arm bone: a box one unit long that is stretched between two joints.
-    const boneGeometry = festive ? new THREE.LatheGeometry([[.001, -.56], [.034, -.5], [.048, -.36], [.048, .36], [.034, .5], [.001, .56]].map(([x, y]) => new THREE.Vector2(x, y)), 16).rotateX(Math.PI / 2) : new THREE.BoxGeometry(.085, .085, 1);
+    const boneGeometry = new THREE.LatheGeometry([[.001, -.56], [.034, -.5], [.048, -.36], [.048, .36], [.034, .5], [.001, .56]].map(([x, y]) => new THREE.Vector2(x, y)), 16).rotateX(Math.PI / 2);
     const bone = material => part(boneGeometry, material, 0, 0, 0);
-    const hand = () => part(new THREE.SphereGeometry(.055, festive ? 16 : 8, festive ? 12 : 6), skin, 0, 0, 0);
+    const hand = () => part(new THREE.SphereGeometry(.055, 16, 12), skin, 0, 0, 0);
     const bowArm = { upper: bone(green), fore: bone(brown), hand: hand() };
     const drawArm = { upper: bone(green), fore: bone(brown), hand: hand() };
     // Two limbs that turn at the grip, so the bow bends as it is drawn.
@@ -1081,7 +1098,7 @@ class Arena3D {
       limb.position.set(0, .62, GRIP);
       const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .13, .005], [0, .25, .05], [0, .34, .14]]
         .map(([x, y, z]) => new THREE.Vector3(x, y * side, z)));
-      part(new THREE.TubeGeometry(curve, festive ? 32 : 10, .024, festive ? 12 : 6), bowWood, 0, 0, 0, limb);
+      part(new THREE.TubeGeometry(curve, 32, .024, 12), bowWood, 0, 0, 0, limb);
       body.add(limb);
       return limb;
     });
@@ -1117,7 +1134,8 @@ class Arena3D {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.set(x, y, z);
         group.add(mesh);
-        return mesh;
+        softened(archer);
+    return mesh;
       };
       const dragon = new THREE.Group();
       const scales = toon({ color: 0x25986c, emissive: 0x06281a });
@@ -1178,7 +1196,7 @@ class Arena3D {
     this.scene.add(archer);
     this.archer = { root: archer, tumbler, body, legs, bowArm, drawArm, limbs, stringGeometry, cape, nocked };
     this.wardrobe = { cloth: green, cape: capeCloth, quill: feather, bow: bowWood };
-    this.costume = { outfits, santaHat, plainHead, bowParts };
+    this.costume = { outfits, santaHat, plainHead, bowParts, hem };
     this.poseArcher({});
   }
 
@@ -1236,6 +1254,7 @@ class Arena3D {
     this.trailLook.color.setHex(colors.trail ?? 0xff8a2a);
     const { outfits, santaHat, plainHead, bowParts } = this.costume;
     for (const [name, group] of Object.entries(outfits)) group.visible = colors.outfit === name;
+    this.costume.hem.visible = colors.outfit === "legend";
     // Antlers and the ice crown take the hat's place.
     santaHat.visible = colors.outfit === "santa" || (festive && !colors.outfit);
     plainHead.visible = !festive && !colors.outfit;
@@ -1249,9 +1268,9 @@ class Arena3D {
     const cloth = toon({ color: colors.banner });
     const gold = toon({ color: 0xf2c14e });
     for (const x of [-COLS / 2 + .35, COLS / 2 - .35]) {
-      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.5, 6), wood), .02);
+      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.5, 12), wood), .008);
       pole.position.set(x, .75, 1.12);
-      const flag = inked(new THREE.Mesh(new THREE.BoxGeometry(.42, .55, .03), cloth), .025);
+      const flag = inked(new THREE.Mesh(new THREE.BoxGeometry(.42, .55, .03), cloth), .009);
       flag.position.set(x + .22 * -Math.sign(x), 1.2, 1.12);
       const mark = new THREE.Mesh(new THREE.CircleGeometry(.1, 5), gold);
       mark.position.set(flag.position.x, 1.22, 1.14);
@@ -1296,7 +1315,7 @@ class Arena3D {
       // A wreath with berries on the pole, and a star on top.
       const leaf = toon({ color: 0x2f8a45 });
       const berry = toon({ color: 0xd8261c });
-      const wreath = inked(new THREE.Mesh(new THREE.TorusGeometry(.19, .065, 8, 18), leaf), .025);
+      const wreath = inked(new THREE.Mesh(new THREE.TorusGeometry(.19, .065, 12, 28), leaf), .009);
       wreath.position.set(x, .62, 1.18);
       this.banners.add(wreath);
       for (let index = 0; index < 6; index += 1) {
@@ -1305,10 +1324,11 @@ class Arena3D {
         dot.position.set(x + Math.cos(angle) * .19, .62 + Math.sin(angle) * .19, 1.25);
         this.banners.add(dot);
       }
-      const star = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.1), gold), .02);
+      const star = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.1), gold), .008);
       star.position.set(x, 1.58, 1.12);
       this.banners.add(star);
     }
+    softened(this.banners);
     this.scene.add(this.banners);
   }
 
