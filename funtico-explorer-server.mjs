@@ -58,6 +58,7 @@ const assets = {
   '/festive.js': ['festive.js', 'text/javascript; charset=utf-8'],
   '/fit.js': ['fit.js', 'text/javascript; charset=utf-8'],
   '/story.js': ['story.js', 'text/javascript; charset=utf-8'],
+  '/march3d.js': ['march3d.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };

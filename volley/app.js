@@ -1169,61 +1169,60 @@
     if (!stop?.classList.contains("taken")) return;
     const realm = story.realmOf(number);
     const next = number < stops.length ? number + 1 : 0;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const pause = time => new Promise(done => setTimeout(done, still ? 0 : time));
-    const hero = document.createElement("li");
-    hero.className = "marcher carrying";
-    hero.setAttribute("aria-hidden", "true");
-    hero.innerHTML = '<img src="assets/art/archer-idle.png" alt="">';
-    // Walks the hero along the painted road, through every bend between two points of it.
-    const walk = async path => {
-      const [x, y] = path[path.length - 1];
-      hero.style.left = `${x}%`;
-      hero.style.top = `${y}%`;
-      if (still || path.length < 2) return;
-      // Steps are spaced by distance, so the pace stays even. A map is about 2.46 times as wide as high.
-      const far = [0];
-      for (let step = 1; step < path.length; step += 1) far.push(far[step - 1] + Math.hypot((path[step][0] - path[step - 1][0]) * 2.46, path[step][1] - path[step - 1][1]));
-      const whole = far[far.length - 1] || 1;
-      hero.classList.add("walking");
-      await hero.animate(path.map(([left, top], step) => ({ left: `${left}%`, top: `${top}%`, offset: far[step] / whole })), { duration: 1600, easing: "ease-in-out" }).finished.catch(() => {});
-      hero.classList.remove("walking");
-    };
+    // Without motion, the flag simply stands there and the next story opens.
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (next) tellScene(next);
+      return;
+    }
+    const pause = time => new Promise(done => setTimeout(done, time));
     const read = () => new Promise(done => element("sceneDialog").addEventListener("close", done, { once: true }));
+    let hero;
+    try {
+      const { createMarcher } = await import("./march3d.js");
+      hero = createMarcher(globalThis.VolleyCosmetics.colors(progress));
+    } catch {
+      // No 3D on this device: the map still shows the flag.
+      return;
+    }
     const at = level => realm.stops[level - realm.levels[0]];
     // The first battle of a realm is reached from where its road enters the map.
     const coming = realm.road.slice(number === realm.levels[0] ? 0 : at(number - 1), at(number) + 1);
-    stop.classList.add("pending");
-    stop.parentElement.append(hero);
-    stop.closest(".realm").scrollIntoView({ block: "center" });
-    hero.style.left = `${coming[0][0]}%`;
-    hero.style.top = `${coming[0][1]}%`;
-    await pause(350);
-    await walk(coming);
-    hero.classList.remove("carrying");
-    stop.classList.remove("pending");
-    stop.classList.add("planted");
-    await pause(900);
-    if (number === realm.levels[1]) {
-      tellRealm(realm);
-      await read();
-    }
-    if (next) {
-      hero.classList.add("carrying");
-      if (story.realmOf(next) === realm) await walk(realm.road.slice(at(number), at(next) + 1));
-      else {
-        // Off one map and onto the next.
-        await walk(realm.road.slice(at(number)));
-        const ahead = stops[next - 1];
-        ahead.parentElement.append(hero);
-        ahead.closest(".realm").scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
-        const land = story.realmOf(next);
-        await walk(land.road.slice(0, land.stops[0] + 1));
-      }
+    try {
+      stop.classList.add("pending");
+      stop.parentElement.append(hero.element);
+      stop.closest(".realm").scrollIntoView({ block: "center" });
+      hero.place(...coming[0]);
       await pause(350);
-      if (!element("campaignScreen").hidden) tellScene(next);
+      await hero.walk(coming);
+      await hero.plant(() => {
+        stop.classList.remove("pending");
+        stop.classList.add("planted");
+      });
+      await pause(250);
+      if (number === realm.levels[1]) {
+        tellRealm(realm);
+        await read();
+      }
+      if (next) {
+        const land = story.realmOf(next);
+        hero.carry(true);
+        if (land === realm) await hero.walk(realm.road.slice(at(number), at(next) + 1));
+        else {
+          // Off one map and onto the next.
+          await hero.walk(realm.road.slice(at(number)));
+          const ahead = stops[next - 1];
+          ahead.parentElement.append(hero.element);
+          ahead.closest(".realm").scrollIntoView({ block: "center", behavior: "smooth" });
+          hero.place(...land.road[0]);
+          await hero.walk(land.road.slice(0, land.stops[0] + 1));
+        }
+        await pause(350);
+        if (!element("campaignScreen").hidden) tellScene(next);
+      }
+    } finally {
+      stop.classList.remove("pending");
+      hero.dispose();
     }
-    hero.remove();
   }
 
   // Signed in, Funtico decides which levels are open and how many stars each has.
