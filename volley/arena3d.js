@@ -118,17 +118,20 @@ function labelTexture(text, dots) {
 }
 
 // ---------- Materials ----------
-const steps = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+const steps = new THREE.DataTexture(new Uint8Array([92, 128, 168, 208, 236, 255]), 6, 1, THREE.RedFormat);
 steps.minFilter = steps.magFilter = THREE.NearestFilter;
 steps.needsUpdate = true;
 const toon = options => new THREE.MeshToonMaterial({ gradientMap: steps, ...options });
-const outlineMaterial = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide });
 const flashOutline = new THREE.MeshBasicMaterial({ color: 0xfff4d6, side: THREE.BackSide });
 const softOutline = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide });
 const softened = root => root.traverse(child => { if (child.name === "outline") child.material = softOutline; });
 
 // The same shape, slightly larger and drawn inside out, makes an ink outline.
+// How much of each asked-for line is drawn: thin everywhere.
+const LINE = .4;
 function outlineGeometry(geometry, grow) {
+  grow *= LINE;
   geometry.computeBoundingBox();
   const size = geometry.boundingBox.getSize(new THREE.Vector3());
   const middle = geometry.boundingBox.getCenter(new THREE.Vector3());
@@ -702,22 +705,29 @@ class Arena3D {
     }
     for (let x = -COLS / 2 - 1; x <= COLS / 2 + 1; x += .9) place(x + Math.random() * .3, -ROWS - 1 - Math.random() * 1.5, 1 + Math.random() * .7);
     this.leaves = toon({ color: 0x2f5a2a });
-    scene.add(crowd(new THREE.CylinderGeometry(.08, .12, .6, 6), toon({ color: 0x5a3a1c }), trunks, .03));
+    scene.add(crowd(new THREE.CylinderGeometry(.08, .12, .6, 14), toon({ color: 0x5a3a1c }), trunks, .03));
     const snow = toon({ color: 0xf2f7fb });
     // At Christmas the tree tops carry snow.
-    tiers.forEach((list, tier) => scene.add(crowd(new THREE.ConeGeometry(.6 - tier * .14, .8, 7), festive && tier === 2 ? snow : this.leaves, list, .05)));
+    const shade = new THREE.Color();
+    const tints = trunks.map(() => [.82 + Math.random() * .36, .86 + Math.random() * .24]);
+    tiers.forEach((list, tier) => {
+      const pines = crowd(new THREE.ConeGeometry(.6 - tier * .14, .8, 18), festive && tier === 2 ? snow : this.leaves, list, .05);
+      // Darker low down, lighter at the tip.
+      if (!(festive && tier === 2)) tints.forEach(([light, warm], index) => pines.children[0].setColorAt(index, shade.setRGB(light * warm, light * (1 + tier * .09), light * .95)));
+      scene.add(pines);
+    });
 
     // A low fence behind the archer, and torches at both ends of the gate.
     const stakes = [];
     for (let x = -COLS / 2 + .12; x < COLS / 2; x += .3) stakes.push(new THREE.Matrix4().makeTranslation(x, .21, 1.05));
     const fenceLook = toon({ color: 0x9a6a38 });
-    scene.add(crowd(new THREE.CylinderGeometry(.07, .07, .42, 5), fenceLook, stakes, .03));
-    scene.add(crowd(new THREE.ConeGeometry(.07, .14, 5), fenceLook, stakes.map(matrix => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, .28, 0))), .03));
+    scene.add(crowd(new THREE.CylinderGeometry(.07, .07, .42, 12), fenceLook, stakes, .03));
+    scene.add(crowd(new THREE.ConeGeometry(.07, .14, 12), fenceLook, stakes.map(matrix => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, .28, 0))), .03));
     this.torches = [];
     for (const x of [-COLS / 2 - .2, COLS / 2 + .2]) {
-      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .9, 6), toon({ color: 0x4a2c12 })), .03);
+      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .9, 14), toon({ color: 0x4a2c12 })), .03);
       pole.position.set(x, .45, -.6);
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(.1, .26, 6), new THREE.MeshBasicMaterial({ color: 0xffa940 }));
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(.1, .26, 14), new THREE.MeshBasicMaterial({ color: 0xffa940 }));
       flame.position.y = .55;
       pole.add(flame);
       const light = new THREE.PointLight(0xff9a40, 0, 5, 1.6);
@@ -786,7 +796,7 @@ class Arena3D {
     const feather = toon({ color: 0xc0392b });
     const skin = toon({ color: 0xe2b48a });
     const part = (geometry, material, x, y, z, parent = body) => {
-      const mesh = inked(new THREE.Mesh(geometry, material), .007);
+      const mesh = inked(new THREE.Mesh(geometry, material), .018);
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;
@@ -1268,9 +1278,9 @@ class Arena3D {
     const cloth = toon({ color: colors.banner });
     const gold = toon({ color: 0xf2c14e });
     for (const x of [-COLS / 2 + .35, COLS / 2 - .35]) {
-      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.5, 12), wood), .008);
+      const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, 1.5, 12), wood), .02);
       pole.position.set(x, .75, 1.12);
-      const flag = inked(new THREE.Mesh(new THREE.BoxGeometry(.42, .55, .03), cloth), .009);
+      const flag = inked(new THREE.Mesh(new THREE.BoxGeometry(.42, .55, .03), cloth), .022);
       flag.position.set(x + .22 * -Math.sign(x), 1.2, 1.12);
       const mark = new THREE.Mesh(new THREE.CircleGeometry(.1, 5), gold);
       mark.position.set(flag.position.x, 1.22, 1.14);
@@ -1315,7 +1325,7 @@ class Arena3D {
       // A wreath with berries on the pole, and a star on top.
       const leaf = toon({ color: 0x2f8a45 });
       const berry = toon({ color: 0xd8261c });
-      const wreath = inked(new THREE.Mesh(new THREE.TorusGeometry(.19, .065, 12, 28), leaf), .009);
+      const wreath = inked(new THREE.Mesh(new THREE.TorusGeometry(.19, .065, 12, 28), leaf), .022);
       wreath.position.set(x, .62, 1.18);
       this.banners.add(wreath);
       for (let index = 0; index < 6; index += 1) {
@@ -1324,7 +1334,7 @@ class Arena3D {
         dot.position.set(x + Math.cos(angle) * .19, .62 + Math.sin(angle) * .19, 1.25);
         this.banners.add(dot);
       }
-      const star = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.1), gold), .008);
+      const star = inked(new THREE.Mesh(new THREE.OctahedronGeometry(.1), gold), .02);
       star.position.set(x, 1.58, 1.12);
       this.banners.add(star);
     }
