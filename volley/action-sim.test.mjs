@@ -313,3 +313,14 @@ test('aturan tournament ganti harian dan bisa digabung', () => {
   assert.equal(both.mods.score, S.DAILY.glass.score);
   assert.equal(S.ruleInfo('giants+nothing'), null);
 });
+
+test('with two arrows a shot, a standing archer still hits a far raider', () => {
+  const state = S.createGame('twin', { stage: 1 });
+  state.phase = 'play';
+  state.offers = [];
+  state.queue = [];
+  state.perks.multi = 1;
+  state.enemies = [{ id: 999, kind: 'spear', variant: null, x: state.hero.x, y: 80, hp: 3, maxHp: 3, radius: 15, cool: 9999, slow: 0, burn: 0, frozen: 9999, stopAt: null, attack: 0, charge: null, windup: 0 }];
+  for (let i = 0; i < 300 && state.enemies.some(enemy => enemy.id === 999); i += 1) S.step(state, [0, 0, -1, 0, 0, 0]);
+  assert.ok(!state.enemies.some(enemy => enemy.id === 999));
+});

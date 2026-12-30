@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 14;
+  const RULES = 15;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -409,7 +409,8 @@
     const charged = hero.charged > 0;
     if (charged) hero.charged -= 1;
     for (let index = 0; index < arrows; index += 1) {
-      const spread = (index - (arrows - 1) / 2) * .14;
+      // One arrow always flies straight at the aim: a pair around it could miss a far raider for ever.
+      const spread = (index - Math.floor((arrows - 1) / 2)) * .14;
       shootArrow(state, hero.x, hero.y - 10, hero.aim + spread, charged ? { bonus: 1 } : {});
     }
     hero.arrows -= 1;
