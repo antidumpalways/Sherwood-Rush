@@ -1331,7 +1331,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.shakeBy(.6);
       this.fall = .001;
     }
-    const { score, wave, kills, level, waveLimit } = this.game;
+    const { score } = this.game;
     const { coins, best } = mode === "practice" ? this.bank() : { coins: 0, best: "" };
     const streak = mode === "practice" ? null : advanceStreak();
     this.record();
@@ -1343,9 +1343,9 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         const next = won && this.game.stage < game.LEVELS.length;
         element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
       }
-      element("overText").textContent = `Score ${score.toLocaleString("en-US")} · wave ${waveLimit ? `${wave}/${waveLimit}` : wave} · ${kills} raiders · level ${level}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
-      if (streak) element("overText").textContent += ` · ${streak.days}-day streak, +${streak.bonus} Silver Arrows`;
-      if (this.game.stage && won && this.game.stage < game.LEVELS.length) element("overText").textContent += " · Perks start fresh next level";
+      // Only what the run brought: the score and the Silver Arrows earned, streak bonus included.
+      const earned = coins + (streak?.bonus ?? 0);
+      element("overText").textContent = `Score ${score.toLocaleString("en-US")}${earned ? ` · +${earned} Silver Arrows` : ""}`;
       // The end of the campaign: say so, name what it opened, and point to what is next.
       if (won && this.game.stage === game.LEVELS.length) {
         const total = Object.values(readProgress().stars ?? {}).reduce((sum, value) => sum + value, 0);
