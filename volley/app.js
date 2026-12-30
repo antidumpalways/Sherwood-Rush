@@ -1329,6 +1329,13 @@
     const cleared = Object.keys(progress.stars).length;
     const levels = globalThis.ActionSim.LEVELS.length;
     element("campaignHint").textContent = cleared ? `${cleared}/${levels} levels cleared` : `${levels} levels`;
+    // What endless still has to give: the next bounty (action.js pays them), then the best wave.
+    const { wave: bestWave = 0, claimed = 0 } = progress.endless ?? {};
+    const next = [[10, 500], [20, 1500], [30, 3000]].find(([at]) => at > claimed);
+    const best = bestWave ? `Best wave ${bestWave}` : "";
+    element("playHint").textContent = next
+      ? `${best ? `${best} · ` : "Endless · "}wave ${next[0]}: +${next[1].toLocaleString("en-US")} Silver Arrows`
+      : `Endless · ${best || "beat your best"}`;
     renderAccess();
   }
 

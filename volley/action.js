@@ -39,6 +39,22 @@ function advanceStreak() {
   return { days, bonus };
 }
 
+// Endless bounties: Silver Arrows the first time a wave is reached. app.js names the same ones on Play.
+const BOUNTIES = [[10, 500], [20, 1500], [30, 3000]];
+
+// Pays the next bounty this wave has earned, at once, so leaving the run cannot lose it.
+function claimBounty(wave) {
+  const progress = readProgress();
+  const claimed = progress.endless?.claimed ?? 0;
+  const found = BOUNTIES.find(([at]) => at > claimed && wave >= at);
+  if (!found) return null;
+  const [at, reward] = found;
+  progress.coins = Math.max(0, Number(progress.coins) || 0) + reward;
+  progress.endless = { wave: 0, score: 0, ...progress.endless, claimed: at };
+  writeProgress(progress);
+  return reward;
+}
+
 // The battlefields the player can use (free, bought, or opened by campaign progress), and the one chosen last.
 function unlockedPlaces() {
   const progress = readProgress();
@@ -857,7 +873,7 @@ ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
     if (waveLimit === 0) {
       const record = progress.endless ?? { wave: 0, score: 0 };
       if (wave > record.wave || score > record.score) best = " · NEW BEST!";
-      progress.endless = { wave: Math.max(record.wave, wave), score: Math.max(record.score, score) };
+      progress.endless = { ...record, wave: Math.max(record.wave, wave), score: Math.max(record.score, score) };
       if (!best) best = ` · best: wave ${progress.endless.wave}, ${progress.endless.score.toLocaleString("en-US")}`;
     }
     writeProgress(progress);
@@ -1127,6 +1143,8 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.announce(ACT_NAMES[act], 150, { size: 28 });
       if (this.musicOn) audio.music(act);
     }
+    const bounty = this.game.waveLimit === 0 ? claimBounty(wave) : null;
+    if (bounty) this.announce(`BOUNTY! +${bounty.toLocaleString("en-US")} SILVER ARROWS`, 300, { size: 20, color: "#ffd35c", delay: 900 });
     this.announce(boss ? `${boss}\nAPPROACHES` : `WAVE ${wave}`, 230, { size: boss ? 28 : 26, color: boss ? "#ff9a83" : "#fff4d6", delay: act !== this.act ? 0 : 300 });
     if (boss) {
       this.flashScreen("#ff3b25", .25, 600);
