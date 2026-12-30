@@ -1156,9 +1156,22 @@
     const realm = story.realmOf(number);
     storyCard({
       art: realm.art, eyebrow: `${realm.name.toUpperCase()} · BATTLE ${number} OF 12`, title: story.titleOf(number),
-      text: story.SCENES[number - 1], note: `${level.waves} waves. ${level.tip}`,
+      text: story.BATTLES[number - 1].before,
+      note: `${story.BATTLES[number - 1].rank} · ${level.waves} waves. Objective: ${story.BATTLES[number - 1].goal} ${level.tip}`,
       close: "NOT YET", go: withSession(`action.html?level=${number}`)
     });
+  }
+
+  // The scene after a battle is won.
+  function tellVictory(number) {
+    const story = globalThis.SherwoodStory;
+    const realm = story.realmOf(number);
+    storyCard({ art: realm.art, eyebrow: `VICTORY · ${story.titleOf(number).toUpperCase()}`, title: story.titleOf(number), text: story.BATTLES[number - 1].after, close: "CONTINUE" });
+  }
+
+  function tellEpilogue() {
+    const { name, art, text } = globalThis.SherwoodStory.EPILOGUE;
+    storyCard({ art, eyebrow: "EPILOGUE", title: name, text });
   }
 
   // After a win: the archer walks to the gate, plants a flag there and marches on to the next one.
@@ -1171,7 +1184,10 @@
     const next = number < stops.length ? number + 1 : 0;
     // Without motion, the flag simply stands there and the next story opens.
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      tellVictory(number);
+      await new Promise(done => element("sceneDialog").addEventListener("close", done, { once: true }));
       if (next) tellScene(next);
+      else tellEpilogue();
       return;
     }
     const pause = time => new Promise(done => setTimeout(done, time));
@@ -1199,10 +1215,9 @@
         stop.classList.add("planted");
       });
       await pause(250);
-      if (number === realm.levels[1]) {
-        tellRealm(realm);
-        await read();
-      }
+      tellVictory(number);
+      await read();
+      if (!next) tellEpilogue();
       if (next) {
         const land = story.realmOf(next);
         hero.carry(true);

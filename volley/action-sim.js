@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 13;
+  const RULES = 14;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -106,20 +106,24 @@
 
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
   // foes: the kinds that march; a level usually brings one new kind, explained by its tip.
+  // How a level plays, beyond its numbers. sides: the share that steps out of the trees at the sides.
+  // uneven: irregular arrivals. formation: chance of a shield line. reinforce: chance of an extra group.
+  // empowered: the share that is enchanted (tougher and faster). miniboss: an old enemy on a random wave.
   const LEVELS = [
-    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, tip: "Stand still to shoot. Move to get out of the way." },
-    { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, tip: "Shields turn arrows aside from the front. Shoot from the side." },
-    { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], hp: .9, tip: "Sappers explode when they fall. Drop them inside a crowd." },
-    { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .7, speed: .9, bolt: .75, count: .8, tip: "A red line warns of a shot. DODGE through it." },
-    { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], kinds: { bowman: 1 }, hp: .75, speed: .9, bolt: .8, count: .75, tip: "Many bowmen today. Keep moving." },
-    { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1 }, hp: .85, tip: "Runners stop, then charge at you. Dodge sideways." },
-    { name: "Green Mist", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .85, tip: "Healers mend the others. Shoot them first." },
-    { name: "Black Knight", waves: 8, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .8, bolt: .85, count: .85, tip: "Knights are slow and very tough." },
-    { name: "Blood March", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1, tip: "Every kind of raider, and tougher." },
-    { name: "Siege Night", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.08, night: true, tip: "They march faster in the dark." },
-    { name: "Sir Guy", waves: 11, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.04, boss: "chief", tip: "Sir Guy calls for help and fills the air with bolts." },
-    { name: "Last Stand", waves: 12, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: 1.05, speed: 1.06, boss: "chief", tip: "Hold the gate. Sherwood is behind you." }
+    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, reinforce: [.35, ["spear", "spear"]], tip: "Stand still to shoot. Move to get out of the way." },
+    { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, sides: .25, uneven: true, tip: "They come out of the trees. Shields turn arrows aside from the front." },
+    { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], kinds: { sapper: 1 }, hp: 1.15, reinforce: [.5, ["sapper", "spear", "spear"]], tip: "Sappers explode when they fall. Drop them inside a crowd." },
+    { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .6, speed: .9, bolt: .7, count: .75, reinforce: [.35, ["bowman", "spear"]], tip: "A red line warns of a shot. DODGE through it." },
+    { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], hp: .55, speed: .8, bolt: .65, count: .55, reinforce: [.35, ["spear", "spear", "bowman"]], tip: "Raiding parties want the harvest. Keep moving." },
+    { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1, shield: 1 }, hp: .8, formation: .5, tip: "Shield lines and sudden rushes. Dodge sideways." },
+    { name: "Green Mist", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .68, count: .75, uneven: true, empowered: .15, tip: "Glowing raiders are enchanted. Shoot the healers first." },
+    { name: "Black Knight", waves: 8, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .95, bolt: .85, count: .85, reinforce: [.25, ["shield", "spear"]], tip: "Knights are slow and very tough." },
+    { name: "Blood March", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .8, speed: .97, count: .8, formation: .3, sides: .12, tip: "Royal formations, and pressure from the flanks." },
+    { name: "Siege Night", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], kinds: { knight: 1, sapper: 1 }, hp: .95, speed: 1.05, night: true, empowered: .15, formation: .3, reinforce: [.3, ["knight", "sapper"]], tip: "Elite guards and powder carts." },
+    { name: "Sir Guy", waves: 11, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .85, speed: 1.02, night: true, empowered: .18, formation: .35, sides: .1, reinforce: [.4, ["runner", "runner", "sapper"]], overlap: 28, miniboss: true, tip: "The last enchanted army. An old enemy marches with it." },
+    { name: "Last Stand", waves: 12, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.03, boss: "chief", empowered: .2, frenzy: true, tip: "Break the crown. He is most dangerous when nearly beaten." }
   ];
+
 
   // Room tiers, keyed by the Funtico tier id: 3 Explorer, 0 Contender, 1 Challenger, 2 Champion.
   // Every tier plays the same run; only the entry fee differs, and Funtico sets that.
@@ -281,16 +285,46 @@
       const kind = roll < .42 ? "spear" : pool[Math.floor(random(state) * pool.length)];
       queue.push({ kind, delay: Math.round(30 + random(state) * Math.max(30, 110 - wave * 5)) });
     }
+    const level = LEVELS[state.stage - 1];
+    if (level) shapeWave(state, level, queue);
     state.queue = queue;
     state.waveTimer = 0;
     state.traps = [];
-    events.push({ type: "wave", wave, boss: boss ? BOSS_NAMES[queue[0].variant] : null });
+    events.push({ type: "wave", wave, boss: queue[0]?.kind === "boss" ? BOSS_NAMES[queue[0].variant] : null });
+  }
+
+  // A campaign level's own turns. Everything is drawn from the run's seed, so a run still replays exactly.
+  function shapeWave(state, level, queue) {
+    if (level.miniboss && state.wave === 1) {
+      state.miniWave = 4 + Math.floor(random(state) * (level.waves - 5));
+      state.miniKind = random(state) < .5 ? "warlord" : "warden";
+    }
+    for (const order of queue) {
+      if (order.kind === "boss") continue;
+      if (level.uneven) order.delay = random(state) < .4 ? 10 : Math.round(order.delay * 1.5);
+    }
+    if (level.formation && state.wave > 1 && random(state) < level.formation) {
+      const at = Math.floor(random(state) * queue.length);
+      queue.splice(at, 0, ...[0, 1, 2, 3].map(index => ({ kind: "shield", x: 90 + index * 80, delay: index ? 1 : 50 })));
+    }
+    if (level.reinforce && random(state) < level.reinforce[0]) {
+      level.reinforce[1].forEach((kind, index) => queue.push({ kind, delay: index ? 18 : 90 }));
+    }
+    for (const order of queue) {
+      if (order.kind === "boss") continue;
+      if (level.sides && order.x === undefined && random(state) < level.sides) {
+        order.x = random(state) < .5 ? KINDS[order.kind].radius : WIDTH - KINDS[order.kind].radius;
+        order.y = 40 + Math.floor(random(state) * 110);
+      }
+      if (level.empowered && random(state) < level.empowered) order.empowered = true;
+    }
+    if (level.miniboss && state.wave === state.miniWave) queue.unshift({ kind: "boss", variant: state.miniKind, delay: 60, weak: .35 });
   }
 
   function spawn(state, order, events) {
     const kind = KINDS[order.kind];
     const scale = (1 + (state.wave - 1) * .13) * state.mods.hp;
-    const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1)));
+    const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1) * (order.weak ?? 1) * (order.empowered ? 1.5 : 1)));
     const lane = state.mods.lane;
     const x = order.x ?? (lane ? lane[0] + random(state) * (lane[1] - lane[0]) : kind.radius + random(state) * (WIDTH - kind.radius * 2));
     const enemy = {
@@ -299,7 +333,7 @@
       // Bowmen stop at a range of their own to shoot; runners stop to pick a target, then charge.
       stopAt: order.kind === "bowman" ? 120 + random(state) * 140 : order.kind === "boss" ? 145
         : order.kind === "runner" ? 160 + random(state) * 120 : null,
-      attack: 0, charge: null, windup: 0
+      attack: 0, charge: null, windup: 0, empowered: order.empowered === true
     };
     state.enemies.push(enemy);
     events.push({ type: "spawn", enemy });
@@ -704,7 +738,7 @@
       enemy.frozen -= 1;
       return;
     }
-    const speed = kind.speed * state.mods.speed * (enemy.slow > 0 ? .5 : 1);
+    const speed = kind.speed * state.mods.speed * (enemy.slow > 0 ? .5 : 1) * (enemy.empowered ? 1.2 : 1);
     if (enemy.slow > 0) enemy.slow -= 1;
     if (enemy.open > 0) enemy.open -= 1;
     if (enemy.decoy && --enemy.life <= 0) return fade(state, enemy, events);
@@ -779,6 +813,8 @@
         enemy.cool = 150;
       } else if (enemy.kind === "boss") {
         bossAttacks(state, enemy, events);
+        // Sir Guy, at the very end of the campaign: nearly beaten, he hardly pauses.
+        if (LEVELS[state.stage - 1]?.frenzy && enemy.hp * 4 < enemy.maxHp) enemy.cool = Math.round(enemy.cool * .65);
       } else if (enemy.kind === "healer") {
         for (const other of state.enemies) {
           if (other === enemy || other.hp >= other.maxHp) continue;
@@ -1007,7 +1043,7 @@
     if (state.queue.length) {
       state.queue[0].delay -= 1;
       if (state.queue[0].delay <= 0) spawn(state, state.queue.shift(), events);
-    } else if (!state.enemies.length || state.waveTimer > TICKS_PER_SECOND * 40) {
+    } else if (!state.enemies.length || state.waveTimer > TICKS_PER_SECOND * (LEVELS[state.stage - 1]?.overlap ?? 40)) {
       const last = state.waveLimit > 0 && state.wave >= state.waveLimit;
       if (last && !state.enemies.length) {
         state.phase = "over";

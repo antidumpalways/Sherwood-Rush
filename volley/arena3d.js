@@ -228,7 +228,7 @@ function soldierKit() {
     guard: new THREE.BoxGeometry(.16, .03, .03),
     kite: new THREE.BoxGeometry(.36, .46, .05),
     stud: new THREE.SphereGeometry(.05, 8, 6),
-    robe: new THREE.ConeGeometry(.27, .66, 8),
+    robe: new THREE.CylinderGeometry(.19, .29, .56, 10),
     hood: new THREE.ConeGeometry(.15, .3, 8),
     staff: new THREE.CylinderGeometry(.02, .02, .9, 5),
     lantern: new THREE.SphereGeometry(.07, 8, 6),
@@ -308,7 +308,7 @@ function looks() {
 
 // The uniform of each raider; bosses have their own.
 const UNIFORMS = {
-  raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x7a6650, keg: 0x6b4a2a, bowman: 0x4a3a5c,
+  raider: 0x34467a, armored: 0x7e8a94, shield: 0x3d4f6e, shaman: 0x8b3fd1, keg: 0x6b4a2a, bowman: 0x4a3a5c,
   warlord: 0x2e2238, warden: 0x26282e, chief: 0x8a1f18
 };
 
@@ -335,7 +335,8 @@ function soldier(block) {
     if (!robed) {
       pivot.add(part(k.thigh, k.trousers));
       knee.add(part(k.shin, k.trousers), part(k.boot, k.leather, 0, -.14, .03));
-    }
+    // Under a long robe only the boots show.
+    } else knee.add(part(k.boot, k.leather, 0, -.14, .06));
     pivot.add(knee);
     knees.push(knee);
     figure.add(pivot);
@@ -352,10 +353,11 @@ function soldier(block) {
     figure.add(pivot);
     return pivot;
   });
-  const torso = add(robed ? part(k.robe, cloth, 0, .36, 0) : part(k.torso, cloth, 0, .53, 0));
-  if (!robed) add(part(k.belt, k.leather, 0, .36, 0));
+  const torso = add(robed ? part(k.robe, cloth, 0, .43, 0) : part(k.torso, cloth, 0, .53, 0));
+  // The robe is wider than a tunic, so its belt is too.
+  add(part(k.belt, k.leather, 0, .36, 0)).scale.set(robed ? 1.18 : 1, 1, robed ? 1.18 : 1);
   const tabard = add(part(k.tabard, threat, 0, .52, .19));
-  if (robed) tabard.position.set(0, .45, .2);
+  if (robed) tabard.position.set(0, .51, .225);
   add(part(k.head, k.skin, 0, .84, 0));
   const old = type === "shaman";
   add(face(old ? { mood: .4, beard: 0xd8d4c8, moustache: 0xd8d4c8 }

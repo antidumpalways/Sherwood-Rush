@@ -53,23 +53,48 @@ globalThis.SherwoodStory = (() => {
     "Riverside Village", "Forest Bridge", "Cursed Waters", "The Iron Guardian",
     "The Outer Gate", "Royal Encampment", "Night Siege", "The Fallen Crown"
   ];
-  // The scene before each battle: what has happened, and what waits.
-  const SCENES = [
-    ["Boots on the forest road, before the birds are awake. The Sheriff's spearmen have come to test how many are guarding the hunting gate.", "Today the answer is one. Make it enough."],
-    ["The survivors ran home and returned with shields. They push deeper, into the heart of the forest, where the oldest oak stands.", "An arrow from the front only rings off the iron. Move, find the side, and make them turn."],
-    ["They have found the camp. Sappers are carrying black powder toward the tents, where the children are still asleep.", "One good arrow and the powder goes off early. Choose who is standing nearby when it does."],
-    ["The Sheriff has come himself, red feather and all, with his bowmen aiming where you stand. He has a rope ready and your name on it.", "A red line on the ground means a shot is coming. Slip through it, and send him running from your forest."],
-    ["The first village on the river has not eaten properly in a month. Now bowmen line its roofs to take what is left.", "Stand still too long and they will have you. Loose, move, loose again."],
-    ["One crossing joins the two halves of the valley. The Sheriff's fastest men are running to reach it first.", "They stop to take breath before they charge. That breath is yours."],
-    ["A green mist lies on the water, and the men you struck down are getting to their feet again with empty eyes.", "This is Sir Guy's magic. Find the healers first. Everything else can wait."],
-    ["The Black Knight stands where the river road ends. Men say the armour has not been opened since Guy gave it to him.", "Arrows slide from him like rain. Be patient, keep your distance, and do not let him close."],
-    ["The outer gate of Nottingham. Every kind of soldier the county has is waiting behind it, under Sir Guy's colours.", "There is no trick to this one. Take the gate, then hold it, and keep holding."],
-    ["The elite of the royal army sleep in these tents. You strike after dark, before they can form their lines.", "They march faster at night. Watch for the glint of iron and the hiss of a fuse."],
-    ["The counterattack comes all at once, the largest yet, and Sir Guy rides at its head with magic burning around him.", "He calls for more whenever he is pressed, and his bolts fill the air. Do not stop moving."],
-    ["This is the night they will sing about, or the night no one is left to sing. Guy has set the crown on his own head and drawn all his power into it.", "Twelve waves, and the false king at the end of them. Break the crown."]
+  // Each battle: how hard it is, what to do, the scene before it and the one after winning it.
+  const BATTLES = [
+    { rank: "Easy · 2/10", goal: "Defend the hunting gate.",
+      before: ["The Sheriff's scouts have discovered a hidden entrance into Sherwood Forest. Behind its wooden gates, innocent villagers and outlaw families have found shelter from the crown.", "What was once a peaceful refuge is now the kingdom's first line of resistance. With enemy soldiers approaching, a lone archer climbs the watchtower and prepares to defend the gate."],
+      after: ["The first attack has been defeated. But among the abandoned weapons lies a map revealing another route into the forest. The Sheriff is already sending reinforcements."] },
+    { rank: "Medium · 5/10", goal: "Protect the secret passage.",
+      before: ["Deep within Sherwood stands an ancient oak, its hollow trunk concealing a secret passage used by the outlaws for generations.", "The Sheriff's forces have discovered the passage. Rather than attacking openly, they emerge from the surrounding woodland, hoping to overwhelm its defenders before help can arrive."],
+      after: ["The passage remains secure, allowing the outlaws to retreat safely. Unfortunately, the enemy has discovered the location of their main encampment."] },
+    { rank: "Hard · 7/10", goal: "Hold the camp until the evacuation is complete.",
+      before: ["Smoke rises above the outlaw camp. The Sheriff has ordered his soldiers to burn every shelter and destroy the rebellion's supplies.", "Families scramble toward the forest while the defenders desperately gather their weapons. The archer must protect the camp long enough for the evacuation to succeed."],
+      after: ["The last families escape into the woodland. Furious that his army has failed, the Sheriff abandons his orders and marches into Sherwood himself."] },
+    { rank: "Boss battle · 6/10", goal: "Defeat the Sheriff.",
+      before: ["The Sheriff of Nottingham has never tolerated defiance.", "Standing before the forest gate, surrounded by his remaining soldiers, he offers the archer one final chance to surrender. The answer comes in the form of a drawn bow.", "For the first time, the Sheriff must face the rebellion himself."],
+      after: ["Defeated and humiliated, the Sheriff retreats toward Nottingham. His abandoned correspondence reveals that the Black Knight has seized control of the River Valley, cutting off food and supplies to the surrounding villages.", "The rebellion can no longer remain hidden in Sherwood."] },
+    { rank: "Moderate · 4/10", goal: "Protect the village from the soldiers.",
+      before: ["The archer arrives at a riverside village where the people survive on little more than what remains of their harvest.", "The Black Knight's soldiers return each evening to confiscate supplies. Tonight, however, the villagers will no longer stand alone."],
+      after: ["For the first time in months, the villagers keep their harvest. They offer supplies to the rebellion and reveal that the fortified Forest Bridge is the only safe route toward Nottingham."] },
+    { rank: "Hard · 8/10", goal: "Defend the captured bridge.",
+      before: ["The old stone bridge once connected the villages of the valley. Now its fortified tower serves as a military checkpoint.", "The outlaws seize the entrance, but enemy horns echo from the opposite bank. An entire company has been ordered to reclaim the crossing."],
+      after: ["The crossing belongs to the rebellion. As the survivors celebrate, a strange green mist begins drifting downstream. Something unnatural is moving through the valley."] },
+    { rank: "Medium · 6/10", goal: "Survive the cursed assault.",
+      before: ["Beneath the moonlight, an unnatural green mist spreads across the riverbanks.", "Soldiers emerge from the darkness, moving with a strange determination. Their eyes glow faintly, and they continue advancing even after suffering wounds that would stop ordinary men.", "The archer realizes that Nottingham's troubles extend far beyond the greed of its rulers."],
+      after: ["When the final enchanted soldier falls, the mist begins to fade. Among the remains of the enemy camp, the archer discovers the royal crest of Sir Guy.", "Before he can investigate further, the Black Knight arrives."] },
+    { rank: "Boss battle · 8/10", goal: "Defeat the Black Knight.",
+      before: ["The Black Knight stands beneath the moon, his enormous shield bearing the scars of countless battles.", "No warrior has ever broken through his defenses. No soldier has dared challenge his authority.", "Now, with the rebellion threatening the road to Nottingham, the kingdom's most feared guardian raises his shield against a single archer."],
+      after: ["The Black Knight's shield falls into the mud. With his army scattered, the River Valley is finally free.", "Beyond the northern hills, Nottingham Castle stands against the burning horizon. All roads now lead to Sir Guy."] },
+    { rank: "Medium · 6/10", goal: "Hold the captured outer gate.",
+      before: ["Under cover of darkness, the outlaws seize Nottingham's outer gate.", "Their victory is short-lived. Warning bells ring throughout the castle, and the royal guards begin marching toward the captured entrance.", "The archer must turn the castle's own defenses against its army."],
+      after: ["The royal guards fail to reclaim the entrance. The rebellion establishes its first stronghold within Nottingham's defenses, bringing the castle within reach."] },
+    { rank: "Very hard · 9/10", goal: "Defend the captured encampment.",
+      before: ["Beyond the outer walls lies the royal military encampment, filled with weapons, powder barrels and the kingdom's remaining reserves.", "The rebels capture its defensive position, but Sir Guy's elite soldiers surround the camp before the supplies can be secured.", "Losing this position would leave the rebellion without the resources needed to continue."],
+      after: ["The royal reserves fall into rebel hands. With his remaining forces unable to stop the uprising, Sir Guy begins gathering his enchanted army for one final assault."] },
+    { rank: "Extreme · 10/10", goal: "Survive the final siege.",
+      before: ["Night falls over Nottingham, but the battlefield does not grow quiet.", "Green flames illuminate the castle towers as Sir Guy summons the last of his enchanted forces. Every surviving regiment marches toward the rebel defenses.", "The archer watches an endless line of torches emerging from the darkness. If the gate falls tonight, the rebellion will fall with it."],
+      after: ["Dawn approaches. The battlefield grows silent as Sir Guy's last army collapses.", "The castle gates slowly open. A figure wearing a golden crown steps into the light, surrounded by an unnatural green flame."] },
+    { rank: "Final boss · 10/10", goal: "Defeat Sir Guy and liberate Nottingham.",
+      before: ["Sir Guy stands before the archer, his golden crown glowing with stolen power.", "He speaks of order, loyalty and the strength of the kingdom, yet behind him lie the ruined lives of the people he once swore to protect.", "The rebellion has survived the Sheriff, the Black Knight and the might of Nottingham's armies.", "One final arrow now stands between tyranny and freedom."],
+      after: ["The final arrow strikes. Sir Guy's crown shatters against the stone, and the green flames disappear into the morning sky.", "The castle bells ring once more, not as a warning, but as a declaration of freedom."] }
   ];
+  const EPILOGUE = { name: "A Legend Is Born", art: "assets/art/room-explorer.jpg", text: ["The people returned to their homes. The villages rebuilt their bridges, replanted their fields, and reopened their markets.", "No statue was raised for the young archer. No crown was placed upon his head.", "Instead, he returned to Sherwood, where the wind carried stories of the outlaw who stood against an entire kingdom.", "Nottingham was free.", "And the legend of Sherwood had only just begun."] };
   return {
-    PROLOGUE, REALMS, TITLES, SCENES,
+    PROLOGUE, REALMS, TITLES, BATTLES, EPILOGUE,
     titleOf: level => TITLES[level - 1] ?? "",
     realmOf: level => REALMS.find(realm => level >= realm.levels[0] && level <= realm.levels[1]) ?? null
   };

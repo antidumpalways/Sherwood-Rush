@@ -1537,6 +1537,17 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     view.gait = enemy.kind === "runner" ? "runner" : enemy.kind === "boss" ? enemy.variant : view.type;
     view.shield = view.figure.getObjectByName("shield");
     view.shieldY = view.shield?.position.y;
+    if (enemy.empowered) {
+      // Enchanted: a green glow on the ground and a flame above the head.
+      const glow = new THREE.MeshBasicMaterial({ color: 0x5dff7a, transparent: true, opacity: .75, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(.3, .46, 28), glow);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = .06;
+      const wisp = new THREE.Mesh(new THREE.OctahedronGeometry(.09), glow);
+      wisp.scale.y = 1.8;
+      wisp.position.y = top + .24;
+      view.group.add(ring, wisp);
+    }
     Object.assign(view, { strike: 0, drawn: 0, side: 1, lastPunch: 0, enter: enemy.kind === "boss" && !enemy.decoy && !reducedMotion.matches ? 1 : 0 });
     if (enemy.kind === "boss") {
       // The ring under a boss: its colour tells which attack is coming.
