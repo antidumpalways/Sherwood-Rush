@@ -766,8 +766,9 @@
       if (accessKnown && platformReady && shopState === "error") return roomButton("SHOP ERROR · TRY AGAIN", () => void loadShop());
       const label = !accessKnown || (platformReady && shopState === "loading") ? "LOADING…"
         : platformReady ? "UNAVAILABLE" : "SIGN IN TO BUY";
-      const waiting = roomButton(label, () => {});
-      waiting.disabled = true;
+      // A guest is invited to sign in; the other states only wait.
+      const waiting = roomButton(label, signIn);
+      waiting.disabled = label !== "SIGN IN TO BUY";
       return waiting;
     }
     const sure = confirming === item.id;
@@ -1316,7 +1317,10 @@
     }
   }
 
-  // Ranked modes need a Funtico sign-in. For guests their buttons are locked and say so.
+  // Funtico's own sign-in page, which brings the player back to the game.
+  const signIn = () => element("signInLink").click();
+
+  // Ranked modes need a Funtico sign-in. A guest's press on one of them goes to it.
   function renderAccess() {
     const streak = streakCount();
     const labels = {
@@ -1325,12 +1329,20 @@
     };
     for (const [id, label] of Object.entries(labels)) {
       const button = element(id);
-      button.disabled = signedIn !== true;
+      button.disabled = signedIn === null;
       button.classList.toggle("locked", signedIn === false);
       button.querySelector("small").textContent = signedIn === true ? label : signedIn === null ? "Connecting…" : "Sign in to play";
     }
     element("signInNotice").hidden = signedIn !== false;
   }
+
+  // Before the buttons' own handlers: a locked mode asks the guest to sign in instead of opening.
+  document.addEventListener("click", event => {
+    if (signedIn !== false || !event.target.closest?.("#roomsButton, #dailyButton, #tournamentsButton, #hallButton")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    signIn();
+  }, true);
 
   // The two cards in the lobby that continue unfinished runs.
   function renderResume() {

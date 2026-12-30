@@ -462,7 +462,7 @@ dialog::backdrop { background: rgba(20, 12, 6, .8); }
 .place-list li small { opacity: .85; }
 
 /* Guests: ranked modes are locked, and the lobby says how to unlock them. */
-.start-actions .secondary-button.locked { opacity: .5; filter: grayscale(.7); cursor: not-allowed; }
+.start-actions .secondary-button.locked { opacity: .5; filter: grayscale(.7); cursor: pointer; }
 .sign-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; padding: 6px 10px; border: 1px dashed #8c2a1c; border-radius: 8px; background: rgba(255, 248, 225, .8); text-align: left; }
 .sign-in[hidden] { display: none; }
 .sign-in p { flex: 1 1 150px; margin: 0; font-size: .8rem; line-height: 1.35; }
