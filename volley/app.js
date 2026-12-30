@@ -479,8 +479,8 @@
   function renderPlaces() {
     const ownsPlace = place => Boolean(progress.granted?.includes(place.sku));
     const cleared = Object.keys(progress.stars).length;
-    // Battlefields that are not on sale yet are left out.
-    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).filter(([id, place]) => !place.sku || ownsPlace(place) || products[place.sku]?.available).map(([id, place]) => {
+    // Battlefields for sale show before Funtico has their products, with the button off.
+    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).map(([id, place]) => {
       const owned = Boolean(progress.places[id]) || (place.sku ? ownsPlace(place) : cleared >= (place.campaign ?? 0));
       const item = document.createElement("li");
       item.classList.toggle("locked", !owned);
