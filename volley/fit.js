@@ -25,7 +25,7 @@
   const SMALLEST = .7;
   const fit = () => {
     for (const panel of document.querySelectorAll(".panel-screen, .start-screen")) {
-      if (panel.hidden || !panel.clientHeight) continue;
+      if (panel.hidden || !panel.clientHeight || panel.querySelector(".armory-tabs")) continue;
       const parts = [...panel.children];
       parts.forEach(part => { part.style.zoom = ""; });
       let scale = 1;

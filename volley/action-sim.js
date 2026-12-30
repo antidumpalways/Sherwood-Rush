@@ -100,8 +100,8 @@
       name: "Night Siege", campaign: 8, speed: 1.08, score: 1.25, night: true, kinds: { bowman: 2 },
       text: "A siege after dark. Raiders march faster and many more bowmen shoot from the shadows. Score +25%."
     },
-    frozen: { name: "Frozen Lake", tokens: true, text: "A fight on thin ice at the edge of winter." },
-    village: { name: "Burning Village", tokens: true, text: "Hold the line while the village burns behind you." }
+    frozen: { name: "Frozen Lake", sku: "place_frozen", speed: 1.12, score: 1.2, text: "A fight on the ice. Raiders slide in 12% faster. Score +20%." },
+    village: { name: "Burning Village", sku: "place_village", count: 1.15, score: 1.2, kinds: { sapper: 2 }, text: "The village burns. More sappers, and 15% more raiders. Score +20%." }
   };
 
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.

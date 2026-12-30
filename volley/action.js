@@ -60,7 +60,7 @@ function unlockedPlaces() {
   const progress = readProgress();
   const cleared = Object.keys(progress.stars ?? {}).length;
   return Object.entries(game.PLACES)
-    .filter(([id, place]) => progress.places?.[id] || (!place.tokens && cleared >= (place.campaign ?? 0)))
+    .filter(([id, place]) => progress.places?.[id] || (place.sku ? Boolean(progress.granted?.includes(place.sku)) : cleared >= (place.campaign ?? 0)))
     .map(([id]) => id);
 }
 
@@ -275,6 +275,144 @@ class ActionArena extends Arena3D {
       pole.position.set(x, towerH + .45, z);
       torch.light.position.set(x, towerH + 1.1, z);
     });
+  }
+
+  // Frozen Lake: a sheet of cracked ice over the field, snow banks along it and ice crystals.
+  buildFrozen() {
+    const group = new THREE.Group();
+    const half = game.WIDTH / 120;
+    const front = worldZ(game.GATE_Y);
+    const top = worldZ(0);
+    const flat = (width, depth, material, x, z, y) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      group.add(mesh);
+      return mesh;
+    };
+    const ice = toon({ color: 0xa9d8ee });
+    flat(half * 2, front - top, ice, 0, (front + top) / 2, .02).receiveShadow = true;
+    const shine = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, depthWrite: false });
+    const crack = new THREE.MeshBasicMaterial({ color: 0x4f86a8 });
+    for (let i = 0; i < 26; i += 1) {
+      const x = random(-half + .4, half - .4);
+      const z = random(top + .4, front - .4);
+      const turn = random(0, Math.PI);
+      for (let bit = 0; bit < 3; bit += 1) {
+        const line = flat(random(.3, .7), .025, crack, x + bit * .22 * Math.cos(turn), z - bit * .22 * Math.sin(turn), .028);
+        line.rotation.z = turn + random(-.6, .6);
+      }
+      if (i < 10) flat(random(.5, 1.2), .08, shine, random(-half + .7, half - .7), random(top + .4, front - .4), .03).rotation.z = .5;
+    }
+    const snow = toon({ color: 0xf4f9ff });
+    const crystal = toon({ color: 0x9fe3ff, emissive: 0x17506e });
+    for (const side of [-1, 1]) {
+      for (let z = top + .2; z < front; z += .55) {
+        const bank = inked(new THREE.Mesh(new THREE.SphereGeometry(random(.22, .38), 9, 7), snow), .025);
+        bank.scale.y = .55;
+        bank.position.set(side * (half + .12), .04, z);
+        group.add(bank);
+      }
+      for (let z = top + .8; z < front - .4; z += 2.1) {
+        for (const [dx, height] of [[0, .9], [.2, .55], [-.14, .42]]) {
+          const spike = inked(new THREE.Mesh(new THREE.ConeGeometry(height * .17, height, 5), crystal), .025);
+          spike.position.set(side * (half + .55) + dx, height / 2, z + dx);
+          spike.rotation.z = -dx;
+          group.add(spike);
+        }
+      }
+    }
+    const around = new THREE.MeshBasicMaterial({ color: 0xeef6ff, transparent: true, opacity: .9, depthWrite: false });
+    for (const side of [-1, 1]) {
+      const yard = new THREE.Mesh(new THREE.PlaneGeometry(4.5, front - top + 2), around);
+      yard.rotation.x = -Math.PI / 2;
+      yard.position.set(side * (half + 2.25), .012, (front + top) / 2 - 1);
+      group.add(yard);
+    }
+    this.scene.add(group);
+    this.placeGroup = group;
+  }
+
+  // Burning Village: scorched earth, broken houses on both sides, flames that flicker and rising embers.
+  buildVillage() {
+    const group = new THREE.Group();
+    const half = game.WIDTH / 120;
+    const front = worldZ(game.GATE_Y);
+    const top = worldZ(0);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, front - top), toon({ color: 0x6b4a30 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, .02, (front + top) / 2);
+    ground.receiveShadow = true;
+    group.add(ground);
+    const scorch = new THREE.MeshBasicMaterial({ color: 0x2b1a10, transparent: true, opacity: .6, depthWrite: false });
+    for (let i = 0; i < 22; i += 1) {
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(random(.15, .5), 9), scorch);
+      mark.rotation.x = -Math.PI / 2;
+      mark.position.set(random(-half + .5, half - .5), .026 + i * .0002, random(top + .5, front - .5));
+      group.add(mark);
+    }
+    const wall = toon({ color: 0x8c6b4a });
+    const roof = toon({ color: 0x3a2318 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffb02e });
+    const fire = [0xff5a1f, 0xff8f1f, 0xffd35c].map(color => new THREE.MeshBasicMaterial({ color }));
+    const flame = (x, y, z, size) => {
+      fire.forEach((material, layer) => {
+        const tongue = new THREE.Mesh(new THREE.ConeGeometry(size * (.3 - layer * .075), size * (1 - layer * .2), 7), material);
+        tongue.position.set(x + (layer - 1) * size * .09, y + size * (.5 - layer * .1), z + layer * .04);
+        group.add(tongue);
+        this.flames.push({ mesh: tongue, phase: random(0, 6) });
+      });
+    };
+    for (const side of [-1, 1]) {
+      let row = 0;
+      for (let z = top + .7; z < front - .5; z += 1.7) {
+        const x = side * (half + 1.15);
+        const body = inked(new THREE.Mesh(new THREE.BoxGeometry(.95, 1.05, 1), wall), .035);
+        body.position.set(x, .52, z);
+        const cap = inked(new THREE.Mesh(new THREE.ConeGeometry(.82, .6, 4), roof), .035);
+        cap.rotation.y = Math.PI / 4;
+        cap.position.set(x, 1.35, z);
+        const window = new THREE.Mesh(new THREE.BoxGeometry(.03, .22, .2), glow);
+        window.position.set(x - side * .49, .7, z);
+        group.add(body, cap, window);
+        flame(x + side * .1, 1.4, z, row % 2 ? .65 : 1);
+        row += 1;
+      }
+      for (let z = top + 1.5; z < front - .4; z += 1.7) flame(side * (half + .55), 0, z, .45);
+    }
+    const around = new THREE.MeshBasicMaterial({ color: 0x3a2416, transparent: true, opacity: .75, depthWrite: false });
+    for (const side of [-1, 1]) {
+      const yard = new THREE.Mesh(new THREE.PlaneGeometry(4.5, front - top + 2), around);
+      yard.rotation.x = -Math.PI / 2;
+      yard.position.set(side * (half + 2.25), .012, (front + top) / 2 - 1);
+      group.add(yard);
+    }
+    this.scene.add(group);
+    this.placeGroup = group;
+    if (reducedMotion.matches) return;
+    const sparks = new Float32Array(160 * 3);
+    for (let i = 0; i < sparks.length; i += 3) sparks.set([random(-half - 1, half + 1), random(0, 3), random(top, front)], i);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(sparks, 3));
+    this.embers = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xffa23a, size: .07, transparent: true, opacity: .9, depthWrite: false }));
+    this.embers.frustumCulled = false;
+    group.add(this.embers);
+  }
+
+  drawPlace(delta) {
+    if (reducedMotion.matches) return;
+    for (const flame of this.flames ?? []) {
+      const lick = Math.sin(this.clock / 90 + flame.phase) * .18 + Math.sin(this.clock / 47 + flame.phase * 2) * .1;
+      flame.mesh.scale.set(1 - lick * .5, 1 + lick, 1 - lick * .5);
+    }
+    if (!this.embers) return;
+    const points = this.embers.geometry.attributes.position;
+    for (let i = 0; i < points.count; i += 1) {
+      const y = points.getY(i) + delta / 1600;
+      points.setY(i, y > 3 ? 0 : y);
+      points.setX(i, points.getX(i) + Math.sin(this.clock / 700 + i) * delta / 7000);
+    }
+    points.needsUpdate = true;
   }
 
   // Christmas on the wall: lights, snow on the merlons, two decked firs and falling flakes.
@@ -542,6 +680,10 @@ class ActionArena extends Arena3D {
   buildPlace(place) {
     if (this.placeGroup) this.scene.remove(this.placeGroup);
     this.placeGroup = null;
+    this.flames = [];
+    this.embers = null;
+    if (place === "frozen") return this.buildFrozen();
+    if (place === "village") return this.buildVillage();
     if (place !== "bridge") return;
     const group = new THREE.Group();
     const lane = game.PLACES.bridge.lane;
@@ -2076,6 +2218,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.paintAct(this.act, this.actBlend);
     }
     this.drawSnow(delta);
+    this.drawPlace(delta);
     this.drawSleigh(delta);
     this.syncEnemies(delta);
     this.syncArrows();

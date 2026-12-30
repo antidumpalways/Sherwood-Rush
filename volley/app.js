@@ -118,6 +118,8 @@
   let savedSolo = null;
   let notice = "";
   // talents belong to the classic game, realTalents to the real-time game. Coins are shared.
+  // What Funtico sells, asked from the server by loadShop.
+  let products = {};
   let progress = { coins: 0, talents: {}, realTalents: {}, places: {}, equipped: {}, lastPlace: "wall", endless: null, seen: [], stars: {}, missions: {}, streak: {}, tutorial: false };
   let colorHelp = false;
   let dailyRequest = 0;
@@ -475,15 +477,16 @@
   // Battlefields for Play. The Castle Wall is free, some open with campaign progress,
   // and some are only for Funtico tokens.
   function renderPlaces() {
+    const ownsPlace = place => Boolean(progress.granted?.includes(place.sku));
     const cleared = Object.keys(progress.stars).length;
     // Battlefields that are not on sale yet are left out.
-    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).filter(([id, place]) => !place.tokens || progress.places[id]).map(([id, place]) => {
-      const owned = Boolean(progress.places[id]) || (!place.tokens && cleared >= (place.campaign ?? 0));
+    element("placeList").replaceChildren(...Object.entries(globalThis.ActionSim.PLACES).filter(([id, place]) => !place.sku || ownsPlace(place) || products[place.sku]?.available).map(([id, place]) => {
+      const owned = Boolean(progress.places[id]) || (place.sku ? ownsPlace(place) : cleared >= (place.campaign ?? 0));
       const item = document.createElement("li");
       item.classList.toggle("locked", !owned);
       const kind = document.createElement("span");
       kind.className = "pips";
-      kind.textContent = place.tokens ? "TOKEN BATTLEFIELD" : place.campaign ? "CAMPAIGN REWARD" : "FREE";
+      kind.textContent = place.sku ? "SHOP BATTLEFIELD" : place.campaign ? "CAMPAIGN REWARD" : "FREE";
       const title = document.createElement("b");
       title.textContent = place.name;
       const detail = document.createElement("small");
@@ -503,6 +506,8 @@
         }, !chosen);
         pick.disabled = chosen;
         item.append(pick);
+      } else if (place.sku) {
+        item.append(buyButton({ id: place.sku, name: place.name, place: id }));
       } else {
         const play = roomButton(`CLEAR ${place.campaign} CAMPAIGN LEVELS · ${Math.min(cleared, place.campaign)}/${place.campaign}`, openCampaign);
         item.append(play);
@@ -603,7 +608,7 @@
       .filter(item => !item.later || products[item.id]?.available || looks.owns(item, progress.stars, progress.granted));
     const slots = Object.keys(looks.SLOTS);
     const state = item => looks.owns(item, progress.stars, progress.granted) ? 0 : item.sold ? 1 : item.platform ? 2 : 3;
-    const groups = [["Christmas", item => item.season], ...["cloak", "bow", "trail", "banner"].map(slot => [looks.SLOTS[slot], item => !item.season && item.slot === slot])];
+    const groups = [["Winter", item => item.season], ...["cloak", "bow", "trail", "banner"].map(slot => [looks.SLOTS[slot], item => !item.season && item.slot === slot])];
     const card = item => {
       const owned = looks.owns(item, progress.stars, progress.granted);
       const entry = document.createElement("li");
@@ -623,7 +628,7 @@
       picture.loading = "lazy";
       const detail = document.createElement("small");
       detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
-        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "Platform Exclusive: only from Funtico. It cannot be bought." : item.sold ? (item.season ? "Christmas shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Christmas gift. Free until 6 January." : "Yours from the start.";
+        : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "Platform Exclusive: only from Funtico. It cannot be bought." : item.sold ? (item.season ? "Winter shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Winter gift. Free until 6 January." : "Yours from the start.";
       // Only a cloak is a costume.
       if (item.sold && !item.season && item.slot !== "cloak") detail.textContent = "Shop. Yours to keep.";
       const on = worn[item.slot].id === item.id;
@@ -671,7 +676,6 @@
   }
 
   // What Funtico says the player owns and what is on sale. Kept so bought looks work straight away next time.
-  let products = {};
   let confirming = "";
   let purchasing = false;
   let shopState = "loading";
@@ -740,7 +744,8 @@
       answered = !["Charging", "Delivering"].includes(result);
       element("shopStatus").textContent = result === "Delivered" ? `${item.name} is yours.`
         : answered ? "The purchase did not go through." : "Paid. Your look is on its way; open Inventory again shortly.";
-      if (result === "Delivered") progress.equipped = { ...progress.equipped, [item.slot]: item.id };
+      if (result === "Delivered" && item.place) progress.lastPlace = item.place;
+      else if (result === "Delivered") progress.equipped = { ...progress.equipped, [item.slot]: item.id };
     } catch (error) {
       element("shopStatus").textContent = error.message;
       answered = error.data?.unsure !== true && error.fromServer;
