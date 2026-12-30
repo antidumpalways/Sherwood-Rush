@@ -13,7 +13,7 @@ const PHASE_CRY = { warlord: "THE SHERIFF IS FURIOUS", warden: "THE BLACK KNIGHT
 const TELL = { volley: 0xff3b25, rain: 0xffa030, sweep: 0xffa030, muster: 0x8dffc4, summon: 0x8dffc4, ring: 0xb266ff, spiral: 0xb266ff, mirror: 0xb266ff, charge: 0xff3b25, throw: 0x66ccff, leap: 0xffe066 };
 // The pale rings get darker colours on snow.
 if (globalThis.VolleyFestive?.on) Object.assign(TELL, { muster: 0x0b7a48, summon: 0x0b7a48, throw: 0x1668b0, leap: 0xb07800 });
-const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", boss: "boss" };
+const FIGURES = { spear: "raider", shield: "shield", sapper: "keg", bowman: "bowman", runner: "raider", healer: "shaman", knight: "armored", climber: "raider", captain: "armored", catapult: "armored", boss: "boss" };
 const PROGRESS_KEY = "sherwood-volley-progress";
 
 // Coins and talents are kept with the lobby's progress. Storage can be blocked; the game still works.
@@ -1066,6 +1066,16 @@ class ActionArena extends Arena3D {
     this.zoneViews.clear();
     for (const group of this.trapViews.values()) this.scene.remove(group);
     this.trapViews.clear();
+    for (const view of this.fieldViews?.values() ?? []) this.scene.remove(view);
+    this.fieldViews?.clear();
+    for (const gone of this.leaving ?? []) this.scene.remove(gone.view);
+    for (const rock of this.rocks ?? []) this.scene.remove(rock.mesh);
+    for (const ladder of this.ladders ?? []) this.scene.remove(ladder);
+    for (const cut of this.arcs ?? []) this.scene.remove(cut.mesh);
+    this.arcs = [];
+    this.leaving = [];
+    this.rocks = [];
+    this.ladders = [];
     for (const beam of this.beams) this.scene.remove(beam.mesh);
     this.beams = [];
     for (const { engine, bolt } of this.engines ?? []) this.scene.remove(engine, bolt);
@@ -1548,6 +1558,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       wisp.position.y = top + .24;
       view.group.add(ring, wisp);
     }
+    this.dressKind(view, enemy, top);
     Object.assign(view, { strike: 0, drawn: 0, side: 1, lastPunch: 0, enter: enemy.kind === "boss" && !enemy.decoy && !reducedMotion.matches ? 1 : 0 });
     if (enemy.kind === "boss") {
       // The ring under a boss: its colour tells which attack is coming.
@@ -1557,6 +1568,651 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.group.add(view.tell);
     }
     return view;
+  }
+
+  // ---------- The field: barrels, chests, villagers, the cart, fires, a broken bridge ----------
+  // A face in a bubble over the head, big enough to read from far off.
+  faceSprite(mood) {
+    this.faces ??= {};
+    if (!this.faces[mood]) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 128;
+      const ink = canvas.getContext("2d");
+      const dot = (x, y, r, color) => { ink.fillStyle = color; ink.beginPath(); ink.arc(x, y, r, 0, Math.PI * 2); ink.fill(); };
+      const line = (points, color, width) => {
+        ink.strokeStyle = color; ink.lineWidth = width; ink.lineCap = "round"; ink.lineJoin = "round"; ink.beginPath();
+        points.forEach(([x, y], index) => index ? ink.lineTo(x, y) : ink.moveTo(x, y));
+        ink.stroke();
+      };
+      const scared = mood === "scared";
+      dot(64, 64, 58, "#1b120a");
+      dot(64, 64, 51, scared ? "#ffe1bd" : "#ff6a4d");
+      if (scared) {
+        for (const x of [43, 85]) { dot(x, 56, 14, "#fff"); dot(x, 58, 6, "#1b120a"); }
+        line([[28, 36], [52, 26]], "#1b120a", 7);
+        line([[100, 36], [76, 26]], "#1b120a", 7);
+        dot(64, 92, 15, "#1b120a");
+        dot(106, 44, 9, "#59c3ff");
+        line([[106, 30], [106, 42]], "#59c3ff", 7);
+      } else {
+        for (const x of [44, 84]) { dot(x, 63, 9, "#fff"); dot(x, 64, 5, "#1b120a"); }
+        line([[25, 36], [55, 53]], "#1b120a", 10);
+        line([[103, 36], [73, 53]], "#1b120a", 10);
+        line([[38, 92], [52, 83], [64, 91], [76, 83], [90, 92]], "#1b120a", 8);
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.faces[mood] = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+    }
+    const sprite = new THREE.Sprite(this.faces[mood]);
+    sprite.renderOrder = 12;
+    sprite.visible = false;
+    return sprite;
+  }
+
+  // Fire is thrown: a burning pot sails over from the far side, breaks, and the planks catch.
+  buildFire(group) {
+    const flat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+    this.fireKit ??= {
+      drop: new THREE.LatheGeometry([[0, 0], [.09, .02], [.13, .1], [.11, .2], [.06, .3], [.025, .39], [0, .46]].map(([x, y]) => new THREE.Vector2(x, y)), 12),
+      puff: new THREE.IcosahedronGeometry(.11, 1),
+      spark: new THREE.OctahedronGeometry(.035),
+      red: flat(0xd8381a), orange: flat(0xff8c1a), yellow: flat(0xffd84a)
+    };
+    const kit = this.fireKit;
+    const ground = (geometry, material, y) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = y;
+      group.add(mesh);
+      return mesh;
+    };
+    const scorch = ground(new THREE.CircleGeometry(.46, 18), flat(0x2a1206, .75), .035);
+    const glow = ground(new THREE.CircleGeometry(.56, 24), flat(0xff7a1a, .3), .045);
+    const warn = ground(new THREE.RingGeometry(.36, .45, 28), flat(0xff3b25, .9), .06);
+    // Each tongue is three drops, one inside the next, nearer the eye the hotter it is.
+    const tongues = [[0, -.08, 1.25], [-.23, .05, .85], [.22, .03, .9], [-.09, .16, .65], [.12, .17, .6]].map(([x, z, size], index) => {
+      const tongue = new THREE.Group();
+      [[kit.red, 1, 0], [kit.orange, .7, .075], [kit.yellow, .42, .125]].forEach(([material, scale, forward], layer) => {
+        const drop = new THREE.Mesh(kit.drop, material);
+        drop.scale.setScalar(scale);
+        drop.position.set(0, layer * .012, forward);
+        if (!layer) inked(drop, .016);
+        tongue.add(drop);
+      });
+      tongue.position.set(x, .04, z);
+      group.add(tongue);
+      return { tongue, size, seed: index * 1.7 };
+    });
+    const loose = (geometry, material) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      group.add(mesh);
+      return mesh;
+    };
+    const smoke = Array.from({ length: 3 }, (_, index) => ({ mesh: loose(kit.puff, flat(0x4a403a, .6)), seed: index / 3 }));
+    const sparks = Array.from({ length: 5 }, (_, index) => ({ mesh: loose(kit.spark, kit.yellow), seed: index / 5 }));
+    const pot = new THREE.Group();
+    const jar = new THREE.Mesh(new THREE.SphereGeometry(.15, 12, 10), toon({ color: 0x8a4b2a }));
+    inked(jar, .022);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.06, .075, .1, 10), toon({ color: 0x5a2f18 }));
+    neck.position.y = .16;
+    const wick = new THREE.Mesh(kit.drop, kit.orange);
+    wick.position.y = .2;
+    wick.scale.setScalar(.75);
+    pot.add(jar, neck, wick);
+    group.add(pot);
+    group.userData.fire = { scorch, glow, warn, tongues, smoke, sparks, pot, broken: false };
+  }
+
+  burn(fire, item, group) {
+    const time = this.clock / 1000 + item.x;
+    const flown = Math.min(1, (item.total - item.timer) / 80);
+    const alight = flown >= 1;
+    fire.pot.visible = !alight;
+    fire.warn.visible = !alight;
+    fire.scorch.visible = fire.glow.visible = alight;
+    if (!alight) {
+      // From beyond the far wall, in a high arc.
+      const back = 1 - flown;
+      fire.pot.position.set((item.x < game.WIDTH / 2 ? 1.6 : -1.6) * back, Math.sin(flown * Math.PI) * 3 + back * .6, (worldZ(20) - worldZ(item.y)) * back);
+      fire.pot.rotation.set(flown * 9, 0, flown * 5);
+      fire.warn.scale.setScalar(1.5 - flown * .5);
+      fire.warn.material.opacity = .45 + Math.sin(this.clock / 70) * .35;
+    } else if (!fire.broken) {
+      fire.broken = true;
+      this.burst(group.position.x, group.position.z, this.flameLook, 14, { power: .9, height: .2, size: [.05, .11] });
+      this.ring(group.position.x, group.position.z, 0xff8c1a, 1.1);
+      audio.play("explode");
+    }
+    // Catches quickly, dies down at the end.
+    const grow = alight ? Math.max(0, Math.min(1, (item.total - item.timer - 80) / 25, item.timer / 45)) : 0;
+    for (const { tongue, size, seed } of fire.tongues) {
+      tongue.visible = grow > 0;
+      tongue.scale.set(size * grow * (1 + Math.sin(time * 9 + seed * 3) * .1), size * grow * (1 + Math.sin(time * 13 + seed) * .22 + Math.sin(time * 7 + seed * 5) * .12), size * grow);
+      tongue.rotation.z = Math.sin(time * 6 + seed) * .14;
+    }
+    for (const puff of fire.smoke) {
+      const t = (time * .55 + puff.seed) % 1;
+      puff.mesh.visible = grow > 0;
+      puff.mesh.position.set(Math.sin(puff.seed * 17) * .15 + t * .2, .6 + t * .8, -.1);
+      puff.mesh.scale.setScalar(.45 + t * .8);
+      puff.mesh.material.opacity = (1 - t) * .5 * grow;
+    }
+    for (const spark of fire.sparks) {
+      const t = (time * 1.1 + spark.seed * 2.3) % 1;
+      spark.mesh.visible = grow > 0;
+      spark.mesh.position.set(Math.sin(spark.seed * 31 + time * 3) * .3, .25 + t * .9, .1);
+      spark.mesh.scale.setScalar((1 - t) * grow);
+    }
+    fire.glow.material.opacity = (.24 + Math.sin(time * 11) * .07) * grow;
+  }
+
+  buildProp(kind) {
+    const group = new THREE.Group();
+    const wood = toon({ color: 0x8a5a2b });
+    const dark = toon({ color: 0x4a2c12 });
+    const iron = toon({ color: 0x3a3f48 });
+    const gold = toon({ color: 0xffd257, emissive: 0x4a3200 });
+    const put = (geometry, material, x, y, z, line = .022) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      if (line) inked(mesh, line);
+      group.add(mesh);
+      return mesh;
+    };
+    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+    const onGround = (mesh, y = .05) => { mesh.rotation.x = -Math.PI / 2; mesh.position.y = y; group.add(mesh); return mesh; };
+    if (kind === "barrel") {
+      put(new THREE.CylinderGeometry(.2, .2, .46, 14), toon({ color: 0xc0392b }), 0, .25, 0);
+      for (const y of [.1, .4]) put(new THREE.CylinderGeometry(.215, .215, .06, 14), iron, 0, y, 0, 0);
+      put(new THREE.SphereGeometry(.06, 8, 6), gold, 0, .56, 0);
+      group.userData.mark = onGround(new THREE.Mesh(new THREE.RingGeometry(.3, .38, 24), glow(0xffb020, .8)));
+    } else if (kind === "chest") {
+      put(new THREE.BoxGeometry(.44, .24, .3), wood, 0, .12, 0);
+      put(new THREE.CylinderGeometry(.15, .15, .44, 12, 1, false, 0, Math.PI), dark, 0, .24, 0).rotation.z = Math.PI / 2;
+      put(new THREE.BoxGeometry(.09, .12, .05), gold, 0, .22, .17);
+      group.userData.sparks = [0, 1, 2].map(() => put(new THREE.OctahedronGeometry(.05), gold, 0, .5, 0, 0));
+      group.userData.mark = onGround(new THREE.Mesh(new THREE.RingGeometry(.34, .44, 24), glow(0xffe27a, .85)));
+    } else if (kind === "villager") {
+      const coat = toon({ color: [0xf2e8d0, 0xe8b93c, 0x5fb0d8][Math.floor(Math.random() * 3)] });
+      const skin = toon({ color: 0xe8b48a });
+      const body = new THREE.Group();
+      const limb = (x, y, length, thick, material) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(thick, length, 4, 8), material);
+        mesh.position.y = -length / 2 - thick / 2;
+        inked(mesh, .016);
+        pivot.add(mesh);
+        body.add(pivot);
+        return pivot;
+      };
+      const part = (geometry, material, x, y, z) => {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(x, y, z);
+        inked(mesh, .018);
+        body.add(mesh);
+        return mesh;
+      };
+      const legs = [limb(-.07, .26, .17, .048, dark), limb(.07, .26, .17, .048, dark)];
+      part(new THREE.CylinderGeometry(.1, .16, .32, 10), coat, 0, .4, 0);
+      const arms = [limb(-.15, .52, .17, .034, coat), limb(.15, .52, .17, .034, coat)];
+      const head = part(new THREE.SphereGeometry(.115, 14, 10), skin, 0, .67, 0);
+      part(new THREE.SphereGeometry(.125, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, .7, -.012);
+      const sack = part(new THREE.SphereGeometry(.12, 10, 8), toon({ color: 0xb59a63 }), 0, .47, -.17);
+      const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const black = new THREE.MeshBasicMaterial({ color: 0x1b120a });
+      const eyes = [-.042, .042].map(x => {
+        const eye = new THREE.Group();
+        eye.position.set(x, .685, .104);
+        const pupil = new THREE.Mesh(new THREE.SphereGeometry(.013, 8, 6), black);
+        pupil.position.z = .022;
+        eye.add(new THREE.Mesh(new THREE.SphereGeometry(.027, 10, 8), white), pupil);
+        body.add(eye);
+        return eye;
+      });
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), black);
+      mouth.position.set(0, .622, .106);
+      body.add(mouth);
+      const face = this.faceSprite("scared");
+      face.position.set(0, 1.12, 0);
+      group.add(face);
+      group.add(body);
+      Object.assign(group.userData, { body, legs, arms, head, sack, eyes, mouth, face });
+      onGround(new THREE.Mesh(new THREE.RingGeometry(.22, .3, 22), glow(0x6fd0ff, .9)));
+    } else if (kind === "cart") {
+      put(new THREE.BoxGeometry(.9, .26, .55), wood, 0, .38, 0);
+      for (const x of [-.34, .34]) for (const z of [-.3, .3]) put(new THREE.CylinderGeometry(.17, .17, .08, 14), dark, x, .17, z).rotation.x = Math.PI / 2;
+      group.userData.sacks = [[-.22, -.05], [.06, .08], [.28, -.08]].map(([x, z]) => put(new THREE.SphereGeometry(.17, 10, 8), toon({ color: 0xd9c38a }), x, .62, z));
+      const back = new THREE.Sprite(this.barBack);
+      const fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x3fbf5a, depthTest: false }));
+      back.scale.set(.96, .12, 1);
+      fill.scale.set(.9, .08, 1);
+      fill.center.set(0, .5);
+      back.position.set(0, 1.05, 0);
+      fill.position.set(-.45, 1.05, 0);
+      back.renderOrder = 10;
+      fill.renderOrder = 11;
+      group.add(back, fill);
+      group.userData.fill = fill;
+      onGround(new THREE.Mesh(new THREE.RingGeometry(.62, .72, 32), glow(0x6fd0ff, .8)));
+    } else if (kind === "fire") {
+      this.buildFire(group);
+    } else if (kind === "lane") {
+      // Both sides of the bridge have fallen away into the dark.
+      const void_ = new THREE.MeshBasicMaterial({ color: 0x0b1018 });
+      const edge = toon({ color: 0x8d7a5c });
+      for (const [from, to] of [[0, 105], [315, game.WIDTH]]) {
+        const wide = worldX(to) - worldX(from);
+        const deep = worldZ(game.GATE_Y - 20) - worldZ(30);
+        void_.transparent = true;
+        void_.opacity = 0;
+        group.userData.hole = void_;
+        const hole = new THREE.Mesh(new THREE.PlaneGeometry(wide, deep), void_);
+        hole.rotation.x = -Math.PI / 2;
+        hole.position.set((worldX(from) + worldX(to)) / 2, .03, (worldZ(30) + worldZ(game.GATE_Y - 20)) / 2);
+        group.add(hole);
+        const rim = worldX(from === 0 ? to : from);
+        for (let z = worldZ(30) + .2; z < worldZ(game.GATE_Y - 20); z += .42) {
+          const stoneBlock = put(new THREE.BoxGeometry(.16 + Math.random() * .1, .12, .3), edge, rim, 2.4, z);
+          stoneBlock.rotation.y = random(-.4, .4);
+          (group.userData.rubble ??= []).push({ mesh: stoneBlock, wait: Math.random() * 500 });
+        }
+      }
+    }
+    return group;
+  }
+
+  drawField(delta) {
+    const run = this.game;
+    this.fieldViews ??= new Map();
+    this.leaving ??= [];
+    this.rocks ??= [];
+    const things = [
+      ...run.barrels.map(item => [item, "barrel"]), ...run.villagers.map(item => [item, "villager"]), ...run.fires.map(item => [item, "fire"]),
+      ...(run.chest ? [[run.chest, "chest"]] : []), ...(run.cart ? [[run.cart, "cart"]] : []), ...(run.lane ? [[run.lane, "lane"]] : [])
+    ];
+    const present = new Set(things.map(([item]) => item));
+    const still = reducedMotion.matches;
+    for (const [item, view] of this.fieldViews) {
+      if (present.has(item)) continue;
+      this.fieldViews.delete(item);
+      const kind = view.userData.kind;
+      // A chest flies up as it is taken and a villager tumbles; the rest simply go.
+      if (!still && (kind === "chest" || kind === "villager")) this.leaving.push({ view, kind, age: 0, y: view.position.y });
+      else this.scene.remove(view);
+    }
+    for (const [item, kind] of things) {
+      let view = this.fieldViews.get(item);
+      if (!view) {
+        this.fieldViews.set(item, view = this.buildProp(kind));
+        Object.assign(view.userData, { kind, age: 0, hp: item.hp, shake: 0 });
+        this.scene.add(view);
+      }
+      const data = view.userData;
+      data.age += delta;
+      if (kind === "lane") {
+        if (data.hole) data.hole.opacity = still ? 1 : Math.min(1, data.age / 700);
+        for (const rock of data.rubble ?? []) {
+          const k = still ? 1 : Math.max(0, Math.min(1, (data.age - rock.wait) / 420));
+          rock.mesh.position.y = .08 + (1 - k * k) * 2.4;
+        }
+        continue;
+      }
+      view.position.set(worldX(item.x), lift(item.y), worldZ(item.y));
+      if (data.fill) {
+        data.fill.scale.x = .9 * Math.max(0, item.hp / item.max);
+        if (item.hp < data.hp) data.shake = 1;
+        data.hp = item.hp;
+      }
+      // The fire is drawn even with motion turned down: it has to be seen.
+      if (kind === "fire") this.burn(data.fire, item, view);
+      if (still) continue;
+      const beat = this.clock / 1000;
+      if (data.mark) data.mark.material.opacity = .45 + Math.sin(this.clock / 160) * .3;
+      if (kind === "barrel" || kind === "chest") {
+        // Drops from above and lands with a squash.
+        const fall = Math.max(0, 1 - data.age / 420);
+        const squash = data.age > 420 && data.age < 640 ? Math.sin((data.age - 420) / 220 * Math.PI) * .25 : 0;
+        view.position.y += fall * fall * 3;
+        view.scale.set(1 + squash * .6, 1 - squash, 1 + squash * .6);
+      }
+      if (kind === "chest") {
+        // It blinks when it is about to be gone.
+        view.visible = item.timer > 120 || Math.floor(this.clock / 110) % 2 === 0;
+        data.sparks.forEach((spark, index) => {
+          const turn = beat * 2.4 + index * 2.1;
+          spark.position.set(Math.cos(turn) * .34, .42 + Math.sin(turn * 2) * .12, Math.sin(turn) * .34);
+          spark.rotation.y = turn * 3;
+        });
+      }
+      if (kind === "villager") {
+        // Who is near enough to grab him? They turn on him, and he sees them.
+        let near = null, gap = 95;
+        for (const enemy of run.enemies) {
+          if (enemy.kind === "catapult") continue;
+          const far = Math.hypot(enemy.x - item.x, enemy.y - item.y);
+          const hunter = this.enemyViews.get(enemy.id);
+          if (far < 95 && hunter) Object.assign(hunter, { preyAt: this.clock, prey: view.position });
+          if (far < gap) { gap = far; near = enemy; }
+        }
+        const scared = Boolean(near);
+        const stride = this.clock / (scared ? 55 : 95) + item.id;
+        const way = item.vx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        // Half turned to us, so the face shows.
+        data.body.rotation.y = way * .6;
+        data.body.rotation.x = scared ? .12 : 0;
+        data.body.position.y = Math.abs(Math.cos(stride)) * (scared ? .11 : .06);
+        data.body.rotation.z = Math.sin(stride) * .07;
+        data.legs.forEach((leg, side) => { leg.rotation.x = Math.sin(stride + side * Math.PI) * (scared ? 1.25 : .85); });
+        data.arms.forEach((arm, side) => {
+          // Frightened, both hands go up and flail.
+          arm.rotation.x = scared ? -.3 : -Math.sin(stride + side * Math.PI) * .9;
+          arm.rotation.z = scared ? (side ? 1 : -1) * (2.5 + Math.sin(this.clock / 60 + side * 2) * .35) : 0;
+        });
+        data.head.rotation.z = Math.sin(stride * 2) * .06;
+        data.sack.position.y = .47 + Math.abs(Math.sin(stride)) * .035;
+        data.eyes.forEach(eye => eye.scale.setScalar(scared ? 1.45 : 1));
+        data.mouth.scale.set(scared ? 1.2 : 1.1, scared ? 1.5 : .4, .6);
+        data.face.visible = scared;
+        data.face.scale.setScalar(.46 + Math.sin(this.clock / 90) * .04);
+        if (scared && this.clock - (data.cried ?? -5000) > 2600) {
+          data.cried = this.clock;
+          this.popup(item.x, item.y - 26, "HELP!", "#9fdcff");
+        }
+        if (Math.random() < delta / (scared ? 120 : 260)) this.burst(view.position.x, view.position.z, this.dustLook ??= toon({ color: 0xcbb58a }), 1, { power: .2, height: .05, size: [.03, .06] });
+      }
+      if (kind === "cart") {
+        data.shake = Math.max(0, data.shake - delta / 420);
+        view.rotation.z = Math.sin(this.clock / 28) * data.shake * .16;
+        data.sacks.forEach((sack, index) => { sack.position.y = .62 + Math.abs(Math.sin(data.shake * 9 + index)) * data.shake * .22; });
+      }
+    }
+    for (let index = this.leaving.length - 1; index >= 0; index -= 1) {
+      const gone = this.leaving[index];
+      gone.age += delta;
+      const k = Math.min(1, gone.age / 520);
+      if (gone.kind === "chest") {
+        gone.view.visible = true;
+        gone.view.position.y = gone.y + k * 1.3;
+        gone.view.rotation.y = k * 9;
+        gone.view.scale.setScalar(1 + Math.sin(k * Math.PI) * .5 - k * .9);
+      } else {
+        gone.view.userData.body.rotation.x = -k * 1.5;
+        gone.view.scale.setScalar(1 - k * k);
+      }
+      if (k === 1) {
+        this.scene.remove(gone.view);
+        this.leaving.splice(index, 1);
+      }
+    }
+    for (let index = (this.arcs ??= []).length - 1; index >= 0; index -= 1) {
+      const cut = this.arcs[index];
+      cut.age += delta;
+      cut.mesh.rotation.z += delta / 70;
+      cut.mesh.material.opacity = Math.max(0, .95 - cut.age / 220);
+      if (cut.age < 220) continue;
+      this.scene.remove(cut.mesh);
+      this.arcs.splice(index, 1);
+    }
+    // The catapult's stones, on their way to the red circle.
+    for (let index = this.rocks.length - 1; index >= 0; index -= 1) {
+      const rock = this.rocks[index];
+      rock.age += delta * (this.slow > 0 ? .3 : 1);
+      const k = Math.min(1, rock.age / rock.time);
+      rock.mesh.position.lerpVectors(rock.from, rock.to, k);
+      rock.mesh.position.y += Math.sin(k * Math.PI) * 3.2;
+      rock.mesh.rotation.x += delta / 120;
+      rock.mesh.rotation.z += delta / 170;
+      if (k < 1) continue;
+      this.burst(rock.to.x, rock.to.z, this.dustLook ??= toon({ color: 0xcbb58a }), 14, { power: 1, height: .1, size: [.05, .12] });
+      this.ring(rock.to.x, rock.to.z, 0xffb347, 1.3);
+      this.shakeBy(.2);
+      this.scene.remove(rock.mesh);
+      this.rocks.splice(index, 1);
+    }
+  }
+
+  // What the new raiders do with their gear.
+  moveKind(view, enemy, delta) {
+    const still = reducedMotion.matches;
+    const hunting = view.preyAt !== undefined && this.clock - view.preyAt < 120;
+    if (hunting && !view.angry) {
+      view.angry = this.faceSprite("angry");
+      view.angry.position.set(0, view.bar.position.y + .32, 0);
+      view.group.add(view.angry);
+    }
+    if (view.angry) view.angry.visible = hunting;
+    if (hunting) {
+      // Both hands out for the villager, leaning after him.
+      view.angry.scale.setScalar(.42 + Math.sin(this.clock / 70) * .05);
+      view.figure.rotation.y = Math.atan2(view.prey.x - view.group.position.x, view.prey.z - view.group.position.z);
+      view.figure.rotation.x = .24;
+      view.arms.forEach((arm, side) => {
+        arm.rotation.x = -1.5 + Math.sin(this.clock / 80 + side * Math.PI) * .25;
+        arm.rotation.z = 0;
+      });
+    }
+    if (view.banner && !still) {
+      view.banner.rotation.y = Math.sin(this.clock / 150) * .5;
+      view.aura.scale.setScalar(view.auraSize * (1 + Math.sin(this.clock / 260) * .04));
+    }
+    if (view.arm) {
+      // Wound back slowly, let go all at once.
+      view.swing = Math.max(0, (view.swing ?? 0) - delta);
+      const since = view.swing ? 1100 - view.swing : 1100;
+      view.arm.rotation.x = since < 160 ? -.4 + since / 160 * 2.3 : since < 1100 ? 1.9 - (since - 160) / 940 * 2.3 : -.4;
+      view.engine.position.z = since < 300 ? Math.sin(since / 300 * Math.PI) * .12 : 0;
+    }
+    if (!enemy.climbing) return;
+    if (view.climb === undefined) {
+      view.climb = still ? 0 : 1;
+      view.backLadder.visible = false;
+      view.sword.visible = true;
+      // The spear is left behind: on the wall it is the sword.
+      const spear = view.figure.getObjectByName("spear");
+      if (spear) spear.visible = false;
+      const ladder = new THREE.Group();
+      const pale = toon({ color: 0xe0b06a });
+      for (const x of [-.2, .2]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(.07, WALK + .5, .07), pale);
+        rail.position.set(x, (WALK + .5) / 2, 0);
+        inked(rail, .02);
+        ladder.add(rail);
+      }
+      for (let y = .2; y < WALK + .4; y += .2) {
+        const rung = new THREE.Mesh(new THREE.BoxGeometry(.4, .05, .05), pale);
+        rung.position.y = y;
+        ladder.add(rung);
+      }
+      ladder.position.set(worldX(enemy.x), 0, worldZ(game.GATE_Y) - .2);
+      ladder.rotation.x = -.12;
+      this.scene.add(ladder);
+      (this.ladders ??= []).push(ladder);
+    }
+    if (view.climb) {
+      view.climb = Math.max(0, view.climb - delta / 900);
+      // Hand over hand up the ladder, stepping onto the wall at the top.
+      view.figure.position.y -= view.climb * WALK;
+      view.figure.position.z = -view.climb * (worldZ(game.GATE_Y + 6) - worldZ(game.GATE_Y) + .28);
+      view.figure.rotation.y = 0;
+      view.arms.forEach((arm, side) => { arm.rotation.x = -2.5 + Math.sin(this.clock / 70 + side * Math.PI) * .6; });
+      view.legs.forEach((leg, side) => { leg.rotation.x = -.6 - Math.sin(this.clock / 70 + side * Math.PI) * .6; });
+      return;
+    }
+    view.figure.position.z = 0;
+    // On the wall he faces the archer, sword in hand.
+    const hero = this.game.hero;
+    view.figure.rotation.y = Math.atan2(worldX(hero.x) - view.group.position.x, worldZ(hero.y) - view.group.position.z);
+    view.cut = Math.max(0, (view.cut ?? 0) - delta);
+    const sword = view.arms[1];
+    if (enemy.swing > 0) {
+      // Winding up: the blade goes high over his head and catches the light.
+      const up = 1 - enemy.swing / 34;
+      sword.rotation.x = -.4 - Math.min(1, up * 1.6) * 2.5;
+      view.figure.rotation.x = -.22 * up;
+      view.blade.material.color.setHex(up > .55 && Math.floor(this.clock / 70) % 2 ? 0xffffff : 0xdfe6f0);
+    } else if (view.cut) {
+      const k = 1 - view.cut / 260;
+      sword.rotation.x = -2.9 + Math.min(1, k * 2.2) * 2.7;
+      view.figure.rotation.x = .42 * Math.sin(Math.min(1, k * 1.4) * Math.PI);
+      view.blade.material.color.setHex(0xdfe6f0);
+    } else {
+      sword.rotation.x = -.9;
+      view.blade.material.color.setHex(0xdfe6f0);
+    }
+  }
+
+  // The new kinds of raider are dressed from the ordinary ones.
+  dressKind(view, enemy, top) {
+    const wood = toon({ color: 0x8a5a2b });
+    const put = (geometry, material, x, y, z, parent = view.figure) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      inked(mesh, .02);
+      parent.add(mesh);
+      return mesh;
+    };
+    if (enemy.kind === "climber") {
+      // A ladder on his back.
+      const pale = toon({ color: 0xe0b06a });
+      for (const x of [-.2, .2]) put(new THREE.BoxGeometry(.07, 1.7, .07), pale, x, .95, -.2);
+      for (let y = .3; y < 1.85; y += .22) put(new THREE.BoxGeometry(.4, .06, .06), pale, 0, y, -.2);
+      const ladder = new THREE.Group();
+      ladder.add(...view.figure.children.slice(-10));
+      view.figure.add(ladder);
+      view.backLadder = ladder;
+      // A sword in the right hand, drawn once he is up.
+      const sword = new THREE.Group();
+      put(new THREE.BoxGeometry(.14, .05, .05), wood, 0, 0, 0, sword);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(.075, .6, .03), new THREE.MeshBasicMaterial({ color: 0xdfe6f0 }));
+      blade.position.y = -.34;
+      inked(blade, .016);
+      sword.add(blade);
+      sword.position.set(0, -.34, .08);
+      sword.rotation.x = -1.2;
+      sword.visible = false;
+      view.arms[1].add(sword);
+      Object.assign(view, { sword, blade });
+    } else if (enemy.kind === "captain") {
+      put(new THREE.CylinderGeometry(.02, .02, 1.2, 8), wood, -.2, .95, -.18);
+      const banner = new THREE.Group();
+      banner.position.set(-.2, 1.42, -.18);
+      put(new THREE.BoxGeometry(.34, .26, .03), toon({ color: enemy.target ? 0x7a1fc4 : 0xd8261c }), .18, 0, 0, banner);
+      view.figure.add(banner);
+      view.banner = banner;
+      put(new THREE.SphereGeometry(.05, 10, 8), toon({ color: 0xffd257 }), -.2, 1.58, -.18);
+      // The ground he commands.
+      const aura = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff5a4a, transparent: true, opacity: .28, depthWrite: false }));
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = .045;
+      aura.scale.setScalar(worldX(110) - worldX(0));
+      view.group.add(aura);
+      Object.assign(view, { aura, auraSize: worldX(110) - worldX(0) });
+      if (enemy.target) {
+        view.figure.scale.setScalar(1.3);
+        view.size = 1.3;
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(.14), new THREE.MeshBasicMaterial({ color: 0xffd257 }));
+        crown.position.y = top + .55;
+        view.group.add(crown);
+      }
+    } else if (enemy.kind === "catapult") {
+      // The man who works it stands beside the engine.
+      view.figure.position.x = .72;
+      const engine = new THREE.Group();
+      const dark = toon({ color: 0x4a2c12 });
+      put(new THREE.BoxGeometry(.9, .14, .7), wood, 0, .26, 0, engine);
+      for (const x of [-.42, .42]) for (const z of [-.3, .3]) put(new THREE.CylinderGeometry(.17, .17, .1, 14), dark, x, .18, z, engine).rotation.z = Math.PI / 2;
+      for (const x of [-.26, .26]) put(new THREE.BoxGeometry(.09, .62, .09), dark, x, .62, -.05, engine);
+      const arm = new THREE.Group();
+      arm.position.set(0, .88, -.05);
+      arm.rotation.x = -.4;
+      put(new THREE.BoxGeometry(.1, .09, 1.05), wood, 0, 0, -.18, arm);
+      put(new THREE.SphereGeometry(.15, 12, 10), toon({ color: 0x6d6a73 }), 0, .14, -.66, arm);
+      engine.add(arm);
+      view.group.add(engine);
+      Object.assign(view, { engine, arm });
+    }
+    if (enemy.locked) {
+      const band = new THREE.Mesh(new THREE.RingGeometry(.3, .42, 4), new THREE.MeshBasicMaterial({ color: 0xdfe8f5, transparent: true, opacity: .85, depthWrite: false }));
+      band.rotation.x = -Math.PI / 2;
+      band.position.y = .055;
+      view.group.add(band);
+      view.band = band;
+    }
+  }
+
+  event_field({ what, x, y }) {
+    const cries = {
+      fire: ["FIRE POTS INCOMING!", "#ffb060"], villagers: ["PROTECT THE VILLAGERS", "#9fdcff"],
+      collapse: ["THE BRIDGE COLLAPSES", "#ff9a83"], "cart-lost": ["THE SUPPLIES ARE LOST", "#ff9a83"], routed: ["THE COMMANDER IS DOWN!", "#ffd35c"]
+    };
+    const cry = cries[what];
+    if (cry && (what !== "villagers" || this.game.wave === 1)) this.announce(cry[0], 190, { size: 22, color: cry[1], delay: 600 });
+    if (what === "collapse") {
+      this.shakeBy(.6);
+      audio.play("explode");
+    }
+    if (what === "chest") {
+      audio.play("heal");
+      this.popup(x, y, "LOOT!", "#ffd35c");
+    }
+    if (what === "barrel") {
+      const barrel = this.game.barrels.at(-1);
+      if (barrel) this.popup(barrel.x, barrel.y, "POWDER", "#ffb060");
+    }
+  }
+
+  event_bonus({ what, points, x, y }) {
+    const word = { long: "LONG SHOT", multi: "MULTI KILL", graze: "CLOSE CALL", saved: "SAVED", heart: "+1 HEART", gate: "GATE +3", gold: "LOOT", hunt: "ROUTED" }[what];
+    this.popup(x, y, `${word} +${points}`, what === "graze" ? "#9fdcff" : "#ffd35c");
+    if (["heart", "gate", "gold", "saved"].includes(what)) audio.play("heal");
+  }
+
+  event_lost({ what, x, y }) {
+    this.popup(x, y, what === "cart" ? "CART HIT!" : "GATE -2", "#ff9a83");
+    this.flashScreen("#ff3b25", .16);
+    audio.play("blocked");
+  }
+
+  event_lob({ enemy, x, y }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (view) {
+      view.cast = 1;
+      view.swing = 1100;
+    }
+    if (!reducedMotion.matches) {
+      const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(.2), toon({ color: 0x6d6a73 }));
+      inked(mesh, .03);
+      this.scene.add(mesh);
+      // The red circle closes after eighty ticks, and the stone lands with it.
+      (this.rocks ??= []).push({ mesh, age: 0, time: 80 * 1000 / 60, from: new THREE.Vector3(worldX(enemy.x), 1.2, worldZ(enemy.y)), to: new THREE.Vector3(worldX(x), lift(y) + .15, worldZ(y)) });
+    }
+    audio.play("blocked");
+  }
+
+  event_slash({ enemy, x, y, hit }) {
+    const view = this.enemyViews.get(enemy.id);
+    if (view) view.cut = 260;
+    const wx = worldX(x);
+    const wz = worldZ(y);
+    // The arc of the blade, gone in a blink.
+    const arc = new THREE.Mesh(new THREE.RingGeometry(.34, .62, 24, 1, -.3, Math.PI * 1.25), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .95, side: THREE.DoubleSide, depthTest: false }));
+    arc.position.set((wx + worldX(enemy.x)) / 2, WALK + .55, (wz + worldZ(enemy.y)) / 2);
+    arc.rotation.x = -.7;
+    this.scene.add(arc);
+    (this.arcs ??= []).push({ mesh: arc, age: 0 });
+    if (hit) {
+      this.burst(wx, wz, this.sparkLook, 10, { power: .9, height: .7, size: [.04, .09] });
+      this.popup(x, y - 34, "SLASH!", "#ff9a83");
+      this.shakeBy(.22);
+    }
+    audio.play("blocked");
+  }
+
+  event_climb({ enemy }) {
+    this.popup(enemy.x, enemy.y, "ON THE WALL!", "#ff9a83");
+    audio.play("boss");
   }
 
   syncEnemies(delta) {
@@ -1571,12 +2227,13 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.group.position.x += (x - view.group.position.x) * Math.min(1, delta / 60);
       view.group.position.z += (z - view.group.position.z) * Math.min(1, delta / 60);
       // A charging runner leaps up onto the wall.
-      view.group.position.y += (lift(enemy.y) - view.group.position.y) * Math.min(1, delta / 60);
+      view.group.position.y += ((enemy.climbing ? WALK : lift(enemy.y)) - view.group.position.y) * Math.min(1, delta / 60);
       // How many arrows it still takes sets the colour of the stand: green, orange, red.
       const hits = Math.ceil(enemy.hp / power);
       const palette = colorHelp ? THREAT_CB : THREAT;
       view.threat.color.setHex(enemy.kind === "boss" ? 0xd8b04a : hits <= 2 ? palette.easy : hits <= 5 ? palette.tough : palette.deadly);
       view.barFill.scale.x = view.barWidth * Math.max(0, enemy.hp / enemy.maxHp);
+      if (view.band) view.band.visible = enemy.locked;
       view.punch = Math.max(0, view.punch - delta / 170);
       view.cast = Math.max(0, view.cast - delta / 520);
       const gait = GAIT_RATE[view.gait] ?? (enemy.kind === "boss" ? .62 : 1);
@@ -1598,6 +2255,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       view.strike = Math.max(0, view.strike - delta / 260);
       poseSoldier(view, { gait: view.gait, walk: view.walk, moving: stepping, drawing, strike: view.strike, cast: view.cast, punch: view.punch, side: view.side, clock: this.clock, still });
       if (enemy.kind === "boss") this.poseBoss(view, enemy, drawing);
+      this.moveKind(view, enemy, delta);
       // A boss drops in and lands hard.
       if (view.enter > 0) {
         view.enter = Math.max(0, view.enter - delta / 750);
@@ -2331,6 +2989,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     this.drawPlace(delta);
     this.drawSleigh(delta);
     this.syncEnemies(delta);
+    this.drawField(delta);
     this.syncArrows();
     this.drawWarnings();
     this.drawMarks();
@@ -2784,7 +3443,8 @@ if (mode === "practice") {
     const { stage, won } = arena.game;
     // A level that is won goes back to the map, where the flag is planted.
     if (stage && won) {
-      location.href = `./#campaign&march=${stage}${sessionKey() ? `&s=${sessionKey()}` : ""}`;
+      document.body.classList.add("leaving");
+      setTimeout(() => { location.href = `./#campaign&march=${stage}${sessionKey() ? `&s=${sessionKey()}` : ""}`; }, 280);
       return;
     }
     if (stage && sessionKey()) void startCampaign();

@@ -100,6 +100,9 @@
     .sheet .panel { max-height: 94dvh; overflow: auto; }
     @media (max-width: 420px) { #settingsButton { width: 34px; height: 34px; } #settingsButton .gear { width: 21px; height: 21px; } }
     .gear-menu .back { position: static; text-align: center; }
+    
+    body::after { content: ""; position: fixed; inset: 0; z-index: 60; background: #150b45; opacity: 0; pointer-events: none; transition: opacity .28s ease; }
+    body.leaving::after { opacity: 1; pointer-events: auto; }
   </style>
 </head>
 <body>

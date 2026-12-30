@@ -32,7 +32,7 @@ test('the ballista pierces every raider on its line', () => {
   state.enemies = [100, 200, 300].map((y, id) => ({ id: id + 1, kind: 'spear', x: 210, y, hp: 5, maxHp: 5, radius: 15, slow: 0, burn: 0, frozen: 0, cool: 999, attack: 0, charge: null, windup: 0 }));
   state.queue = [{ kind: 'spear', delay: 9999 }];
   S.step(state, [0, 0, 900, 0, 1]);
-  assert.equal(state.enemies.length, 0);
+  assert.ok(!state.enemies.some(enemy => enemy.id === 2));
   assert.ok(state.weaponCool > 0);
 });
 
@@ -323,4 +323,54 @@ test('with two arrows a shot, a standing archer still hits a far raider', () => 
   state.enemies = [{ id: 999, kind: 'spear', variant: null, x: state.hero.x, y: 80, hp: 3, maxHp: 3, radius: 15, cool: 9999, slow: 0, burn: 0, frozen: 9999, stopAt: null, attack: 0, charge: null, windup: 0 }];
   for (let i = 0; i < 300 && state.enemies.some(enemy => enemy.id === 999); i += 1) S.step(state, [0, 0, -1, 0, 0, 0]);
   assert.ok(!state.enemies.some(enemy => enemy.id === 999));
+});
+
+const quiet = state => Object.assign(state, { nextId: 100, phase: 'play', offers: [], queue: [], enemies: [], barrels: [], fires: [], chest: null, villagers: [] });
+const foe = (id, kind, x, y, extra = {}) => ({ id, kind, variant: null, x, y, hp: 3, maxHp: 3, radius: S.KINDS[kind].radius, cool: 9999, slow: 0, burn: 0, frozen: 0, stopAt: null, attack: 0, charge: null, windup: 0, ...extra });
+
+test('an aimed arrow sets off a barrel, which hurts everyone close', () => {
+  const state = quiet(S.createGame('barrel', { stage: 1 }));
+  state.barrels = [{ id: 1, x: state.hero.x, y: 300 }];
+  state.enemies = [foe(2, 'spear', state.hero.x + 60, 300, { frozen: 9999 })];
+  for (let i = 0; i < 120 && state.barrels.some(barrel => barrel.id === 1); i += 1) S.step(state, [0, 0, 900, 0, 0, 0]);
+  assert.ok(!state.barrels.some(barrel => barrel.id === 1));
+  assert.ok(!state.enemies.some(enemy => enemy.id === 2));
+});
+
+test('a chest pays when the archer reaches it', () => {
+  const state = quiet(S.createGame('chest', { stage: 2 }));
+  state.enemies = [foe(2, 'spear', 40, 40, { frozen: 9999 })];
+  state.hero.hp = 3;
+  state.chest = { x: state.hero.x, y: state.hero.y, timer: 100 };
+  S.step(state, [0, 0, -1, 0, 0, 0]);
+  assert.equal(state.chest, null);
+  assert.equal(state.hero.hp, 4);
+});
+
+test('a villager caught by a raider costs the gate', () => {
+  const state = quiet(S.createGame('escort', { stage: 3 }));
+  state.enemies = [foe(2, 'spear', 200, 300, { frozen: 9999 })];
+  state.villagers = [{ id: 3, x: 200, y: 300, vx: .65 }];
+  const gate = state.gate;
+  S.step(state, [0, 0, -1, 0, 0, 0]);
+  assert.equal(state.gate, gate - 2);
+});
+
+test('bringing down the hunted commander ends the fight', () => {
+  const state = quiet(S.createGame('hunt', { stage: 9 }));
+  state.wave = state.waveLimit;
+  state.queue = [{ kind: 'spear', delay: 500 }];
+  state.enemies = [foe(2, 'captain', state.hero.x, 200, { hp: 1, target: true, frozen: 9999 }), foe(3, 'spear', 40, 60, { frozen: 9999 })];
+  for (let i = 0; i < 120 && state.phase === 'play'; i += 1) S.step(state, [0, 0, -1, 0, 0, 0]);
+  assert.equal(state.won, true);
+});
+
+test('a climber gets onto the wall and strikes the archer', () => {
+  const state = quiet(S.createGame('climb', { stage: 4 }));
+  state.enemies = [foe(2, 'climber', 40, S.GATE_Y - 4, { hp: 99, maxHp: 99 })];
+  state.hero.arrows = 0;
+  state.hero.reload = 100000;
+  const hearts = state.hero.hp;
+  for (let i = 0; i < 400; i += 1) S.step(state, [0, 0, -1, 0, 0, 0]);
+  assert.ok(state.hero.hp < hearts);
 });

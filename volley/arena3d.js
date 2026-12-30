@@ -388,6 +388,7 @@ function soldier(block) {
   };
   const spear = pivot => {
     const shaft = part(k.spear, k.wood, 0, -.05, .06);
+    shaft.name = "spear";
     shaft.add(part(k.spearHead, k.steel, 0, .56, 0));
     pivot.add(shaft);
   };
@@ -2295,6 +2296,10 @@ if (webgl() && !new URLSearchParams(location.search).has("2d")) {
         focus: () => arena.canvas.focus({ preventScroll: true }),
         refresh: () => arena.refresh(),
         setFast: value => { arena.fast = value; },
+        hold: value => {
+          arena.last = performance.now();
+          arena.renderer.setAnimationLoop(value ? null : now => arena.frame(now));
+        },
         setColorHelp: value => { arena.colorHelp = value; },
         fieldBox() {
           const box = arena.canvas.getBoundingClientRect();

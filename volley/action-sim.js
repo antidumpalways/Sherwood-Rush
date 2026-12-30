@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 15;
+  const RULES = 16;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -35,6 +35,9 @@
     runner: { speed: .6, hp: 2, radius: 13, gate: 1, xp: 3, from: 5 },
     healer: { speed: .32, hp: 4, radius: 15, gate: 1, xp: 3, from: 5 },
     knight: { speed: .26, hp: 11, radius: 18, gate: 2, xp: 4, from: 6 },
+    climber: { speed: .55, hp: 3, radius: 14, gate: 1, xp: 3, from: 99 },
+    captain: { speed: .3, hp: 7, radius: 17, gate: 2, xp: 5, from: 99 },
+    catapult: { speed: 0, hp: 9, radius: 22, gate: 0, xp: 4, from: 99 },
     boss: { speed: .16, hp: 90, radius: 40, gate: 6, xp: 20, from: 99 }
   };
   const BOSSES = ["warlord", "warden", "chief"];
@@ -100,8 +103,15 @@
       name: "Night Siege", campaign: 8, speed: 1.08, score: 1.25, night: true, kinds: { bowman: 2 },
       text: "A siege after dark. Raiders march faster and many more bowmen shoot from the shadows. Score +25%."
     },
-    frozen: { name: "Frozen Lake", sku: "place_frozen", speed: 1.12, score: 1.2, text: "A fight on the ice. Raiders slide in 12% faster. Score +20%." },
+    frozen: { name: "Frozen Lake", sku: "place_frozen", ice: true, speed: 1.12, score: 1.2, text: "A fight on the ice. Raiders slide in 12% faster. Score +20%." },
     village: { name: "Burning Village", sku: "place_village", count: 1.15, score: 1.2, kinds: { sapper: 2 }, text: "The village burns. More sappers, and 15% more raiders. Score +20%." }
+  };
+
+  // Missions, shown on the field and in the story card.
+  const MISSIONS = {
+    escort: "Villagers are crossing. Each one the raiders reach costs the gate 2.",
+    supplies: "Raiders go for the supply cart. Lose it and the gate takes 6.",
+    hunt: "A commander leads the last wave. Bring them down and the rest run."
   };
 
   // Campaign levels. Each ends once its last wave has arrived and the field is cleared.
@@ -110,18 +120,18 @@
   // uneven: irregular arrivals. formation: chance of a shield line. reinforce: chance of an extra group.
   // empowered: the share that is enchanted (tougher and faster). miniboss: an old enemy on a random wave.
   const LEVELS = [
-    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, reinforce: [.35, ["spear", "spear"]], tip: "Stand still to shoot. Move to get out of the way." },
-    { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, sides: .25, uneven: true, tip: "They come out of the trees. Shields turn arrows aside from the front." },
-    { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], kinds: { sapper: 1 }, hp: 1.15, reinforce: [.5, ["sapper", "spear", "spear"]], tip: "Sappers explode when they fall. Drop them inside a crowd." },
-    { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .6, speed: .9, bolt: .7, count: .75, reinforce: [.35, ["bowman", "spear"]], tip: "A red line warns of a shot. DODGE through it." },
-    { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], hp: .55, speed: .8, bolt: .65, count: .55, reinforce: [.35, ["spear", "spear", "bowman"]], tip: "Raiding parties want the harvest. Keep moving." },
-    { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1, shield: 1 }, hp: .8, formation: .5, tip: "Shield lines and sudden rushes. Dodge sideways." },
-    { name: "Green Mist", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .68, count: .75, uneven: true, empowered: .15, tip: "Glowing raiders are enchanted. Shoot the healers first." },
-    { name: "Black Knight", waves: 8, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .95, bolt: .85, count: .85, reinforce: [.25, ["shield", "spear"]], tip: "Knights are slow and very tough." },
-    { name: "Blood March", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .8, speed: .97, count: .8, formation: .3, sides: .12, tip: "Royal formations, and pressure from the flanks." },
-    { name: "Siege Night", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], kinds: { knight: 1, sapper: 1 }, hp: .95, speed: 1.05, night: true, empowered: .15, formation: .3, reinforce: [.3, ["knight", "sapper"]], tip: "Elite guards and powder carts." },
-    { name: "Sir Guy", waves: 11, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .85, speed: 1.02, night: true, empowered: .18, formation: .35, sides: .1, reinforce: [.4, ["runner", "runner", "sapper"]], overlap: 28, miniboss: true, tip: "The last enchanted army. An old enemy marches with it." },
-    { name: "Last Stand", waves: 12, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.03, boss: "chief", empowered: .2, frenzy: true, tip: "Break the crown. He is most dangerous when nearly beaten." }
+    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, reinforce: [.35, ["spear", "spear"]], barrels: .5, tip: "Stand still to shoot. Move to get out of the way." },
+    { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, sides: .25, uneven: true, barrels: .5, chest: .45, tip: "They come out of the trees. Shields turn arrows aside from the front." },
+    { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], kinds: { sapper: 1 }, hp: 1.15, reinforce: [.5, ["sapper", "spear", "spear"]], mission: "escort", fire: .6, barrels: .7, tip: "Sappers explode when they fall. Drop them inside a crowd." },
+    { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .6, speed: .9, bolt: .7, count: .75, reinforce: [.35, ["bowman", "spear"]], barrels: .4, chest: .4, climbers: .1, tip: "A red line warns of a shot. DODGE through it." },
+    { name: "Long Bows", waves: 5, foes: ["spear", "shield", "bowman"], hp: .55, speed: .8, bolt: .65, count: .55, reinforce: [.35, ["spear", "spear", "bowman"]], mission: "escort", chest: .5, catapult: [3], fire: .3, tip: "Raiding parties want the harvest. Keep moving." },
+    { name: "The Runners", waves: 5, foes: ["spear", "shield", "bowman", "runner"], kinds: { runner: 1, shield: 1 }, hp: .8, formation: .5, collapse: 3, testudo: .7, barrels: .7, tip: "Shield lines and sudden rushes. Dodge sideways." },
+    { name: "Green Mist", waves: 8, foes: ["spear", "shield", "sapper", "bowman", "healer"], kinds: { healer: 1 }, hp: .68, count: .75, uneven: true, empowered: .15, captain: .5, climbers: .12, chest: .35, barrels: .3, tip: "Glowing raiders are enchanted. Shoot the healers first." },
+    { name: "Black Knight", waves: 8, foes: ["spear", "shield", "bowman", "runner", "knight"], boss: "warden", hp: .95, bolt: .85, count: .85, reinforce: [.25, ["shield", "spear"]], catapult: [3, 6], testudo: .3, barrels: .5, tip: "Knights are slow and very tough." },
+    { name: "Blood March", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .8, speed: .97, count: .8, formation: .3, sides: .12, mission: "hunt", testudo: .4, climbers: .1, catapult: [5], barrels: .4, tip: "Royal formations, and pressure from the flanks." },
+    { name: "Siege Night", waves: 10, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], kinds: { knight: 1, sapper: 1 }, hp: .8, speed: 1.05, night: true, empowered: .15, formation: .3, reinforce: [.3, ["knight", "sapper"]], mission: "supplies", captain: .4, climbers: .1, catapult: [4, 8], barrels: .5, chest: .3, tip: "Elite guards and powder carts." },
+    { name: "Sir Guy", waves: 11, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .75, speed: 1.02, night: true, empowered: .18, formation: .35, sides: .1, reinforce: [.4, ["runner", "runner", "sapper"]], overlap: 28, miniboss: true, testudo: .22, climbers: .12, captain: .4, catapult: [4, 8], fire: .3, barrels: .5, chest: .3, tip: "The last enchanted army. An old enemy marches with it." },
+    { name: "Last Stand", waves: 12, foes: ["spear", "shield", "sapper", "bowman", "runner", "healer", "knight"], hp: .95, speed: 1.03, boss: "chief", empowered: .2, frenzy: true, catapult: [6], captain: .3, climbers: .08, fire: .25, barrels: .5, chest: .4, tip: "Break the crown. He is most dangerous when nearly beaten." }
   ];
 
 
@@ -234,12 +244,14 @@
       },
       hero: {
         x: WIDTH / 2, y: 560, hp: hearts, maxHp: hearts, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0,
-        dash: 0, dashCool: 0, dashX: 0, dashY: 0,
+        dash: 0, dashCool: 0, dashX: 0, dashY: 0, vx: 0, vy: 0,
         arrows: QUIVER.size + owned("quiver") * 2, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [], traps: [],
       xp: 0, level: 1, next: 7, offers: [], picks: 0, rerolls: REROLLS, rerolled: 0, perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
-      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0]
+      score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0],
+      barrels: [], chest: null, villagers: [], cart: level?.mission === "supplies" ? { x: WIDTH / 2, y: 380, hp: 8, max: 8 } : null,
+      fires: [], lane: null, ice: Boolean(level?.ice ?? ground.ice), spree: 0, lastKill: -99
     };
     startWave(state, []);
     // Perks chosen before the first raider arrives: the opening pick, and one more with Veteran.
@@ -287,6 +299,7 @@
     }
     const level = LEVELS[state.stage - 1];
     if (level) shapeWave(state, level, queue);
+    dressWave(state, level ?? openPlan(wave), queue, events);
     state.queue = queue;
     state.waveTimer = 0;
     state.traps = [];
@@ -321,10 +334,136 @@
     if (level.miniboss && state.wave === state.miniWave) queue.unshift({ kind: "boss", variant: state.miniKind, delay: 60, weak: .35 });
   }
 
+  // Runs without a level of their own (rooms, tournaments, daily, endless) grow the same events by wave.
+  function openPlan(wave) {
+    return {
+      barrels: wave >= 2 ? .4 : 0, chest: wave >= 3 ? .3 : 0, climbers: wave >= 4 ? .08 : 0, captain: wave >= 6 ? .3 : 0,
+      testudo: wave >= 5 ? .2 : 0, catapult: wave % 6 === 0 ? [wave] : null, fire: wave >= 7 ? .2 : 0
+    };
+  }
+
+  // What happens on the field this wave. Everything comes from the run's seed, so a run still replays exactly.
+  function dressWave(state, plan, queue, events) {
+    const wave = state.wave;
+    const chance = odds => odds > 0 && random(state) < odds;
+    const between = (from, to) => from + Math.floor(random(state) * (to - from));
+    for (const order of queue) {
+      if (order.kind === "spear" && order.x === undefined && chance(plan.climbers)) order.kind = "climber";
+    }
+    if (wave > 1 && chance(plan.captain)) queue.splice(between(0, queue.length), 0, { kind: "captain", delay: 40 });
+    if (wave > 1 && chance(plan.testudo)) {
+      queue.splice(between(0, queue.length), 0, ...[0, 1, 2, 3, 4].map(index => ({ kind: "shield", x: 122 + index * 44, delay: index ? 1 : 60, locked: true })));
+    }
+    if (plan.catapult?.includes(wave)) queue.unshift({ kind: "catapult", x: between(60, WIDTH - 60), y: 46, delay: 40 });
+    if (state.stage && plan.mission === "hunt" && wave === state.waveLimit) {
+      queue.splice(Math.floor(queue.length / 2), 0, { kind: "captain", delay: 30, target: true });
+    }
+    // A barrel stays until an arrow finds it; never more than two on the field.
+    const testudo = queue.some(order => order.locked);
+    if (state.barrels.length < 2 && (testudo || chance(plan.barrels))) {
+      state.barrels.push({ id: state.nextId++, x: between(60, WIDTH - 60), y: between(170, 390) });
+      events.push({ type: "field", what: "barrel" });
+    }
+    if (!state.chest && chance(plan.chest)) {
+      state.chest = { x: between(40, WIDTH - 40), y: between(HERO.top + 10, HERO.bottom - 10), timer: 480 };
+      // Worth a risk: arrows are already on their way to where it lies.
+      for (const side of [-1, 1]) mark(state, clampX(state.chest.x + side * 30), state.chest.y, 26, 130);
+      events.push({ type: "field", what: "chest", x: state.chest.x, y: state.chest.y });
+    }
+    if (chance(plan.fire)) {
+      for (let index = 0; index < 2; index += 1) state.fires.push({ x: between(40, WIDTH - 40), y: between(HERO.top + 5, HERO.bottom - 5), radius: 24, timer: 660, total: 660 });
+      events.push({ type: "field", what: "fire" });
+    }
+    if (plan.mission === "escort") {
+      for (let index = 0; index < 2; index += 1) {
+        const side = random(state) < .5 ? -1 : 1;
+        state.villagers.push({ id: state.nextId++, x: side < 0 ? -20 - index * 60 : WIDTH + 20 + index * 60, y: between(230, 420), vx: -side * .65 });
+      }
+      events.push({ type: "field", what: "villagers" });
+    }
+    if (plan.collapse && wave === plan.collapse) {
+      state.lane = [105, 315];
+      state.mods.lane = state.lane;
+      events.push({ type: "field", what: "collapse" });
+    }
+  }
+
+  function blast(state, x, y, reach, power, events, big) {
+    events.push({ type: "explode", x, y, reach, big });
+    for (const other of [...state.enemies]) {
+      if ((other.x - x) ** 2 + (other.y - y) ** 2 < (reach + other.radius) ** 2) {
+        // A blast breaks a shield line.
+        other.locked = false;
+        hurt(state, other, power, "blast", events);
+      }
+    }
+  }
+
+  function bonus(state, what, points, x, y, events) {
+    const gain = Math.round(points * state.mods.score);
+    state.score += gain;
+    events.push({ type: "bonus", what, points: gain, x, y });
+  }
+
+  const POT_FLIGHT = 80;
+
+  // The things on the field that are not raiders.
+  function tickField(state, events) {
+    const hero = state.hero;
+    const chest = state.chest;
+    if (chest) {
+      if ((chest.x - hero.x) ** 2 + (chest.y - hero.y) ** 2 < (HERO.radius + 14) ** 2) {
+        state.chest = null;
+        const what = hero.hp < hero.maxHp ? "heart" : state.gate < state.gateMax ? "gate" : "gold";
+        if (what === "heart") hero.hp += 1;
+        else if (what === "gate") state.gate = Math.min(state.gateMax, state.gate + 3);
+        bonus(state, what, what === "gold" ? 600 : 200, chest.x, chest.y, events);
+      } else if (--chest.timer <= 0) state.chest = null;
+    }
+    for (const fire of state.fires) {
+      fire.timer -= 1;
+      // The fire pot is still in the air: nothing burns until it breaks.
+      if (fire.total - fire.timer < POT_FLIGHT || !canHurt(hero)) continue;
+      if ((fire.x - hero.x) ** 2 + (fire.y - hero.y) ** 2 < (fire.radius + HERO.radius - 8) ** 2) damageHero(state, events);
+    }
+    state.fires = state.fires.filter(fire => fire.timer > 0);
+    for (const villager of [...state.villagers]) {
+      const afraid = state.enemies.some(enemy => enemy.kind !== "catapult" && (enemy.x - villager.x) ** 2 + (enemy.y - villager.y) ** 2 < 80 ** 2);
+      villager.x += villager.vx * (afraid ? 1.45 : 1);
+      const inside = villager.x > 0 && villager.x < WIDTH;
+      const caught = inside && state.enemies.some(enemy => enemy.kind !== "catapult" && (enemy.x - villager.x) ** 2 + (enemy.y - villager.y) ** 2 < (enemy.radius + 9) ** 2);
+      const safe = villager.vx > 0 ? villager.x > WIDTH + 10 : villager.x < -10;
+      if (!caught && !safe) continue;
+      state.villagers.splice(state.villagers.indexOf(villager), 1);
+      if (safe) bonus(state, "saved", 150, villager.vx > 0 ? WIDTH - 30 : 30, villager.y, events);
+      else {
+        state.gate -= 2;
+        events.push({ type: "lost", what: "villager", x: villager.x, y: villager.y });
+      }
+    }
+    const cart = state.cart;
+    if (!cart) return;
+    for (const enemy of [...state.enemies]) {
+      if (enemy.kind === "boss" || enemy.kind === "catapult" || enemy.climbing) continue;
+      // Raiders near its road turn toward the supplies.
+      if (enemy.y < cart.y && enemy.y > cart.y - 180 && Math.abs(enemy.x - cart.x) < 140) enemy.x += Math.sign(cart.x - enemy.x) * .3;
+      if ((enemy.x - cart.x) ** 2 + (enemy.y - cart.y) ** 2 >= (enemy.radius + 22) ** 2) continue;
+      state.enemies.splice(state.enemies.indexOf(enemy), 1);
+      cart.hp -= KINDS[enemy.kind].gate;
+      events.push({ type: "breach", enemy, damage: 0 });
+      events.push({ type: "lost", what: "cart", x: cart.x, y: cart.y });
+      if (cart.hp > 0) continue;
+      state.cart = null;
+      state.gate -= 6;
+      events.push({ type: "field", what: "cart-lost" });
+      return;
+    }
+  }
+
   function spawn(state, order, events) {
     const kind = KINDS[order.kind];
     const scale = (1 + (state.wave - 1) * .13) * state.mods.hp;
-    const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1) * (order.weak ?? 1) * (order.empowered ? 1.5 : 1)));
+    const hp = Math.max(1, Math.round(kind.hp * scale * (order.kind === "boss" ? 1 + state.wave / 10 : 1) * (order.weak ?? 1) * (order.empowered ? 1.5 : 1) * (order.target ? 4 : 1)));
     const lane = state.mods.lane;
     const x = order.x ?? (lane ? lane[0] + random(state) * (lane[1] - lane[0]) : kind.radius + random(state) * (WIDTH - kind.radius * 2));
     const enemy = {
@@ -333,7 +472,8 @@
       // Bowmen stop at a range of their own to shoot; runners stop to pick a target, then charge.
       stopAt: order.kind === "bowman" ? 120 + random(state) * 140 : order.kind === "boss" ? 145
         : order.kind === "runner" ? 160 + random(state) * 120 : null,
-      attack: 0, charge: null, windup: 0, empowered: order.empowered === true
+      attack: 0, charge: null, windup: 0, empowered: order.empowered === true,
+      locked: order.locked === true, target: order.target === true, climbing: false, climbTime: 0, swing: 0
     };
     state.enemies.push(enemy);
     events.push({ type: "spawn", enemy });
@@ -443,7 +583,7 @@
       if (perk(state, "frost")) enemy.slow = 120;
       if (combo(state, "icelance") && arrow.pierced) enemy.frozen = 40;
       // A small push back makes every hit felt.
-      if (enemy.kind !== "boss") enemy.y -= 3;
+      if (enemy.kind !== "boss" && enemy.kind !== "catapult") enemy.y -= 3;
     }
     if (source === "blast" && combo(state, "firestorm")) enemy.burn = 180;
     if (enemy.hp > 0) return;
@@ -457,6 +597,17 @@
     const kind = KINDS[enemy.kind];
     state.score += Math.round(10 * kind.xp * Math.min(5, 1 + Math.floor(state.streak / 5)) * state.mods.score);
     events.push({ type: "kill", enemy, streak: state.streak, source });
+    state.spree = state.tick - state.lastKill <= 12 ? state.spree + 1 : 1;
+    state.lastKill = state.tick;
+    if (state.spree >= 2) bonus(state, "multi", 25 * state.spree, enemy.x, enemy.y, events);
+    if (source === "arrow" && Math.hypot(enemy.x - state.hero.x, enemy.y - state.hero.y) > 340) bonus(state, "long", 30, enemy.x, enemy.y, events);
+    if (enemy.target) {
+      // Without their commander the rest run.
+      state.queue = [];
+      for (const other of [...state.enemies]) fade(state, other, events);
+      bonus(state, "hunt", 1000, enemy.x, enemy.y, events);
+      events.push({ type: "field", what: "routed" });
+    }
     if (enemy.kind === "boss" && state.talents.bounty) {
       state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 2);
       events.push({ type: "heal-hero" });
@@ -585,13 +736,25 @@
     }
     if (arrow.y > HEIGHT) arrow.life = 0;
     if (arrow.life <= 0) return;
+    for (const barrel of state.barrels) {
+      if ((barrel.x - arrow.x) ** 2 + (barrel.y - arrow.y) ** 2 > (14 + ARROW.radius) ** 2) continue;
+      // Aimed arrows always set it off. The archer's own aim waits until there is a crowd to catch.
+      const crowd = state.enemies.filter(enemy => (enemy.x - barrel.x) ** 2 + (enemy.y - barrel.y) ** 2 < (80 + enemy.radius) ** 2).length;
+      if (state.input[2] < 0 && crowd < 2) continue;
+      state.barrels.splice(state.barrels.indexOf(barrel), 1);
+      arrow.life = 0;
+      blast(state, barrel.x, barrel.y, 85, 5 + Math.floor(state.wave / 2), events, true);
+      return;
+    }
     for (const enemy of [...state.enemies]) {
       if (enemy.hp <= 0 || arrow.hit.includes(enemy.id)) continue;
       if ((enemy.x - arrow.x) ** 2 + (enemy.y - arrow.y) ** 2 > (enemy.radius + ARROW.radius) ** 2) continue;
       arrow.hit.push(enemy.id);
       // Shield bearers and the Black Knight turn aside arrows from the front.
       const guarded = (enemy.kind === "shield" || (enemy.variant === "warden" && !(enemy.open > 0))) && arrow.vy < 0 && Math.abs(arrow.vx) < -arrow.vy * .9;
-      if (guarded && !arrow.pierce) {
+      // Shoulder to shoulder, not even a piercing arrow gets through until the line breaks up.
+      const wall = guarded && enemy.locked && enemy.y < 360 && state.enemies.filter(other => other.locked).length >= 3;
+      if (guarded && (!arrow.pierce || wall)) {
         arrow.vy = -arrow.vy;
         events.push({ type: "blocked", enemy });
         return;
@@ -739,11 +902,63 @@
       enemy.frozen -= 1;
       return;
     }
-    const speed = kind.speed * state.mods.speed * (enemy.slow > 0 ? .5 : 1) * (enemy.empowered ? 1.2 : 1);
+    const led = enemy.kind !== "captain" && state.enemies.some(other => other.kind === "captain" && (other.x - enemy.x) ** 2 + (other.y - enemy.y) ** 2 < 110 ** 2);
+    const speed = kind.speed * state.mods.speed * (enemy.slow > 0 ? .5 : 1) * (enemy.empowered ? 1.2 : 1) * (led ? 1.4 : 1);
+    if (state.lane && enemy.kind !== "boss") {
+      const inside = Math.max(state.lane[0], Math.min(state.lane[1], enemy.x));
+      enemy.x += Math.sign(inside - enemy.x) * Math.min(2, Math.abs(inside - enemy.x));
+    }
     if (enemy.slow > 0) enemy.slow -= 1;
     if (enemy.open > 0) enemy.open -= 1;
     if (enemy.decoy && --enemy.life <= 0) return fade(state, enemy, events);
     const hero = state.hero;
+
+    if (enemy.kind === "catapult") {
+      // It never advances: it lobs stones at where the archer stands until it is broken.
+      if (enemy.cool > 0) enemy.cool -= 1;
+      if (enemy.cool === 0) {
+        mark(state, clampX(hero.x), clampY(hero.y), 36, 80);
+        events.push({ type: "lob", enemy, x: clampX(hero.x), y: clampY(hero.y) });
+        enemy.cool = 210;
+      }
+      return;
+    }
+    if (enemy.kind === "climber" && (enemy.climbing || enemy.y >= GATE_Y - 8)) {
+      // Up the ladder and onto the wall, then at the archer with a sword.
+      if (!enemy.climbing) {
+        enemy.climbing = true;
+        enemy.y = GATE_Y + 6;
+        enemy.climbTime = 55;
+        enemy.cool = 0;
+        enemy.swing = 0;
+        events.push({ type: "climb", enemy });
+      }
+      // Still on the rungs.
+      if (enemy.climbTime > 0) {
+        enemy.climbTime -= 1;
+        return;
+      }
+      const far = Math.hypot(hero.x - enemy.x, hero.y - enemy.y) || 1;
+      if (enemy.swing > 0) {
+        // The blade is up: there is time to get out of its reach.
+        enemy.swing -= 1;
+        if (enemy.swing === 0) {
+          const hit = far <= 56 && canHurt(hero);
+          if (hit) damageHero(state, events);
+          events.push({ type: "slash", enemy, x: hero.x, y: hero.y, hit });
+          enemy.cool = 70;
+        }
+        return;
+      }
+      if (far > 42) {
+        enemy.x += (hero.x - enemy.x) / far * speed * 1.4;
+        // He stays up on the wall.
+        enemy.y = Math.max(GATE_Y + 6, enemy.y + (hero.y - enemy.y) / far * speed * 1.4);
+      }
+      if (enemy.cool > 0) enemy.cool -= 1;
+      else if (far <= 48) enemy.swing = 34;
+      return;
+    }
 
     if (enemy.kind === "runner" && enemy.charge) {
       // Charging: straight at the spot it picked, fast. It does not stop at the gate line.
@@ -977,6 +1192,12 @@
       hero.x += hero.dashX * HERO.speed * DASH.speed;
       hero.y += hero.dashY * HERO.speed * DASH.speed;
       hero.moving = true;
+    } else if (state.ice) {
+      // Slow to start and slow to stop.
+      hero.vx = hero.vx * .9 + (hero.moving ? dx / length * HERO.speed : 0) * .1;
+      hero.vy = hero.vy * .9 + (hero.moving ? dy / length * HERO.speed : 0) * .1;
+      hero.x += hero.vx;
+      hero.y += hero.vy;
     } else if (hero.moving) {
       hero.x += dx / length * HERO.speed;
       hero.y += dy / length * HERO.speed;
@@ -1012,6 +1233,10 @@
       item.x += item.vx;
       item.y += item.vy;
       const size = item.shield ? BOLT.radius * 2.4 : BOLT.radius;
+      if (hero.dash > 0 && !item.grazed && (item.x - hero.x) ** 2 + (item.y - hero.y) ** 2 < (size + HERO.radius + 10) ** 2) {
+        item.grazed = true;
+        bonus(state, "graze", 25, hero.x, hero.y, events);
+      }
       if (canHurt(hero) && (item.x - hero.x) ** 2 + (item.y - hero.y) ** 2 < (size + HERO.radius - 4) ** 2) {
         if (!item.shield) item.y = HEIGHT * 2;
         damageHero(state, events);
@@ -1036,6 +1261,7 @@
     }
     state.traps = state.traps.filter(trap => trap.timer > 0);
     tickZones(state, events);
+    tickField(state, events);
 
     if (state.streakTimer > 0 && --state.streakTimer === 0) state.streak = 0;
 
@@ -1146,7 +1372,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, MISSIONS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
     TRAP, createGame, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, ruleInfo, tournamentRule, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();

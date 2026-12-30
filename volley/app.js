@@ -1157,7 +1157,7 @@
     storyCard({
       art: realm.art, eyebrow: `${realm.name.toUpperCase()} · BATTLE ${number} OF 12`, title: story.titleOf(number),
       text: story.BATTLES[number - 1].before,
-      note: `${story.BATTLES[number - 1].rank} · ${level.waves} waves. Objective: ${story.BATTLES[number - 1].goal} ${level.tip}`,
+      note: `${story.BATTLES[number - 1].rank} · ${level.waves} waves. Objective: ${story.BATTLES[number - 1].goal} ${level.mission ? globalThis.ActionSim.MISSIONS[level.mission] : level.tip}`,
       close: "NOT YET", go: withSession(`action.html?level=${number}`)
     });
   }
@@ -1204,11 +1204,17 @@
     // The first battle of a realm is reached from where its road enters the map.
     const coming = realm.road.slice(number === realm.levels[0] ? 0 : at(number - 1), at(number) + 1);
     try {
+      // The lobby behind the map stands still while he walks.
+      arena.hold?.(true);
       stop.classList.add("pending");
       stop.parentElement.append(hero.element);
       stop.closest(".realm").scrollIntoView({ block: "center" });
       hero.place(...coming[0]);
-      await pause(350);
+      // Start walking only once the map is painted and on screen.
+      const painting = new Image();
+      painting.src = realm.map ?? realm.art;
+      await painting.decode().catch(() => {});
+      await pause(400);
       await hero.walk(coming);
       await hero.plant(() => {
         stop.classList.remove("pending");
@@ -1237,6 +1243,7 @@
     } finally {
       stop.classList.remove("pending");
       hero.dispose();
+      arena.hold?.(false);
     }
   }
 
@@ -2132,13 +2139,17 @@
         status.textContent = "Almost ready…";
         setTimeout(() => {
           progress.value = 100;
+          const marching = document.body.classList.contains("marching");
           arena.setSound(soundOn);
           showSound();
           setColorHelp(colorHelp);
           bind();
           element("appShell").inert = false;
           document.body.classList.remove("booting");
-          element("loadingScreen").hidden = true;
+          if (marching) {
+            element("loadingScreen").classList.add("done");
+            setTimeout(() => { element("loadingScreen").hidden = true; }, 400);
+          } else element("loadingScreen").hidden = true;
           renderResume();
           arena.refresh();
           // The end screen of a run can send the player straight to the Armory.
@@ -2159,7 +2170,7 @@
             (wantsArmory ? openTalents : openCampaign)();
             if (marched) void march(marched);
           }
-        }, Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
+        }, document.body.classList.contains("marching") ? 0 : Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
       },
       onChange: () => updateHud(),
       onCommit: commitTurn,

@@ -27,7 +27,7 @@ function buildFlag() {
 
 export function createMarcher(colors = {}) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(3, devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   renderer.setSize(312, 348, false);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xfff2d6, 0x3a3050, 1.7));
