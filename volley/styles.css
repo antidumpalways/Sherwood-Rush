@@ -643,3 +643,29 @@ body { background: #150b45 linear-gradient(180deg, #1b0f5c, #150b45 60%, #2a0f55
 #placeList li.locked .place-art { filter: saturate(.7) brightness(.85); }
 #placeList li > button { width: 100%; margin-top: auto; font-size: .7rem; }
 @media (max-width: 599px) { #placeList { grid-template-columns: 1fr; } }
+
+/* No bar across the top: one settings button floats in the corner. */
+html, body { overscroll-behavior: none; touch-action: manipulation; }
+.app-shell { position: relative; padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+.app-shell .topbar, .app-shell.running .topbar { position: absolute; z-index: 20; top: max(30px, env(safe-area-inset-top, 0px)); right: max(32px, env(safe-area-inset-right, 0px)); height: auto; border: 0; }
+.app-shell .brand { display: none; }
+.app-shell .top-actions, .app-shell.running .top-actions { position: relative; flex-direction: row; align-items: center; }
+/* The same sunset orange as Play, inside the frame of the screen. */
+.app-shell #settingsButton { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; color: #fff; background: linear-gradient(180deg, #ff9a2e, #f0552a); border: 2px solid #3a0d2e; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 240, 210, .55), 0 0 0 2px #ffc24a, 0 4px 10px rgba(0, 0, 0, .35); }
+.app-shell #settingsButton:hover, .app-shell #settingsButton[aria-expanded="true"] { background: linear-gradient(180deg, #ffb24a, #ff6a35); }
+.app-shell .settings-menu { border-color: #ffc24a; }
+#settingsButton .gear { display: block; width: 32px; height: 32px; }
+.settings-menu { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 2px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.settings-menu[hidden] { display: none; }
+.settings-menu .icon-button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 168px; padding-inline: 12px; font: 600 .85rem var(--body); }
+.settings-menu .icon-button[hidden] { display: none; }
+#fullscreenButton::after { content: "Full screen"; }
+#colorButton::after { content: "Color-blind help"; }
+#soundButton::after { content: "Sound"; }
+
+/* Tall tablets: four buttons a row, so long names shrink to stay inside. */
+@media (min-width: 601px) and (max-width: 800px) and (max-aspect-ratio: 5/4) {
+  .start-actions button { gap: 5px; padding-inline: 7px; min-width: 0; }
+  .start-actions b { font-size: .74rem; }
+  .start-actions .primary-button b { font-size: 1.3rem; }
+}

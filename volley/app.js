@@ -131,7 +131,7 @@
   function load() {
     try {
       soundOn = localStorage.getItem(SOUND_KEY) !== "off";
-      colorHelp = localStorage.getItem(ACCESS_KEY) === "on";
+      localStorage.removeItem(ACCESS_KEY); // The switch is gone, so nobody stays stuck with it on.
       bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
       readHistory();
       const kept = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "null");
@@ -1725,7 +1725,7 @@
     save(ACCESS_KEY, value ? "on" : "off");
     arena.setColorHelp(value);
     document.body.classList.toggle("color-help", value);
-    element("colorButton").setAttribute("aria-pressed", String(value));
+    element("colorButton")?.setAttribute("aria-pressed", String(value));
   }
 
   function showSound() {
@@ -1763,7 +1763,7 @@
     element("tabTalents").addEventListener("click", () => showArmoryTab("talents"));
     element("tabPerks").addEventListener("click", () => showArmoryTab("perks"));
     element("tabCombos").addEventListener("click", () => showArmoryTab("combos"));
-    element("colorButton").addEventListener("click", () => setColorHelp(!colorHelp));
+    element("colorButton")?.addEventListener("click", () => setColorHelp(!colorHelp));
     element("coachSkip").addEventListener("click", () => {
       run.tutorial = false;
       progress.tutorial = true;

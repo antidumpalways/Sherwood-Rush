@@ -52,6 +52,7 @@ const assets = {
   '/demos.js': ['demos.js', 'text/javascript; charset=utf-8'],
   '/cosmetics.js': ['cosmetics.js', 'text/javascript; charset=utf-8'],
   '/festive.js': ['festive.js', 'text/javascript; charset=utf-8'],
+  '/fit.js': ['fit.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
