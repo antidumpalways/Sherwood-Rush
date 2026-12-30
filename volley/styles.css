@@ -684,3 +684,61 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .player-chip small[hidden] { display: none; }
 .player-chip .playr { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
 .app-shell:has(.player-chip:not([hidden])) .studio-credit { visibility: hidden; }
+
+/* The campaign is a map: three realms, each a painting with a road through four battles. */
+.level-grid.world { grid-template-columns: minmax(0, 1fr); gap: 16px; width: min(640px, 100%); }
+#campaignScreen .realm { overflow: hidden; padding: 0; border: 1px solid #b98d3e; border-radius: 16px; background: #17112b; color: #fbf0d6; box-shadow: 0 6px 18px rgb(20 10 40 / .35); }
+.realm.closed { filter: grayscale(.85) brightness(.7); }
+#campaignScreen .realm.conquered { border-color: #ffd97a; box-shadow: 0 0 0 1px #ffd97a, 0 6px 22px rgb(255 196 70 / .45); }
+.realm-head { position: relative; padding: 10px 44px 8px; }
+#campaignScreen .realm h3 { margin: 0; color: #fbf0d6; font: 700 1.15rem var(--display); letter-spacing: .04em; }
+#campaignScreen .realm-head p { margin: 2px 0 0; color: #f4d58a; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
+.realm-info { position: absolute; top: 12px; right: 10px; width: 28px; height: 28px; padding: 0; border: 1px solid #f4d58a; border-radius: 50%; background: transparent; color: #f4d58a; font: italic 700 15px Georgia, serif; cursor: pointer; }
+.realm-map { position: relative; container-type: inline-size; aspect-ratio: 16 / 9; margin: 0; padding: 0; list-style: none; background: var(--art) center / 100% 100%; }
+.realm-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.realm-map .route-shade, .realm-map .route { vector-effect: non-scaling-stroke; stroke-dasharray: 6 7; }
+.realm-map .route-shade { stroke: rgb(40 16 6 / .75); stroke-width: 6px; }
+.realm-map .route { stroke: #fff0b8; stroke-width: 3px; }
+.realm-map li { --node: clamp(24px, 7.2cqw, 42px); position: absolute; display: grid; justify-items: center; width: 26%; transform: translate(-50%, calc(var(--node) / -2)); }
+/* A battle: a gold-rimmed medallion with its number, the stars under its rim, the name on a ribbon. */
+#campaignScreen .realm-map .level-card { position: relative; z-index: 1; display: grid; place-content: center; width: var(--node); height: var(--node); padding: 0; border: 2px solid #ffd970; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #4a3a6e, #1c1233); color: #fff6dc; box-shadow: 0 0 0 2px rgb(40 16 6 / .8), 0 4px 8px rgb(0 0 0 / .55); }
+#campaignScreen .realm-map .level-card.won { background: radial-gradient(circle at 50% 30%, #d8434a, #6d101f); }
+#campaignScreen .realm-map .level-card.next { background: radial-gradient(circle at 50% 30%, #ffc04d, #d45e0c); animation: next-battle 1.2s ease-in-out infinite alternate; }
+#campaignScreen .realm-map .level-card:disabled { opacity: 1; border-color: #b8b2a4; background: radial-gradient(circle at 50% 30%, #5a5764, #24222c); color: #d6d1c6; }
+.realm-map .level-card b { font: 700 calc(var(--node) * .44)/1 var(--display); text-shadow: 0 1px 2px rgb(0 0 0 / .8); }
+#campaignScreen .realm-map .level-card em { position: absolute; left: 50%; bottom: calc(var(--node) * -.17); transform: translateX(-50%); margin: 0; padding: 0 4px; border: 1px solid #ffd970; border-radius: 999px; background: #1c1233; color: #ffd35c; font-size: calc(var(--node) * .22); line-height: 1.25; letter-spacing: 0; white-space: nowrap; }
+#campaignScreen .realm-map .level-card:disabled em { display: none; }
+#campaignScreen .realm-map small { position: relative; z-index: 1; margin-top: calc(var(--node) * .24); padding: 1px 7px; border-radius: 999px; background: rgb(23 14 40 / .85); color: #fff2cf; font-size: clamp(.5rem, 1.9cqw, .68rem); font-weight: 600; line-height: 1.35; white-space: nowrap; }
+/* A won battle flies the archer's flag, planted behind its medallion. */
+.realm-map li.taken::before, .realm-map li.marcher.carrying::before { content: ""; position: absolute; left: calc(50% - var(--node) * .1); top: calc(var(--node) * -.92); width: calc(var(--node) * .8); height: calc(var(--node) * 1.17); background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2030%2044%22%3E%3Crect%20x%3D%222.8%22%20y%3D%224%22%20width%3D%222.6%22%20height%3D%2240%22%20rx%3D%221.3%22%20fill%3D%22%237a4a22%22/%3E%3Ccircle%20cx%3D%224.1%22%20cy%3D%223.6%22%20r%3D%223%22%20fill%3D%22%23ffd970%22%20stroke%3D%22%237a4a22%22%20stroke-width%3D%22.8%22/%3E%3Cpath%20d%3D%22M5%207C12%204.5%2018%2011%2029%207.5L23%2014.5%2029%2022C19%2025%2013%2018.500%205%2021.500Z%22%20fill%3D%22%23c3202c%22%20stroke%3D%22%23ffd970%22%20stroke-width%3D%221.2%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M14%2018v-8M11%2013l3-3.500%203%203.500%22%20fill%3D%22none%22%20stroke%3D%22%23ffe29a%22%20stroke-width%3D%221.6%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E") left bottom / contain no-repeat; pointer-events: none; }
+.realm-map li.pending::before { display: none; }
+.realm-map li.planted::before { animation: plant .55s cubic-bezier(.2, 1.8, .4, 1) backwards; }
+/* The last gate names itself to the side, clear of the battle below it. */
+#campaignScreen .realm-castle .realm-map li:nth-of-type(4) small { position: absolute; left: calc(50% + var(--node) * .65); top: calc(var(--node) * .3); margin: 0; }
+.realm-map li.marcher { z-index: 4; width: calc(var(--node) * 1.2); transform: translate(-50%, -94%); pointer-events: none; }
+.marcher img { width: 100%; filter: drop-shadow(0 0 2px #fff4c2) drop-shadow(0 0 7px #ffd35a) drop-shadow(0 5px 4px rgb(0 0 0 / .7)); }
+.realm-map li.marcher.carrying::before { left: 72%; top: 0; }
+.marcher.walking img { animation: stride .26s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+@keyframes plant { from { translate: 0 -26px; opacity: 0; } }
+@keyframes stride { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-4px) rotate(5deg); } }
+@keyframes next-battle { to { box-shadow: 0 0 0 7px rgb(255 190 70 / .45), 0 4px 8px rgb(0 0 0 / .55); } }
+@media (prefers-reduced-motion: reduce) { #campaignScreen .realm-map .level-card.next { animation: none; box-shadow: 0 0 0 5px rgb(255 190 70 / .45); } }
+#campaignStory { margin: 0 auto 10px; padding: 8px 20px; border: 1px solid #b98d3e; border-radius: 999px; background: #17112b; color: #f4d58a; }
+/* The story card: a painting over dark ink, like a page of a chronicle. */
+#sceneDialog { flex-direction: column; width: min(430px, 92vw); max-height: 92vh; padding: 0; overflow: hidden; border: 1px solid #b98d3e; border-radius: 18px; background: #17112b; color: #efe4cc; box-shadow: 0 24px 60px rgb(0 0 0 / .6); }
+#sceneDialog[open] { display: flex; }
+#sceneDialog::backdrop { background: rgb(8 4 18 / .78); }
+#sceneDialog img { flex: none; width: 100%; height: min(200px, 24vh); object-fit: cover; object-position: center 25%; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.story-body { min-height: 0; overflow-y: auto; padding: 0 22px 8px; text-align: left; }
+.story-eyebrow { margin: 0; color: #f4d58a; font-size: .66rem; letter-spacing: .2em; }
+#sceneDialog h3 { margin: 4px 0 10px; color: #fff4d8; font: 700 1.45rem var(--display); }
+.story-text p { margin: 0 0 10px; font-size: .9rem; line-height: 1.6; }
+.story-note { margin: 0; padding: 8px 12px; border-left: 2px solid #f4d58a; background: rgb(244 213 138 / .1); font-size: .78rem; line-height: 1.45; }
+.story-note:empty, .story-actions a[hidden] { display: none; }
+.story-actions { display: flex; flex: none; justify-content: center; gap: 10px; padding: 12px 16px 16px; }
+
+/* The story card stays light on its dark page, whatever the menus do. */
+#sceneDialog .story-text p, #sceneDialog .story-note { color: #efe4cc; text-shadow: none; }
+#sceneDialog .story-eyebrow { color: #f4d58a; }
+#sceneDialog h3 { color: #fff4d8; }
+#sceneDialog .story-actions .secondary-button { border-color: #b98d3e; background: transparent; color: #f4d58a; box-shadow: none; }

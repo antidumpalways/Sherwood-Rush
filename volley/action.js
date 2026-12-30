@@ -402,6 +402,101 @@ class ActionArena extends Arena3D {
     group.add(this.embers);
   }
 
+  // The three realms. Looks only: the field, the lane and the raiders stay as the rules say.
+  buildRealm(realm) {
+    const group = new THREE.Group();
+    const half = game.WIDTH / 120;
+    const front = worldZ(game.GATE_Y);
+    const top = worldZ(0);
+    const flat = (width, depth, material, x, z, y) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const solid = (geometry, material, x, y, z, edge = .03) => {
+      const mesh = inked(new THREE.Mesh(geometry, material), edge);
+      mesh.position.set(x, y, z);
+      group.add(mesh);
+      return mesh;
+    };
+    const floor = toon({ color: { forest: 0x4f7a3a, river: 0xb59a63, castle: 0x8d8a92 }[realm] });
+    flat(half * 2, front - top, floor, 0, (front + top) / 2, .015);
+    // The ground beyond the walls, in the realm's own colour.
+    const land = toon({ color: { forest: 0x2f5a2a, river: 0x6f9a48, castle: 0x56525c }[realm] });
+    for (const side of [-1, 1]) flat(4.5, front - top + 2, land, side * (half + 2.25), (front + top) / 2 - 1, .012);
+
+    if (realm === "forest") {
+      const patchy = toon({ color: 0x42682f });
+      for (let i = 0; i < 30; i += 1) {
+        const mark = new THREE.Mesh(new THREE.CircleGeometry(random(.12, .45), 8), patchy);
+        mark.rotation.x = -Math.PI / 2;
+        mark.position.set(random(-half + .5, half - .5), .019 + i * .0001, random(top + .5, front - .5));
+        group.add(mark);
+      }
+      const trunk = toon({ color: 0x6b4423 });
+      const leaves = [0x3f8a3a, 0x2f6e30, 0x5aa146].map(color => toon({ color }));
+      const cap = toon({ color: 0xd8402c });
+      const stalk = toon({ color: 0xf1e6cf });
+      for (const side of [-1, 1]) {
+        let row = 0;
+        for (let z = top + .3; z < front - .3; z += 1.05) {
+          const x = side * (half + random(.75, 1.7));
+          solid(new THREE.CylinderGeometry(.12, .17, .9, 7), trunk, x, .45, z);
+          solid(new THREE.SphereGeometry(random(.42, .62), 9, 7), leaves[row % 3], x, 1.25, z);
+          solid(new THREE.SphereGeometry(random(.24, .34), 8, 6), leaves[(row + 1) % 3], side * (half + .42), .2, z + .5);
+          if (row % 2) {
+            solid(new THREE.CylinderGeometry(.04, .05, .14, 6), stalk, side * (half + .25), .07, z + .15, .015);
+            solid(new THREE.SphereGeometry(.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), cap, side * (half + .25), .13, z + .15, .015);
+          }
+          row += 1;
+        }
+      }
+    } else if (realm === "river") {
+      const water = new THREE.MeshBasicMaterial({ color: 0x3f86b8 });
+      const foam = new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: .7, depthWrite: false });
+      const wall = toon({ color: 0xe8d3a6 });
+      const roofs = [0xc0492f, 0x8a5a2b].map(color => toon({ color }));
+      const hay = toon({ color: 0xe0b446 });
+      for (const side of [-1, 1]) {
+        flat(.75, front - top + 2, water, side * (half + .55), (front + top) / 2 - 1, .02);
+        for (let z = top + .4; z < front; z += .9) flat(random(.25, .45), .05, foam, side * (half + random(.4, .7)), z, .024);
+        let row = 0;
+        for (let z = top + .8; z < front - .5; z += 1.8) {
+          const x = side * (half + 1.45);
+          solid(new THREE.BoxGeometry(.85, .7, .95), wall, x, .35, z, .035);
+          const roof = solid(new THREE.ConeGeometry(.78, .55, 4), roofs[row % 2], x, .97, z, .035);
+          roof.rotation.y = Math.PI / 4;
+          solid(new THREE.CylinderGeometry(.22, .25, .3, 10), hay, side * (half + 1.2), .15, z + .9);
+          row += 1;
+        }
+      }
+    } else {
+      const joint = new THREE.MeshBasicMaterial({ color: 0x6d6a73 });
+      for (let z = top + .6; z < front; z += .6) flat(half * 2, .025, joint, 0, z, .019);
+      for (let x = -half + .7; x < half; x += .7) flat(.025, front - top, joint, x, (front + top) / 2, .02);
+      // The road to the keep, in the Sheriff's red.
+      flat(1.1, front - top, toon({ color: 0x8e2f2a }), 0, (front + top) / 2, .022);
+      const stone = toon({ color: 0xa7a3ad });
+      const roof = toon({ color: 0x4a2f63 });
+      const cloth = toon({ color: 0xb3261e });
+      const gold = toon({ color: 0xe8b93c });
+      for (const side of [-1, 1]) {
+        solid(new THREE.BoxGeometry(.3, .75, front - top), stone, side * (half + .3), .37, (front + top) / 2, .035);
+        for (let z = top + .5; z < front - .4; z += 2.3) {
+          solid(new THREE.CylinderGeometry(.42, .48, 1.7, 10), stone, side * (half + .85), .85, z, .04);
+          solid(new THREE.ConeGeometry(.55, .75, 10), roof, side * (half + .85), 2.07, z, .04);
+          solid(new THREE.BoxGeometry(.05, .75, .42), cloth, side * (half + .13), .72, z + 1.1, .02);
+          solid(new THREE.BoxGeometry(.06, .16, .16), gold, side * (half + .12), .78, z + 1.1, .015);
+        }
+      }
+    }
+    this.scene.add(group);
+    this.placeGroup = group;
+  }
+
   drawPlace(delta) {
     if (reducedMotion.matches) return;
     for (const flame of this.flames ?? []) {
@@ -688,6 +783,7 @@ class ActionArena extends Arena3D {
     this.embers = null;
     if (place === "frozen") return this.buildFrozen();
     if (place === "village") return this.buildVillage();
+    if (["forest", "river", "castle"].includes(place)) return this.buildRealm(place);
     if (place !== "bridge") return;
     const group = new THREE.Group();
     const lane = game.PLACES.bridge.lane;
@@ -938,11 +1034,12 @@ class ActionArena extends Arena3D {
       ? game.createGame(`guest-${seed}`, { rule: game.dailyRuleFor(date), opening: true })
       : stage ? game.createGame(`campaign-${stage}-${Date.now()}`, { talents: readProgress().realTalents ?? {}, stage, opening: true })
         : game.createGame(`run-${Date.now()}`, { talents: readProgress().realTalents ?? {}, endless: true, place: chosenPlace(), opening: true });
-    this.buildPlace(this.game.place ?? "wall");
+    // A campaign level looks like its realm, a tournament like the arena of the day; neither changes the rules.
+    this.buildPlace(this.game.scenery ?? globalThis.SherwoodStory?.realmOf(this.game.stage)?.scenery ?? this.game.place ?? "wall");
     const query = new URLSearchParams(location.search);
     if (!["daily", "room"].includes(query.get("mode")) && !query.get("seed")) {
       element("tag").textContent = this.game.stage
-        ? `CAMPAIGN ${this.game.stage} · ${game.LEVELS[this.game.stage - 1].name.toUpperCase()}`
+        ? `CAMPAIGN ${this.game.stage} · ${globalThis.SherwoodStory.titleOf(this.game.stage).toUpperCase()}`
         : `ENDLESS · ${game.PLACES[this.game.place ?? "wall"].name.toUpperCase()}`;
     }
     this.coinsPaid = 0;
@@ -976,9 +1073,9 @@ class ActionArena extends Arena3D {
     this.drawHud();
     if (this.musicOn) audio.music(this.act);
     // What is special about this run.
-    const rule = game.DAILY[this.game.rule];
+    const rule = game.ruleInfo(this.game.rule);
     const level = game.LEVELS[this.game.stage - 1];
-    if (level) this.announce(`LEVEL ${this.game.stage}: ${level.name.toUpperCase()}
+    if (level) this.announce(`LEVEL ${this.game.stage}: ${globalThis.SherwoodStory.titleOf(this.game.stage).toUpperCase()}
 ${level.tip}`, 300, { size: 18, color: "#ffd35c", delay: 300 });
     else if (rule) this.announce(`${rule.name.toUpperCase()}
 ${rule.text}`, 300, { size: 20, color: "#ffd35c", delay: 300 });
@@ -1340,8 +1437,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (this.game.stage) {
         const stars = game.stars(this.game);
         if (won) element("overTitle").textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}  Level ${this.game.stage} cleared`;
-        const next = won && this.game.stage < game.LEVELS.length;
-        element("again").textContent = next ? "Next level" : won ? "Play again" : "Try again";
+        element("again").textContent = won ? "March on" : "Try again";
       }
       // Only what the run brought: the score and the Silver Arrows earned, streak bonus included.
       const earned = coins + (streak?.bonus ?? 0);
@@ -1354,7 +1450,6 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
         element("overText").textContent = `You cleared all ${game.LEVELS.length} levels. Unlocked: Flaming Fletching, equip it in Inventory. `
           + (total >= all ? "All stars earned: the Legend of Sherwood cloak is yours. " : `Stars ${total}/${all}: earn them all for the Legend of Sherwood cloak. `)
           + `Next: hold the gate in endless waves. Score ${score.toLocaleString("en-US")}${coins ? ` · +${coins} Silver Arrows` : ""}${best}`;
-        again.textContent = "Play endless";
       }
       element("continueRun").hidden = mode !== "practice" || !game.canContinue(this.game);
       // The way to the permanent upgrades, with what there is to spend.
@@ -2676,13 +2771,11 @@ if (mode === "practice") {
   element("toCampaign").hidden = !campaignStage();
   again.addEventListener("click", () => {
     const { stage, won } = arena.game;
-    if (stage === game.LEVELS.length && won) {
-      location.href = sessionKey() ? `action.html#s=${sessionKey()}` : "action.html";
+    // A level that is won goes back to the map, where the flag is planted.
+    if (stage && won) {
+      location.href = `./#campaign&march=${stage}${sessionKey() ? `&s=${sessionKey()}` : ""}`;
       return;
     }
-    // After a win the address moves on, so a reload stays on the new level.
-    if (stage && won && stage < game.LEVELS.length) history.replaceState(null, "", `?level=${stage + 1}`);
-    if (stage) again.textContent = "Play again";
     if (stage && sessionKey()) void startCampaign();
     else arena.newRun();
   });

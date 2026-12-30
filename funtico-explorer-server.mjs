@@ -31,6 +31,9 @@ export function campaignResult(state) {
   return { level: state.stage, won: state.won ? 1 : 0, gate_percent: gate, hearts_percent: hearts, goals: Number(gate >= 50) + Number(hearts >= 50) };
 }
 
+// Looks a tournament can wear. The arenas that are sold are not among them.
+const ARENAS = ['wall', 'forest', 'river', 'castle'];
+
 const host = '127.0.0.1';
 const port = 4174;
 const origin = `http://${host}:${port}`;
@@ -54,6 +57,7 @@ const assets = {
   '/cosmetics.js': ['cosmetics.js', 'text/javascript; charset=utf-8'],
   '/festive.js': ['festive.js', 'text/javascript; charset=utf-8'],
   '/fit.js': ['fit.js', 'text/javascript; charset=utf-8'],
+  '/story.js': ['story.js', 'text/javascript; charset=utf-8'],
   '/sherwood.svg': ['sherwood.svg', 'image/svg+xml'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8']
 };
@@ -295,7 +299,14 @@ export function createExplorerServer(sdk, playerId, {
     }
   }
 
-  // Each tournament has its own twist and its own waves, the same for everyone who plays it.
+  // The day's waves, rules and arena: the same for everyone who plays this tournament today.
+  function tournamentGame(id) {
+    const day = new Date(Date.now()).toISOString().slice(0, 10);
+    const seed = roomSeed(`tournament:${id}:${day}`);
+    return { ...actionGame(seed, { rule: live.tournamentRule(id, day) }), scenery: ARENAS[parseInt(seed.slice(0, 8), 16) % ARENAS.length] };
+  }
+
+  // Each day's entry is made here.
   async function joinTournament(request, response, { sdk, playerId }) {
     const wanted = await readJson(request);
     if (typeof wanted?.tournamentId !== 'string' || !wanted.tournamentId || !realTime) {
@@ -333,7 +344,7 @@ export function createExplorerServer(sdk, playerId, {
       const run = {
         id: randomUUID(), roomName: found.name, ended: false, failed: 0, kind: 'action',
         session: { tournamentId: found.id, scoreUuid },
-        state: actionGame(roomSeed(`tournament:${found.id}`), { rule: live.dailyRuleFor(`tournament:${found.id}`) })
+        state: tournamentGame(found.id)
       };
       store.update(playerId, { activeRun: run, hold: undefined });
       sendJson(response, 200, runView(run));
@@ -429,7 +440,7 @@ export function createExplorerServer(sdk, playerId, {
       try {
         const entries = isTournaments
           ? (await listTournaments(sdk)).map(item => ({
-            ...item, twist: live.dailyRuleFor(`tournament:${item.id}`),
+            ...item, twist: live.tournamentRule(item.id, new Date(Date.now()).toISOString().slice(0, 10)),
             method: item.method === 'token' && !allowPlayrEntry ? null : item.method
           }))
           : (await sdk.GetHallOfFame(0, 1, 10)).leaderboard.map(item => ({ name: item.displayName, rank: item.rank, score: item.totalPoints }));

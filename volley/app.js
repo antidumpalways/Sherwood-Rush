@@ -627,7 +627,7 @@
       picture.alt = "";
       picture.loading = "lazy";
       const detail = document.createElement("small");
-      detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.ActionSim.LEVELS[item.level - 1].name}.`
+      detail.textContent = item.level ? `Clear campaign level ${item.level}: ${globalThis.SherwoodStory.titleOf(item.level)}.`
         : item.stars ? `Earn all ${item.stars} campaign stars · ${looks.total(progress.stars)}/${item.stars}.` : item.platform ? "Platform Exclusive: only from Funtico. It cannot be bought." : item.sold ? (item.season ? "Winter shop. Yours to keep." : "Costume shop. Yours to keep.") : item.season ? "Winter gift. Free until 6 January." : "Yours from the start.";
       // Only a cloak is a costume.
       if (item.sold && !item.season && item.slot !== "cloak") detail.textContent = "Shop. Yours to keep.";
@@ -796,7 +796,7 @@
     const level = sim.LEVELS[arena.state.level - 1];
     const rule = sim.MUTATORS[arena.state.mutator];
     element("runLabel").textContent = run.mode === "room" ? `Room · ${run.name}`
-      : level ? `Level ${arena.state.level} · ${level.name}`
+      : level ? `Level ${arena.state.level} · ${globalThis.SherwoodStory.titleOf(arena.state.level)}`
         : rule ? `Daily · ${rule.name}${run.mode === "ranked" ? " · ranked" : ""}`
           : run.mode === "ranked" ? "Daily · ranked" : run.mode === "daily" ? "Daily challenge" : "Practice";
     setRunInterface(true);
@@ -940,7 +940,7 @@
     element("rankStat").hidden = !run.server;
     element("newBest").hidden = !record;
     element("resultLabel").textContent = isRoom ? `FUNTICO ROOM · ${run.name}`
-      : level ? `LEVEL ${state.level} · ${level.name.toUpperCase()}` : `${modeName(run).toUpperCase()} SCORE`;
+      : level ? `LEVEL ${state.level} · ${globalThis.SherwoodStory.titleOf(state.level).toUpperCase()}` : `${modeName(run).toUpperCase()} SCORE`;
     element("resultCoins").hidden = !(coins + bonus);
     element("resultCoins").textContent = `+${scoreFormat.format(coins + bonus)} Silver Arrows${bonus ? ` · ${progress.streak.count}-day streak` : ""}`;
     element("resultMissions").hidden = !completed.length;
@@ -1020,37 +1020,210 @@
     }
   }
 
+  // Where the four battles of a realm sit on its map, in percent.
+  // Where a battle stands: a point on the road painted in its realm's map.
+  const spotOf = level => {
+    const realm = globalThis.SherwoodStory.realmOf(level);
+    return realm.road[realm.stops[level - realm.levels[0]]];
+  };
   function openCampaign() {
     if (busy || arena.playing) return;
     leaveResult();
     showView("arena");
     const total = Object.values(progress.stars).reduce((sum, stars) => sum + stars, 0);
     element("campaignStars").textContent = `${total} / ${globalThis.ActionSim.LEVELS.length * 3} stars`;
-    let next;
-    element("levelGrid").replaceChildren(...globalThis.ActionSim.LEVELS.map((level, index) => {
-      const number = index + 1;
-      const stars = progress.stars[number] || 0;
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "level-card";
-      button.disabled = !unlocked(number);
-      const title = document.createElement("b");
-      title.textContent = number;
-      const name = document.createElement("small");
-      name.textContent = level.name;
-      const score = document.createElement("em");
-      score.textContent = button.disabled ? "Locked" : "★".repeat(stars) + "☆".repeat(3 - stars);
-      button.append(title, name, score);
-      // Campaign levels are played in the real-time game.
-      button.addEventListener("click", () => { location.href = withSession(`action.html?level=${number}`); });
-      if (!button.disabled && !stars) next ??= button;
-      item.append(button);
-      return item;
+    const story = globalThis.SherwoodStory;
+    const grid = element("levelGrid");
+    grid.classList.add("world");
+    grid.replaceChildren(...story.REALMS.map(realm => {
+      const block = document.createElement("li");
+      block.className = `realm realm-${realm.scenery}`;
+      const head = document.createElement("div");
+      head.className = "realm-head";
+      const title = document.createElement("h3");
+      title.textContent = realm.name;
+      const tale = document.createElement("p");
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "realm-info";
+      info.textContent = "i";
+      info.setAttribute("aria-label", `The story of ${realm.name}`);
+      info.addEventListener("click", () => tellRealm(realm));
+      head.append(title, tale, info);
+      block.style.setProperty("--art", `url("${realm.map ?? realm.art}")`);
+      if (realm.map) block.classList.add("has-map");
+      const map = document.createElement("ol");
+      map.className = "realm-map";
+      // A dashed march from each battle to the next, bending with the road.
+      const route = `M${realm.road.slice(realm.stops[0], realm.stops[realm.stops.length - 1] + 1).map(([x, y]) => `${x} ${(y * .5625).toFixed(1)}`).join(" L")}`;
+      map.innerHTML = `<svg viewBox="0 0 100 56.25" preserveAspectRatio="none" aria-hidden="true"><path class="route-shade" d="${route}"/><path class="route" d="${route}"/></svg>`;
+      for (let number = realm.levels[0]; number <= realm.levels[1]; number += 1) {
+        const stop = document.createElement("li");
+        const [x, y] = spotOf(number);
+        stop.style.left = `${x}%`;
+        stop.style.top = `${y}%`;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "level-card";
+        button.disabled = !unlocked(number);
+        const stars = progress.stars[number] || 0;
+        const mark = document.createElement("b");
+        mark.textContent = number;
+        const score = document.createElement("em");
+        score.textContent = button.disabled ? "Locked" : "★".repeat(stars) + "☆".repeat(3 - stars);
+        const name = document.createElement("small");
+        name.textContent = globalThis.SherwoodStory.titleOf(number);
+        button.append(mark, score);
+        button.addEventListener("click", () => tellScene(number));
+        stop.append(button, name);
+        map.append(stop);
+      }
+      block.append(head, map);
+      return block;
     }));
+    paintMap();
     showPanel("campaignScreen");
-    (next ?? element("campaignTitle")).focus({ preventScroll: false });
+    (grid.querySelector(".level-card.next") ?? element("campaignTitle")).focus({ preventScroll: false });
     void explorerReady.then(showFunticoCampaign);
+  }
+
+  // Flags on the battles that are won, a light on the next one, and each realm's line of the story.
+  function paintMap() {
+    const story = globalThis.SherwoodStory;
+    let next = false;
+    element("levelGrid").querySelectorAll(".realm").forEach((block, index) => {
+      const realm = story.REALMS[index];
+      const cards = [...block.querySelectorAll(".level-card")];
+      for (const card of cards) {
+        const won = card.querySelector("em").textContent.includes("★");
+        card.classList.toggle("won", won);
+        card.parentElement.classList.toggle("taken", won);
+        card.classList.toggle("next", !won && !card.disabled && !next);
+        if (!won && !card.disabled) next = true;
+      }
+      const taken = cards.filter(card => card.classList.contains("won")).length;
+      block.classList.toggle("conquered", taken === cards.length);
+      block.classList.toggle("closed", cards.every(card => card.disabled));
+      block.querySelector("p").textContent = taken === cards.length ? "Conquered" : `${taken} of ${cards.length} battles won`;
+    });
+  }
+
+  // One story card for the whole war: a painting, the words, and what can be done from there.
+  function storyCard({ art, eyebrow, title, text, note = "", close = "CLOSE", go = null }) {
+    let box = element("sceneDialog");
+    if (!box) {
+      box = document.createElement("dialog");
+      box.id = "sceneDialog";
+      box.innerHTML = '<img alt=""><div class="story-body"><p class="story-eyebrow"></p><h3></h3><div class="story-text"></div><p class="story-note"></p></div><div class="story-actions"><button class="secondary-button" type="button"></button><a class="primary-button">TO BATTLE</a></div>';
+      box.querySelector("button").addEventListener("click", () => box.close());
+      document.body.append(box);
+    }
+    box.querySelector("img").src = art;
+    box.querySelector(".story-eyebrow").textContent = eyebrow;
+    box.querySelector("h3").textContent = title;
+    box.querySelector(".story-text").replaceChildren(...text.map(words => {
+      const line = document.createElement("p");
+      line.textContent = words;
+      return line;
+    }));
+    box.querySelector(".story-note").textContent = note;
+    box.querySelector("button").textContent = close;
+    const link = box.querySelector("a");
+    link.hidden = !go;
+    if (go) link.href = go;
+    box.showModal();
+    box.querySelector(".story-body").scrollTop = 0;
+  }
+
+  function tellPrologue() {
+    const { name, art, text } = globalThis.SherwoodStory.PROLOGUE;
+    storyCard({ art, eyebrow: "PROLOGUE", title: name, text });
+  }
+
+  // A realm's history; once it is taken, what came of it.
+  function tellRealm(realm) {
+    const taken = [...element("levelGrid").querySelectorAll(".realm")][globalThis.SherwoodStory.REALMS.indexOf(realm)].classList.contains("conquered");
+    storyCard({
+      art: realm.art, eyebrow: taken ? `${realm.chapter} · CONQUERED` : realm.chapter, title: realm.name,
+      text: taken ? [...realm.lore, ...realm.epilogue] : realm.lore
+    });
+  }
+
+  // The scene before a battle; the level opens from here, in the real-time game.
+  function tellScene(number) {
+    const story = globalThis.SherwoodStory;
+    const level = globalThis.ActionSim.LEVELS[number - 1];
+    const realm = story.realmOf(number);
+    storyCard({
+      art: realm.art, eyebrow: `${realm.name.toUpperCase()} · BATTLE ${number} OF 12`, title: story.titleOf(number),
+      text: story.SCENES[number - 1], note: `${level.waves} waves. ${level.tip}`,
+      close: "NOT YET", go: withSession(`action.html?level=${number}`)
+    });
+  }
+
+  // After a win: the archer walks to the gate, plants a flag there and marches on to the next one.
+  async function march(number) {
+    const story = globalThis.SherwoodStory;
+    const stops = [...element("levelGrid").querySelectorAll(".realm-map li:not(.marcher)")];
+    const stop = stops[number - 1];
+    if (!stop?.classList.contains("taken")) return;
+    const realm = story.realmOf(number);
+    const next = number < stops.length ? number + 1 : 0;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pause = time => new Promise(done => setTimeout(done, still ? 0 : time));
+    const hero = document.createElement("li");
+    hero.className = "marcher carrying";
+    hero.setAttribute("aria-hidden", "true");
+    hero.innerHTML = '<img src="assets/art/archer-idle.png" alt="">';
+    // Walks the hero along the painted road, through every bend between two points of it.
+    const walk = async path => {
+      const [x, y] = path[path.length - 1];
+      hero.style.left = `${x}%`;
+      hero.style.top = `${y}%`;
+      if (still || path.length < 2) return;
+      // Steps are spaced by distance, so the pace stays even. A map is about 2.46 times as wide as high.
+      const far = [0];
+      for (let step = 1; step < path.length; step += 1) far.push(far[step - 1] + Math.hypot((path[step][0] - path[step - 1][0]) * 2.46, path[step][1] - path[step - 1][1]));
+      const whole = far[far.length - 1] || 1;
+      hero.classList.add("walking");
+      await hero.animate(path.map(([left, top], step) => ({ left: `${left}%`, top: `${top}%`, offset: far[step] / whole })), { duration: 1600, easing: "ease-in-out" }).finished.catch(() => {});
+      hero.classList.remove("walking");
+    };
+    const read = () => new Promise(done => element("sceneDialog").addEventListener("close", done, { once: true }));
+    const at = level => realm.stops[level - realm.levels[0]];
+    // The first battle of a realm is reached from where its road enters the map.
+    const coming = realm.road.slice(number === realm.levels[0] ? 0 : at(number - 1), at(number) + 1);
+    stop.classList.add("pending");
+    stop.parentElement.append(hero);
+    stop.closest(".realm").scrollIntoView({ block: "center" });
+    hero.style.left = `${coming[0][0]}%`;
+    hero.style.top = `${coming[0][1]}%`;
+    await pause(350);
+    await walk(coming);
+    hero.classList.remove("carrying");
+    stop.classList.remove("pending");
+    stop.classList.add("planted");
+    await pause(900);
+    if (number === realm.levels[1]) {
+      tellRealm(realm);
+      await read();
+    }
+    if (next) {
+      hero.classList.add("carrying");
+      if (story.realmOf(next) === realm) await walk(realm.road.slice(at(number), at(next) + 1));
+      else {
+        // Off one map and onto the next.
+        await walk(realm.road.slice(at(number)));
+        const ahead = stops[next - 1];
+        ahead.parentElement.append(hero);
+        ahead.closest(".realm").scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+        const land = story.realmOf(next);
+        await walk(land.road.slice(0, land.stops[0] + 1));
+      }
+      await pause(350);
+      if (!element("campaignScreen").hidden) tellScene(next);
+    }
+    hero.remove();
   }
 
   // Signed in, Funtico decides which levels are open and how many stars each has.
@@ -1072,6 +1245,7 @@
       // Kept here too, for the play page and the cosmetics.
       if (stars > (progress.stars[level] || 0)) progress.stars[level] = stars;
     }
+    paintMap();
     saveProgress();
     const total = campaign.levels.reduce((sum, item) => sum + item.stars, 0);
     element("campaignStars").textContent = `${total} / ${globalThis.ActionSim.LEVELS.length * 3} stars`;
@@ -1625,7 +1799,7 @@
       const { entries } = await explorerRequest(kind, {});
       if (request !== competitionRequest) return;
       status.textContent = kind === "tournaments"
-        ? entries.length ? "Each tournament has its own twist. Your best score counts." : "No tournaments are listed for this game."
+        ? entries.length ? "A new twist and arena every day, the same for everyone. Your best score counts." : "No tournaments are listed for this game."
         : entries.length ? "Top 10 · All-time best scores" : "No ranked scores are available yet.";
       for (const entry of entries) {
         const item = document.createElement("li");
@@ -1633,11 +1807,11 @@
         const detail = document.createElement("span");
         if (kind === "tournaments") {
           name.textContent = entry.name;
-          const twist = globalThis.ActionSim.DAILY[entry.twist];
+          const twist = globalThis.ActionSim.ruleInfo(entry.twist);
           const date = new Date((entry.open ? entry.end : entry.start) || NaN);
           detail.textContent = [
             Number.isNaN(date.getTime()) ? "" : `${entry.open ? "Ends" : "Starts"} ${dateFormat.format(date)}`,
-            entry.prize, twist ? `${twist.name}: ${twist.text}` : ""
+            entry.prize, twist ? `Today: ${twist.name}. ${twist.text}` : ""
           ].filter(Boolean).join(" · ");
           item.append(name, detail);
           if (entry.open && entry.method) item.append(tournamentButton(entry, status));
@@ -1875,6 +2049,7 @@
       goToLobby();
     });
     element("tutorialButton").addEventListener("click", () => helpDialog.showModal());
+    element("campaignStory").addEventListener("click", tellPrologue);
     element("speedButton").addEventListener("click", event => {
       const fast = event.currentTarget.getAttribute("aria-pressed") !== "true";
       event.currentTarget.setAttribute("aria-pressed", String(fast));
@@ -1955,6 +2130,7 @@
           // The end screen of a run can send the player straight to the Armory.
           const wantsArmory = location.hash.startsWith("#armory");
           const wantsCampaign = location.hash.startsWith("#campaign");
+          const marched = Number(/&march=(\d+)/.exec(location.hash)?.[1]) || 0;
           explorerReady = prepareExplorer().finally(() => {
             signedIn = platformReady;
             accessKnown = true;
@@ -1967,6 +2143,7 @@
           if (wantsArmory || wantsCampaign) {
             if (location.hash) history.replaceState(null, "", location.pathname + location.search);
             (wantsArmory ? openTalents : openCampaign)();
+            if (marched) void march(marched);
           }
         }, Math.max(0, MINIMUM_LOADING - (performance.now() - startedAt)));
       },

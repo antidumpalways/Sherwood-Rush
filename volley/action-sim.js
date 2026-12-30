@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 12;
+  const RULES = 13;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -176,11 +176,35 @@
     return DAILY_ORDER[hashSeed(`daily-rule:${date}`) % DAILY_ORDER.length];
   }
 
+  // One daily rule, or two played together ("swift+giants"). Unknown ids give no rule.
+  function ruleInfo(id) {
+    const parts = String(id ?? "").split("+").map(part => DAILY[part]);
+    if (!id || parts.some(part => !part)) return null;
+    if (parts.length === 1) return parts[0];
+    const rule = { name: parts.map(part => part.name).join(" + "), text: parts.map(part => part.text).join(" "), kinds: {} };
+    for (const part of parts) {
+      for (const key of ["hp", "speed", "score", "count"]) if (part[key]) rule[key] = (rule[key] ?? 1) * part[key];
+      if (part.early) rule.early = Math.max(rule.early ?? 0, part.early);
+      if (part.hearts) rule.hearts = Math.min(rule.hearts ?? part.hearts, part.hearts);
+      for (const [kind, weight] of Object.entries(part.kinds ?? {})) rule.kinds[kind] = Math.max(rule.kinds[kind] ?? 0, weight);
+    }
+    return rule;
+  }
+
+  // A tournament changes every day (UTC): a rule, and on about half the days a second one with it.
+  function tournamentRule(id, day) {
+    const first = hashSeed(`twist:${id}:${day}`) % DAILY_ORDER.length;
+    const other = hashSeed(`pair:${id}:${day}`);
+    if ((other >>> 7) % 2) return DAILY_ORDER[first];
+    const second = (first + 1 + (other >>> 11) % (DAILY_ORDER.length - 1)) % DAILY_ORDER.length;
+    return `${DAILY_ORDER[first]}+${DAILY_ORDER[second]}`;
+  }
+
   // options: tier (room tier id), rule (daily rule id), talents ({ id: level }, not in ranked runs),
   // endless (practice only: waves never stop, waveLimit 0), stage (campaign level number).
   function createGame(seed, { tier = null, rule = null, talents = {}, endless = false, place = "wall", stage = 0, opening = false } = {}) {
     const tierRule = TIERS[tier] ?? null;
-    const daily = DAILY[rule] ?? null;
+    const daily = ruleInfo(rule);
     const level = tierRule || daily ? null : LEVELS[stage - 1] ?? null;
     // Ranked runs (a room or the daily) and campaign levels are always at the Castle Wall.
     const ground = tierRule || daily || level ? PLACES.wall : PLACES[place] ?? PLACES.wall;
@@ -1086,6 +1110,6 @@
 
   globalThis.ActionSim = Object.freeze({
     RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
-    TRAP, createGame, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
+    TRAP, createGame, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, ruleInfo, tournamentRule, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();

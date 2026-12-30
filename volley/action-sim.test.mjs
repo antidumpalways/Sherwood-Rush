@@ -299,3 +299,17 @@ test('the shadows of Sir Guy give nothing and fall with him', () => {
   assert.equal(state.kills, 1);
   assert.ok(!state.enemies.some(enemy => enemy.kind === 'boss'));
 });
+
+test('aturan tournament ganti harian dan bisa digabung', () => {
+  const S = globalThis.ActionSim;
+  const days = Array.from({ length: 40 }, (_, i) => S.tournamentRule('cup', `2027-02-${i}`));
+  assert.ok(days.every(id => S.ruleInfo(id)));
+  assert.ok(days.some(id => id.includes('+')) && days.some(id => !id.includes('+')));
+  assert.ok(new Set(days).size > 6);
+  assert.equal(S.tournamentRule('cup', 'x'), S.tournamentRule('cup', 'x'));
+  const both = S.createGame('a', { rule: 'glass+giants' });
+  assert.equal(both.hero.hp, 3);
+  assert.equal(both.mods.hp, S.DAILY.giants.hp);
+  assert.equal(both.mods.score, S.DAILY.glass.score);
+  assert.equal(S.ruleInfo('giants+nothing'), null);
+});
