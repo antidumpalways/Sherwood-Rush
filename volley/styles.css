@@ -674,6 +674,13 @@ html, body { overscroll-behavior: none; touch-action: manipulation; }
 .panel-screen > .secondary-button:last-child { box-shadow: 0 0 0 100vmax #e6defc; clip-path: inset(-10px -100vmax -40px); }
 .panel-screen > .campaign-actions:last-child { padding: 8px 0; background: #e6defc; box-shadow: 0 0 0 100vmax #e6defc; clip-path: inset(0 -100vmax -40px); }
 
+/* With one realm on screen nothing scrolls under the way back, so it needs no band of its own. */
+#campaignScreen > .campaign-actions:last-child { background: none; box-shadow: none; clip-path: none; }
+/* A phone's map is too small for four names: only the battle waiting to be fought keeps its own. */
+@media (max-width: 520px) { #campaignScreen .realm-map li:not(:has(.level-card.next)) small { display: none; } }
+#realmTabs { display: flex; flex-wrap: nowrap; width: min(560px, 100%); max-width: none; gap: 6px; margin: 4px 0 10px; }
+#realmTabs .armory-tab { flex: 1 1 0; min-width: 0; padding: 7px 6px; font-size: clamp(.56rem, 2.4vw, .74rem); }
+#campaignScreen .realm[hidden] { display: none; }
 /* Tabbed screens start at the top, so the title and tabs stay put from one tab to the next. */
 .panel-screen:has(.armory-tabs) { justify-content: flex-start; scrollbar-gutter: stable; }
 

@@ -1081,10 +1081,37 @@
       block.append(head, map);
       return block;
     }));
+    element("realmTabs").replaceChildren(...story.REALMS.map((realm, index) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "armory-tab";
+      tab.setAttribute("role", "tab");
+      tab.textContent = realm.name.toUpperCase();
+      tab.addEventListener("click", () => showRealm(index));
+      return tab;
+    }));
     paintMap();
+    showRealm(frontRealm());
     showPanel("campaignScreen");
     (grid.querySelector(".level-card.next") ?? element("campaignTitle")).focus({ preventScroll: false });
     void explorerReady.then(showFunticoCampaign);
+  }
+
+  // One realm on screen at a time, so the whole map fits without scrolling.
+  function showRealm(open) {
+    const blocks = [...element("levelGrid").querySelectorAll(".realm")];
+    blocks.forEach((block, index) => { block.hidden = index !== open; });
+    [...element("realmTabs").children].forEach((tab, index) => {
+      tab.classList.toggle("on", index === open);
+      tab.setAttribute("aria-selected", String(index === open));
+    });
+  }
+
+  // The realm where the war stands now: the one with the next battle, or the last once all are won.
+  function frontRealm() {
+    const blocks = [...element("levelGrid").querySelectorAll(".realm")];
+    const next = blocks.findIndex(block => block.querySelector(".level-card.next"));
+    return next >= 0 ? next : blocks.length - 1;
   }
 
   // Flags on the battles that are won, a light on the next one, and each realm's line of the story.
@@ -1207,6 +1234,7 @@
       // The lobby behind the map stands still while he walks.
       arena.hold?.(true);
       stop.classList.add("pending");
+      showRealm(story.REALMS.indexOf(realm));
       stop.parentElement.append(hero.element);
       stop.closest(".realm").scrollIntoView({ block: "center" });
       hero.place(...coming[0]);
@@ -1232,6 +1260,7 @@
           // Off one map and onto the next.
           await hero.walk(realm.road.slice(at(number)));
           const ahead = stops[next - 1];
+          showRealm(story.REALMS.indexOf(land));
           ahead.parentElement.append(hero.element);
           ahead.closest(".realm").scrollIntoView({ block: "center", behavior: "smooth" });
           hero.place(...land.road[0]);
@@ -1267,6 +1296,7 @@
       if (stars > (progress.stars[level] || 0)) progress.stars[level] = stars;
     }
     paintMap();
+    showRealm(frontRealm());
     saveProgress();
     const total = campaign.levels.reduce((sum, item) => sum + item.stars, 0);
     element("campaignStars").textContent = `${total} / ${globalThis.ActionSim.LEVELS.length * 3} stars`;
