@@ -211,6 +211,17 @@
       else [0, .28].forEach(delay => tone(73, { length: .5, volume: .14, type: "sawtooth", delay, slide: 55 }));
     },
     clear: () => fanfare([7, 10, 12, 15], .09),
+    // The bow drawn by hand.
+    creak: () => tone(105, { length: .42, volume: .022, type: "sawtooth", slide: 190, attack: .08 }),
+    ready: () => tone(note(14, 262), { length: .09, volume: .03, type: "sine" }),
+    twang: strong => {
+      sample("launch", strong ? .82 : 1.3);
+      tone(strong ? 330 : 420, { length: strong ? .22 : .12, volume: strong ? .09 : .045, type: "triangle", slide: 85 });
+      if (strong) crackle(.09, .05, 2600);
+    },
+    bullseye: () => [17, 19, 22].forEach((step, index) => tone(note(step, 262), { length: .18, volume: .035, type: "sine", delay: index * .05 })),
+    thud: () => spaced("thud", 70) && (tone(140, { length: .16, volume: .13, type: "sine", slide: 55 }), crackle(.1, .07, 700)),
+    shatter: () => spaced("shatter", 80) && (sample("break", .7), crackle(.22, .12, 3200)),
     victory: () => ending("victory", () => fanfare([5, 7, 9, 10, 12, 15, 17], .13, .07)),
     defeat: () => ending("defeat", () => [7, 4, 2, 0].forEach((step, index) =>
       tone(note(step, 110), { length: .6, volume: .09, type: "sawtooth", delay: index * .2 })))

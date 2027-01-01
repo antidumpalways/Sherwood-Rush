@@ -332,7 +332,7 @@ test('an aimed arrow sets off a barrel, which hurts everyone close', () => {
   const state = quiet(S.createGame('barrel', { stage: 1 }));
   state.barrels = [{ id: 1, x: state.hero.x, y: 300 }];
   state.enemies = [foe(2, 'spear', state.hero.x + 60, 300, { frozen: 9999 })];
-  for (let i = 0; i < 120 && state.barrels.some(barrel => barrel.id === 1); i += 1) S.step(state, [0, 0, 900, 0, 0, 0]);
+  for (let i = 0; i < 120 && state.barrels.some(barrel => barrel.id === 1); i += 1) S.step(state, [0, 0, i % 40 < 30 ? 900 : -1, 0, 0, 0]);
   assert.ok(!state.barrels.some(barrel => barrel.id === 1));
   assert.ok(!state.enemies.some(enemy => enemy.id === 2));
 });

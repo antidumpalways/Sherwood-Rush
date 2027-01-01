@@ -101,6 +101,277 @@ function remember(entry) {
     // Nothing to keep it in.
   }
 }
+// Where the road through Sherwood runs, from the far end (0) down to the gate (1).
+const roadAt = t => Math.sin(t * Math.PI * 2.1) * .95 * (1 - t * .6);
+
+// The forest floor, painted once: mottled grass, a worn dirt road with side trails, pebbles and fallen leaves.
+function forestFloor(valley = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 560;
+  canvas.height = 800;
+  const paint = canvas.getContext("2d");
+  const between = (low, high) => low + Math.random() * (high - low);
+  const blob = (x, y, rx, ry, color, alpha) => {
+    paint.globalAlpha = alpha;
+    paint.fillStyle = color;
+    paint.beginPath();
+    paint.ellipse(x, y, rx, ry, between(0, 3), 0, Math.PI * 2);
+    paint.fill();
+  };
+  paint.fillStyle = valley ? "#7da344" : "#5b8a3b";
+  paint.fillRect(0, 0, 560, 800);
+  for (let i = 0; i < 420; i += 1) blob(between(0, 560), between(0, 800), between(10, 46), between(8, 30), (valley ? ["#6f973b", "#93b652", "#688f36", "#a4bd58"] : ["#4c7a32", "#6c9a42", "#456f2f", "#7aa449"])[i % 4], between(.18, .45));
+  const acrossAt = t => 280 + roadAt(t) * 80;
+  const road = (points, width, color, alpha) => {
+    paint.globalAlpha = alpha;
+    paint.strokeStyle = color;
+    paint.lineWidth = width;
+    paint.lineCap = paint.lineJoin = "round";
+    paint.beginPath();
+    points.forEach(([x, y], index) => index ? paint.lineTo(x, y) : paint.moveTo(x, y));
+    paint.stroke();
+  };
+  const main = Array.from({ length: 41 }, (_, i) => [acrossAt(i / 40), i * 20]);
+  const trails = [[[20, 120], [90, 210], [170, 270], [acrossAt(.44), 350]], [[545, 240], [470, 300], [400, 420], [acrossAt(.62), 500]]];
+  for (const points of [main, ...trails]) {
+    const wide = points === main ? 1 : .5;
+    road(points, 112 * wide, "#55712f", .5);
+    road(points, 92 * wide, valley ? "#a88d5c" : "#8a6f45", .95);
+    road(points, 70 * wide, valley ? "#c9ac74" : "#a98a58", .95);
+    road(points, 30 * wide, valley ? "#d8be88" : "#bb9d68", .7);
+  }
+  for (let i = 0; i < 900; i += 1) {
+    const t = Math.random();
+    blob(acrossAt(t) + between(-40, 40), t * 800, between(1, 4), between(1, 3), ["#6f5836", "#cdb384", "#8e8470"][i % 3], between(.35, .8));
+  }
+  for (let i = 0; i < 260; i += 1) blob(between(0, 560), between(0, 800), between(2, 5), between(1, 2.5), ["#c2813a", "#d8a744", "#8f5a2c"][i % 3], between(.4, .75));
+  paint.lineWidth = 2;
+  for (let i = 0; i < 1500; i += 1) {
+    const x = between(0, 560);
+    const y = between(0, 800);
+    if (Math.abs(x - acrossAt(y / 800)) < 52) continue;
+    paint.globalAlpha = between(.3, .7);
+    paint.strokeStyle = i % 2 ? "#8cb555" : "#3f6529";
+    paint.beginPath();
+    paint.moveTo(x, y);
+    paint.lineTo(x + between(-3, 3), y - between(4, 9));
+    paint.stroke();
+  }
+  // The trees shade the edges.
+  for (const [from, to] of valley ? [] : [[0, 110], [560, 450]]) {
+    const shade = paint.createLinearGradient(from, 0, to, 0);
+    shade.addColorStop(0, "rgba(14,36,12,.5)");
+    shade.addColorStop(1, "rgba(14,36,12,0)");
+    paint.globalAlpha = 1;
+    paint.fillStyle = shade;
+    paint.fillRect(Math.min(from, to), 0, 110, 800);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// Worn cobbles; `bare` leaves out the red road of the ward.
+function cobbleFloor(bare = false) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 560;
+  canvas.height = 800;
+  const paint = canvas.getContext("2d");
+  const between = (low, high) => low + Math.random() * (high - low);
+  paint.fillStyle = "#55505a";
+  paint.fillRect(0, 0, 560, 800);
+  for (let row = 0; row * 26 < 800; row += 1) {
+    for (let x = row % 2 ? -18 : 0; x < 560;) {
+      const wide = between(28, 46);
+      const road = !bare && Math.abs(x + wide / 2 - 280) < 54;
+      paint.fillStyle = road ? ["#8e3630", "#7d2f2a", "#9b423a"][Math.floor(between(0, 3))] : ["#8d8994", "#7e7a86", "#9a96a0", "#86808a"][Math.floor(between(0, 4))];
+      paint.beginPath();
+      paint.roundRect(x + 2, row * 26 + 2, wide - 4, 22, 8);
+      paint.fill();
+      paint.fillStyle = "rgba(255,255,255,.14)";
+      paint.fillRect(x + 7, row * 26 + 4, wide - 16, 3);
+      x += wide;
+    }
+  }
+  for (let i = 0; i < 1600; i += 1) {
+    paint.globalAlpha = between(.12, .4);
+    paint.fillStyle = i % 3 ? "#2f2a33" : "#b9b4bd";
+    paint.fillRect(between(0, 560), between(0, 800), between(1, 4), between(1, 4));
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// Ripples for the river; the picture slides along to make it run.
+function waterTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 512;
+  const paint = canvas.getContext("2d");
+  paint.fillStyle = "#3b7f9e";
+  paint.fillRect(0, 0, 128, 512);
+  for (let i = 0; i < 260; i += 1) {
+    paint.globalAlpha = .18 + Math.random() * .4;
+    paint.fillStyle = ["#2c6582", "#5aa3bd", "#a9dbe8"][i % 3];
+    paint.beginPath();
+    paint.ellipse(Math.random() * 128, Math.random() * 512, 4 + Math.random() * 14, 1 + Math.random() * 2.5, 0, 0, Math.PI * 2);
+    paint.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 3);
+  return texture;
+}
+
+// The tools the realms are built with: lit shapes, many at a time, grass in clumps and trees of leaf clumps.
+function sceneryKit(group) {
+  const thin = matchMedia("(pointer: coarse)").matches ? .5 : 1;
+  const any = list => list[Math.floor(Math.random() * list.length)];
+  const lit = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
+  const item = (x, y, z, sx, sy, sz, shade, rx = 0, ry = random(0, 6), rz = 0) => ({ at: [x, y, z], size: [sx, sy, sz], turn: [rx, ry, rz], shade });
+  const scatter = (geometry, material, items, shadows = true) => {
+    if (items.length) group.add(spread(geometry, material, items, shadows));
+  };
+  const blades = [];
+  const blooms = [];
+  const trunks = [];
+  const leaves = [];
+  const crown = (x, y, z, reach, count, tones) => {
+    for (let i = 0; i < count; i += 1) {
+      const u = random(-1, 1);
+      const angle = random(0, Math.PI * 2);
+      const ring = Math.sqrt(1 - u * u) * reach * random(.55, 1);
+      const size = reach * random(.28, .46);
+      leaves.push(item(x + Math.cos(angle) * ring, y + u * reach * .8, z + Math.sin(angle) * ring, size, size * .8, size, tones[u > .35 ? 2 : u > -.3 ? 1 : 0], random(0, 3), random(0, 6), random(0, 3)));
+    }
+  };
+  return {
+    thin, any, lit, item, scatter,
+    place(geometry, material, x, y, z) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    },
+    clump(x, z, tall, shades) {
+      const shade = any(shades);
+      for (let blade = 0; blade < 5; blade += 1) {
+        const height = tall * random(.6, 1.25);
+        blades.push(item(x + random(-.06, .06), height * .5, z + random(-.06, .06), .018, height, .018, shade, random(-.4, .4), random(0, 6), random(-.4, .4)));
+      }
+    },
+    bloom(x, z, shade) {
+      blooms.push(item(x, .09, z, .032, .022, .032, shade));
+    },
+    // Plants the grass and flowers gathered so far.
+    grow() {
+      scatter(new THREE.ConeGeometry(1, 1, 3), lit(0xffffff), blades, false);
+      scatter(new THREE.IcosahedronGeometry(1, 0), lit(0xffffff), blooms, false);
+    },
+    tree(x, z, size, tones) {
+      trunks.push(item(x, size * .55, z, size, size * 1.1, size, 0x553a22));
+      crown(x, size * 1.45, z, size * .72, Math.round(30 * (.4 + thin * .6)), tones);
+      crown(x + random(-.25, .25), size * 2, z + random(-.25, .25), size * .45, 10, tones);
+    },
+    leaf() {
+      scatter(new THREE.CylinderGeometry(.09, .15, 1, 8), lit(0xffffff), trunks);
+      scatter(roughStone(0), lit(0xffffff), leaves);
+    }
+  };
+}
+
+// A soft round glow, for sunlight on the ground.
+function glowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const paint = canvas.getContext("2d");
+  const fade = paint.createRadialGradient(64, 64, 4, 64, 64, 64);
+  fade.addColorStop(0, "rgba(255,255,255,1)");
+  fade.addColorStop(1, "rgba(255,255,255,0)");
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+// Many copies of one shape, each { at, size, turn, shade }, drawn in one go.
+function spread(geometry, material, items, shadows = true) {
+  const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+  const matrix = new THREE.Matrix4();
+  const turn = new THREE.Quaternion();
+  const angles = new THREE.Euler();
+  const color = new THREE.Color();
+  items.forEach((item, index) => {
+    matrix.compose(new THREE.Vector3(...item.at), turn.setFromEuler(angles.set(...item.turn)), new THREE.Vector3(...item.size));
+    mesh.setMatrixAt(index, matrix);
+    mesh.setColorAt(index, color.set(item.shade));
+  });
+  mesh.castShadow = shadows;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// A block with its corners knocked off and its faces a little uneven, like a cut stone or a sawn board.
+function hewnBlock() {
+  const geometry = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+  const points = geometry.attributes.position;
+  for (let i = 0; i < points.count; i += 1) {
+    const at = [points.getX(i), points.getY(i), points.getZ(i)];
+    const edges = at.filter(value => Math.abs(value) > .49).length;
+    const noise = Math.sin(at[0] * 12.9 + at[1] * 78.2 + at[2] * 37.7) * 43758.5;
+    const push = (edges > 2 ? .88 : edges > 1 ? .94 : 1) + (noise - Math.floor(noise) - .5) * .07;
+    points.setXYZ(i, ...at.map(value => value * push));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Ground that takes the light: the painted colour also raises and lowers the surface a little.
+const earthLook = map => new THREE.MeshLambertMaterial({ map, bumpMap: map, bumpScale: 2.4 });
+
+// Leaf litter and moss under the trees.
+function mossFloor() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const paint = canvas.getContext("2d");
+  paint.fillStyle = "#3d5f2a";
+  paint.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i += 1) {
+    paint.globalAlpha = .25 + Math.random() * .45;
+    paint.fillStyle = ["#2e4a20", "#527a33", "#6b5a32", "#4a6e2c", "#7d6b3a"][i % 5];
+    paint.beginPath();
+    paint.ellipse(Math.random() * 512, Math.random() * 512, 2 + Math.random() * (i % 11 ? 6 : 22), 2 + Math.random() * 5, Math.random() * 3, 0, Math.PI * 2);
+    paint.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// A lumpy ball of facets: a boulder, or a clump of leaves. Corners that meet move together.
+function roughStone(detail) {
+  const geometry = new THREE.IcosahedronGeometry(1, detail);
+  const points = geometry.attributes.position;
+  for (let i = 0; i < points.count; i += 1) {
+    const x = points.getX(i);
+    const y = points.getY(i);
+    const z = points.getZ(i);
+    const noise = Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5;
+    const push = .78 + (noise - Math.floor(noise)) * .44;
+    points.setXYZ(i, x * push, y * push, z * push);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+const streakLook = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+
+// Whether the run in front of the player is one with a bow drawn by hand.
+let bowRun = false;
 // A tapped aim holds this many ticks, then the archer aims on his own again.
 const TAP_AIM = 4 * 60;
 // How many ticks one upload carries; a longer backlog goes up in pieces.
@@ -170,7 +441,9 @@ class ActionArena extends Arena3D {
     if (globalThis.VolleyFestive?.on) this.decorate();
     // The camera stands a little further back, so the gates under the wall are in view.
     this.look.z = -3.7;
-    this.view.z = 4.9;
+    this.view.y = 10.1;
+    this.view.z = 5.7;
+    this.archer.root.scale.setScalar(1.14);
     this.newRun();
   }
 
@@ -185,7 +458,7 @@ class ActionArena extends Arena3D {
     const back = .3;
     const depth = back - front;
     const width = game.WIDTH / 60;
-    const stoneLook = toon({ map: stone("#a89a80") });
+    const stoneLook = new THREE.MeshLambertMaterial({ color: 0x6d6353 });
     const wall = inked(new THREE.Mesh(new THREE.BoxGeometry(width, WALL_H, depth), stoneLook), .03);
     wall.position.set(0, WALL_H / 2, front + depth / 2);
     wall.castShadow = wall.receiveShadow = true;
@@ -259,6 +532,7 @@ class ActionArena extends Arena3D {
     split.position.set(0, WALL_H * .46, front - .035);
     scene.add(doors, split);
     this.doors = doors;
+    this.layStones(front, back, width, PARAPET, gateways, radius);
     // A tower at each end, with the torches on top.
     const towerH = 1.75;
     this.torches.forEach((torch, index) => {
@@ -278,6 +552,113 @@ class ActionArena extends Arena3D {
       pole.position.set(x, towerH + .45, z);
       torch.light.position.set(x, towerH + 1.1, z);
     });
+  }
+
+  // Dressed stones one by one, planks on the walk and a palisade of logs behind the fort.
+  layStones(front, back, width, parapet, gateways, radius) {
+    const pick = list => list[Math.floor(Math.random() * list.length)];
+    const stones = [];
+    const planks = [];
+    const block = (x, y, z, w, h, d, shades = [0xb7a98c, 0xa89a7e, 0x9b8f76, 0xc2b597, 0x8f8772]) =>
+      stones.push({ at: [x, y, z], size: [w, h, d], turn: [0, random(-.02, .02), random(-.015, .015)], shade: pick(shades) });
+    // Courses of stone along a face, each row half a stone off the one below.
+    const course = (left, right, bottom, height, rows, z, thick, skip) => {
+      const tall = height / rows;
+      for (let row = 0; row < rows; row += 1) {
+        for (let x = left - (row % 2 ? .18 : 0); x < right;) {
+          const long = random(.28, .46);
+          const from = Math.max(left, x);
+          const to = Math.min(right, x + long);
+          x += long;
+          if (to - from < .08 || skip?.(from, to, bottom + row * tall)) continue;
+          block((from + to) / 2, bottom + tall * (row + .5), z + random(-.012, .012), to - from - .018, tall - .018, thick);
+        }
+      }
+    };
+    const top = WALL_H + parapet;
+    // The face of the wall behind the archer, left open around the three gates.
+    course(-width / 2, width / 2, 0, WALL_H, 5, back + .015, .07, (from, to, y) => y < WALL_H - .08 && gateways.some(x => to > x - radius - .09 && from < x + radius + .09));
+    for (const x of gateways) {
+      for (let i = 0; i <= 8; i += 1) {
+        const angle = Math.PI * i / 8;
+        stones.push({ at: [x + Math.cos(angle) * (radius + .06), WALL_H - radius - .06 + Math.sin(angle) * (radius + .06), back + .04], size: [.13, .1, .07], turn: [0, 0, angle + Math.PI / 2], shade: pick([0xd0c3a4, 0xbfb193]) });
+      }
+    }
+    // Both parapets, their capstones and the merlons.
+    course(-width / 2, width / 2, WALL_H, parapet, 4, back - .06, .15);
+    course(-width / 2, width / 2, WALL_H, parapet, 4, front + .07, .17);
+    for (let x = -width / 2; x < width / 2 - .1; x += .42) {
+      block(x + .21, top + .025, back - .06, .4, .06, .21, [0xcabd9e, 0xb9ac90]);
+      block(x + .21, top + .025, front + .07, .4, .06, .23, [0xcabd9e, 0xb9ac90]);
+    }
+    for (let x = -width / 2 + .25; x < width / 2; x += .58) {
+      block(x, top + .11, front + .07, .31, .12, .2);
+      block(x, top + .2, front + .07, .34, .06, .23, [0xcabd9e, 0xb9ac90]);
+    }
+    // The towers.
+    for (const side of [-1, 1]) {
+      const cx = side * (width / 2 + .32);
+      const cz = front + .4;
+      for (let row = 0; row < 11; row += 1) {
+        const y = .16 * row + .08;
+        for (let i = 0; i < 3; i += 1) {
+          const along = (i - 1) * .27 + (row % 2 ? .05 : -.05);
+          block(cx + along, y, cz + .4, .25, .14, .07);
+          block(cx + along, y, cz - .4, .25, .14, .07);
+          block(cx + .4, y, cz + along, .07, .14, .25);
+          block(cx - .4, y, cz + along, .07, .14, .25);
+        }
+      }
+      for (const [dx, dz] of [[-.27, -.27], [.27, -.27], [-.27, .27], [.27, .27], [0, -.33], [0, .33]]) block(cx + dx, 1.84, cz + dz, .23, .22, .23);
+    }
+    // The walk: boards worn to different browns, with their nail heads.
+    const deep = back - front - .3;
+    const middle = front + .15 + deep / 2;
+    const nails = [];
+    for (let x = -width / 2 + .175; x < width / 2; x += .35) {
+      planks.push({ at: [x, WALK - .012, middle], size: [.32, .035, deep], turn: [0, random(-.006, .006), 0], shade: pick([0x9a6631, 0x87562a, 0xa87238, 0x7a4d26]) });
+      for (const z of [middle - deep / 2 + .09, middle + deep / 2 - .09]) {
+        for (const dx of [-.09, .09]) nails.push({ at: [x + dx, WALK + .008, z], size: [.028, .014, .028], turn: [0, 0, 0], shade: 0x2d2620 });
+      }
+    }
+    // The palisade: logs of uneven height, sharpened, tied with two rails.
+    for (const part of this.fence ?? []) part.visible = false;
+    const barkShades = [0x7a5230, 0x6a4527, 0x8a5f37, 0x5f3e22];
+    const logs = [];
+    const tips = [];
+    for (let x = -width / 2 - 1.4; x <= width / 2 + 1.4; x += .19) {
+      const tall = random(.46, .68);
+      const shade = pick(barkShades);
+      const z = 1.12 + random(-.03, .03);
+      const lean = [random(-.05, .05), random(0, 6), random(-.05, .05)];
+      logs.push({ at: [x, tall / 2, z], size: [random(.085, .1), tall, random(.085, .1)], turn: lean, shade });
+      tips.push({ at: [x - lean[2] * tall / 2, tall + .065, z + lean[0] * tall / 2], size: [.09, .15, .09], turn: lean, shade: 0xc49a66 });
+    }
+    for (const y of [.14, .38]) logs.push({ at: [0, y, 1.02], size: [.035, width + 2.9, .035], turn: [0, 0, Math.PI / 2], shade: 0x54361d });
+    const lit = () => new THREE.MeshLambertMaterial({ flatShading: true });
+    this.scene.add(
+      spread(hewnBlock(), lit(), stones),
+      spread(hewnBlock(), lit(), planks),
+      spread(hewnBlock(), lit(), nails),
+      spread(new THREE.CylinderGeometry(1, 1.08, 1, 9), lit(), logs),
+      spread(new THREE.ConeGeometry(1, 1, 9), lit(), tips)
+    );
+    // The yard behind the fort: rough ground and tufts, as in the wood around it.
+    const yard = new THREE.Mesh(new THREE.PlaneGeometry(width + 9, 5), earthLook(mossFloor()));
+    yard.rotation.x = -Math.PI / 2;
+    yard.position.set(0, .012, back + 2.5);
+    yard.receiveShadow = true;
+    const blades = [];
+    for (let i = 0; i < 260; i += 1) {
+      const x = random(-width / 2 - 1.5, width / 2 + 1.5);
+      const z = i % 3 ? random(1.25, 2.8) : random(back + .12, .95);
+      const shade = pick([0x5f8a34, 0x739a3e, 0x4d7429]);
+      for (let blade = 0; blade < 4; blade += 1) {
+        const tall = random(.06, .14);
+        blades.push({ at: [x + random(-.06, .06), tall / 2, z + random(-.05, .05)], size: [.018, tall, .018], turn: [random(-.4, .4), random(0, 6), random(-.4, .4)], shade });
+      }
+    }
+    this.scene.add(yard, spread(new THREE.ConeGeometry(1, 1, 3), lit(), blades, false));
   }
 
   // Frozen Lake: a sheet of cracked ice over the field, snow banks along it and ice crystals.
@@ -408,97 +789,473 @@ class ActionArena extends Arena3D {
     const half = game.WIDTH / 120;
     const front = worldZ(game.GATE_Y);
     const top = worldZ(0);
-    const flat = (width, depth, material, x, z, y) => {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+    const map = realm === "castle" ? cobbleFloor() : forestFloor(realm === "river");
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, front - top), earthLook(map));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, .015, (front + top) / 2);
+    floor.receiveShadow = true;
+    group.add(floor);
+    if (realm === "forest") this.growForest(group, half, top, front);
+    else if (realm === "river") this.growRiver(group, half, top, front);
+    else this.growCastle(group, half, top, front);
+    this.openCrossing(group, realm, half);
+    this.scene.add(group);
+    this.placeGroup = group;
+  }
+
+  // A gate in each side of the field, with the way between them, for the people who cross.
+  openCrossing(group, realm, half) {
+    const lane = worldZ(370);
+    // Whatever was planted or built in the way is taken out again.
+    const blocks = (x, y, z) => Math.abs(x) > half - .35 && Math.abs(x) < half + 1.75 && Math.abs(z - lane) < .68 && y < 3;
+    const matrix = new THREE.Matrix4();
+    const at = new THREE.Vector3();
+    const gone = [];
+    group.traverse(child => {
+      if (child.isInstancedMesh) {
+        for (let i = 0; i < child.count; i += 1) {
+          child.getMatrixAt(i, matrix);
+          at.setFromMatrixPosition(matrix);
+          if (blocks(at.x, at.y, at.z)) child.setMatrixAt(i, matrix.makeScale(0, 0, 0).setPosition(at));
+        }
+      } else if (child.isMesh && child.position.y > .04 && blocks(child.position.x, child.position.y, child.position.z)) gone.push(child);
+    });
+    for (const mesh of gone) mesh.removeFromParent();
+    this.flames = this.flames.filter(flame => !gone.includes(flame.mesh));
+
+    const kit = sceneryKit(group);
+    const { item, any } = kit;
+    const stone = realm === "castle";
+    const timber = [0x8a5f37, 0x7a5230, 0x6a4527];
+    const masonry = [0x9d99a3, 0x8a8691, 0xaca8b0];
+    const round = [];
+    const square = [];
+    const tips = [];
+    const way = earthLook(stone ? cobbleFloor(true) : forestFloor(true));
+    for (const side of [-1, 1]) {
+      if (realm !== "river") {
+        const path = new THREE.Mesh(new THREE.PlaneGeometry(2.1, .82), way);
+        path.rotation.x = -Math.PI / 2;
+        path.position.set(side * (half + 1), .024, lane);
+        path.receiveShadow = true;
+        group.add(path);
+      } else {
+        // The water is crossed on a footbridge of planks with a rail on each side.
+        for (let x = half + .06; x < half + 1.62; x += .16) square.push(item(side * x, .055, lane + random(-.02, .02), .14, .05, .96, any(timber), 0, random(-.03, .03)));
+        for (const z of [lane - .52, lane + .52]) {
+          for (let x = half + .12; x < half + 1.62; x += .48) round.push(item(side * x, .22, z, .04, .42, .04, 0x5a3c22, 0, 0));
+          square.push(item(side * (half + .84), .4, z, 1.52, .05, .07, 0x8a5f37, 0, 0));
+        }
+      }
+      const x = side * (half + .16);
+      for (const z of [lane - .62, lane + .62]) {
+        if (stone) {
+          for (let row = 0; row < 6; row += 1) square.push(item(x, .11 + row * .21, z, .36, .2, .32, any(masonry), 0, random(-.03, .03)));
+          square.push(item(x, 1.34, z, .44, .1, .4, 0xc3bfc8, 0, 0));
+        } else {
+          round.push(item(x, .6, z, .14, 1.2, .14, any(timber), 0, 0));
+          tips.push(item(x, 1.31, z, .15, .22, .15, 0xc49a66, 0, 0));
+        }
+      }
+      square.push(item(x, 1.16, lane, .14, .14, 1.36, stone ? 0x77737f : 0x6a4527, 0, 0));
+      // The doors stand open, swung outwards.
+      for (const z of [lane - .46, lane + .46]) {
+        for (let board = 0; board < 3; board += 1) square.push(item(side * (half + .34 + board * .14), .45, z, .13, .82, .05, stone ? 0x54361d : any(timber), 0, 0));
+        square.push(item(side * (half + .48), .68, z, .44, .06, .075, 0x2d2a30, 0, 0));
+      }
+    }
+    kit.scatter(new THREE.CylinderGeometry(1, 1.08, 1, 9), kit.lit(0xffffff), round);
+    kit.scatter(hewnBlock(), kit.lit(0xffffff), square);
+    kit.scatter(new THREE.ConeGeometry(1, 1, 9), kit.lit(0xffffff), tips);
+  }
+
+  // The River Valley: water running down both sides, a stone bridge the raiders cross, cottages and willows.
+  growRiver(group, half, top, front) {
+    const kit = sceneryKit(group);
+    const { item, any } = kit;
+    const depth = front - top;
+    const thin = kit.thin;
+    const bank = earthLook(mossFloor());
+    const flat = (width, long, material, x, z, y) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, long), material);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, y, z);
       mesh.receiveShadow = true;
       group.add(mesh);
       return mesh;
     };
-    const solid = (geometry, material, x, y, z, edge = .03) => {
-      const mesh = inked(new THREE.Mesh(geometry, material), edge);
+    const ripples = waterTexture();
+    const water = new THREE.MeshLambertMaterial({ map: ripples, transparent: true, opacity: .96 });
+    this.waterMap = ripples;
+    for (const side of [-1, 1]) {
+      flat(1.15, depth + 8, water, side * (half + .82), (front + top) / 2 - 2.5, .02);
+      flat(7, depth + 9, bank, side * (half + 4.9), (front + top) / 2 - 3, .018);
+    }
+    // The river bends across the far end too, under the bridge.
+    flat(half * 2 + 3, 1.2, water, 0, top - .78, .021);
+    flat(half * 2 + 12, 5, bank, 0, top - 3.9, .016);
+
+    const stones = [];
+    const grays = [0xa49a86, 0x8d8576, 0xb6ab94, 0x7d766a];
+    const pebble = (x, z, size) => stones.push(item(x, size * .35, z, size, size * random(.55, .8), size * random(.8, 1.2), any(grays)));
+    for (const side of [-1, 1]) {
+      for (let z = top + .1; z < front - .1; z += random(.24, .36)) {
+        pebble(side * (half + random(.06, .18)), z, random(.1, .2));
+        if (Math.random() < .55) pebble(side * (half + random(1.35, 1.55)), z, random(.1, .22));
+      }
+      for (let i = 0; i < 5; i += 1) pebble(side * (half + random(.5, 1.15)), random(top, front), random(.09, .16));
+    }
+    for (let x = -half; x <= half; x += .3) {
+      if (Math.abs(x) < 1.15) continue;
+      pebble(x, top - .1, random(.12, .22));
+      pebble(x + .15, top - 1.45, random(.14, .26));
+    }
+    // The bridge: a deck of worn flags with a parapet of blocks on each side.
+    const masonry = [0xc0b294, 0xaea185, 0x9b9078, 0xcdc0a2];
+    const blocks = [];
+    for (let z = top - 1.55; z < top + .1; z += .23) {
+      for (let x = -.8; x < .81; x += .32) blocks.push(item(x + random(-.02, .02), .045, z, .3, .06, .21, any(masonry), 0, random(-.04, .04)));
+      for (const side of [-1, 1]) {
+        blocks.push(item(side * 1.02, .17, z, .2, .3, .22, any(masonry), 0, random(-.04, .04)));
+        blocks.push(item(side * 1.02, .345, z, .25, .07, .23, 0xd6caab, 0, 0));
+      }
+    }
+    for (const side of [-1, 1]) for (const z of [top - 1.6, top + .14]) {
+      blocks.push(item(side * 1.02, .27, z, .32, .54, .32, any(masonry), 0, 0));
+      blocks.push(item(side * 1.02, .58, z, .38, .09, .38, 0xd6caab, 0, 0));
+    }
+    kit.scatter(hewnBlock(), kit.lit(0xffffff), blocks);
+    kit.scatter(roughStone(1), kit.lit(0xffffff), stones);
+
+    // Grass on the meadow, reeds at the water.
+    for (let i = 0; i < 900 * thin; i += 1) {
+      const t = Math.random();
+      const x = random(-half + .05, half - .05);
+      if (Math.abs(x - roadAt(t)) < .72) continue;
+      kit.clump(x, top + t * depth, random(.05, .12), [0x86ad45, 0x9dbb52, 0x6f9a3a]);
+    }
+    for (let i = 0; i < 150 * thin; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      kit.clump(side * (half + (i % 4 < 2 ? random(.22, .34) : random(1.35, 1.62))), random(top, front), random(.24, .42), [0x6f8f3a, 0x8aa84a, 0xa59a4e]);
+    }
+    for (let i = 0; i < 500 * thin; i += 1) kit.clump((i % 2 ? 1 : -1) * (half + random(1.6, 3.6)), random(top - 2, front), random(.08, .18), [0x527a33, 0x6b9040]);
+    kit.grow();
+    for (let i = 0; i < 70; i += 1) {
+      const t = Math.random();
+      const x = random(-half + .2, half - .2);
+      if (Math.abs(x - roadAt(t)) < .8) continue;
+      kit.bloom(x, top + t * depth, any([0xf6efd8, 0xf2c94c, 0xe88aa0]));
+    }
+
+    // Timber cottages with thatch, and trees between and behind them.
+    const plaster = kit.lit(0xe2d3ae);
+    const beam = kit.lit(0x5a3c22);
+    const glass = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+    for (const side of [-1, 1]) {
+      for (let z = top + 1.1; z < front - .4; z += 2.3) {
+        const x = side * (half + 2.25);
+        kit.place(new THREE.BoxGeometry(.9, .62, 1), plaster, x, .31, z);
+        for (const dz of [-.5, 0, .5]) for (const dx of [-.46, .46]) kit.place(new THREE.BoxGeometry(.05, .64, .06), beam, x + dx, .32, z + dz);
+        const roof = kit.place(new THREE.ConeGeometry(.86, .62, 4), kit.lit(any([0xb08a45, 0xa0523a, 0x8f7438])), x, .93, z);
+        roof.rotation.y = Math.PI / 4;
+        roof.scale.z = 1.12;
+        kit.place(new THREE.BoxGeometry(.02, .18, .18), glass, x - side * .462, .36, z + .24);
+        kit.place(new THREE.BoxGeometry(.02, .36, .2), beam, x - side * .462, .18, z - .22);
+      }
+      for (let z = top - .2; z < front + .5; z += random(1.1, 1.6)) {
+        kit.tree(side * (half + random(3.2, 4.4)), z, random(.8, 1.2), [0x4d7a2c, 0x689338, 0x83a84a]);
+        if (Math.random() < .5) kit.tree(side * (half + random(1.8, 2.1)), z + .9, random(.45, .6), [0x5c8a34, 0x77a044, 0x97b85a]);
+      }
+    }
+    for (let x = -half - 1.6; x <= half + 1.6; x += .9) {
+      if (Math.abs(x) > 1.4) kit.tree(x, top - random(2.1, 2.7), random(.8, 1.1), [0x3f6f2a, 0x578538, 0x74a048]);
+      kit.tree(x + .3, top - random(3.8, 4.8), random(1, 1.4), [0x35602a, 0x4a7632, 0x618a3e]);
+    }
+    kit.leaf();
+    this.addMotes(group, half, top, front, 0xffffff);
+  }
+
+  // Nottingham: a cobbled ward inside high walls, round towers, the keep's gate, banners and braziers.
+  growCastle(group, half, top, front) {
+    const kit = sceneryKit(group);
+    const { item, any } = kit;
+    const depth = front - top;
+    const paving = earthLook(cobbleFloor(true));
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(9, depth + 9), paving);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(side * (half + 4.5), .013, (front + top) / 2 - 3);
+      strip.receiveShadow = true;
+      group.add(strip);
+    }
+    const grays = [0x9d99a3, 0x8a8691, 0xaca8b0, 0x77737f];
+    const blocks = [];
+    // A wall of courses from one point to another, with merlons on it.
+    const wall = (x0, z0, x1, z1, rows) => {
+      const long = Math.hypot(x1 - x0, z1 - z0);
+      const turn = -Math.atan2(z1 - z0, x1 - x0);
+      const at = far => [x0 + (x1 - x0) * far / long, z0 + (z1 - z0) * far / long];
+      for (let row = 0; row < rows; row += 1) {
+        for (let far = row % 2 ? .17 : 0; far < long; far += .36) {
+          const [x, z] = at(far);
+          blocks.push(item(x, .09 + row * .18, z, .34, .165, .34, any(grays), 0, turn + random(-.02, .02)));
+        }
+      }
+      for (let far = .2; far < long; far += .66) {
+        const [x, z] = at(far);
+        blocks.push(item(x, .09 + rows * .18 + .04, z, .3, .24, .38, any(grays), 0, turn));
+      }
+    };
+    for (const side of [-1, 1]) wall(side * (half + .22), top - .1, side * (half + .22), front - .15, 4);
+    for (const side of [-1, 1]) wall(side * (half + .22), top - .2, side * 1.15, top - .2, 6);
+
+    const stoneLook = kit.lit(0x96929c);
+    const roofLook = kit.lit(0x4a2f63);
+    const red = kit.lit(0xb3261e);
+    const gold = kit.lit(0xe8b93c);
+    const iron = kit.lit(0x2d2a30);
+    const dark = new THREE.MeshBasicMaterial({ color: 0x120c10 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+    const tower = (x, z, radius, height) => {
+      kit.place(new THREE.CylinderGeometry(radius, radius * 1.12, height, 12), stoneLook, x, height / 2, z);
+      for (let y = .28; y < height; y += .34) kit.place(new THREE.TorusGeometry(radius * (1.1 - y / height * .1), .016, 4, 16), iron, x, y, z).rotation.x = Math.PI / 2;
+      kit.place(new THREE.CylinderGeometry(radius * 1.18, radius * 1.18, .14, 12), stoneLook, x, height + .05, z);
+      kit.place(new THREE.ConeGeometry(radius * 1.28, radius * 1.9, 12), roofLook, x, height + .12 + radius * .95, z);
+      kit.place(new THREE.SphereGeometry(.06, 8, 6), gold, x, height + .14 + radius * 1.9, z);
+      kit.place(new THREE.BoxGeometry(.12, .24, .05), glow, x, height * .68, z + radius * 1.04);
+    };
+    for (const side of [-1, 1]) {
+      for (let z = top + .1; z < front - .6; z += 2.5) tower(side * (half + 1.05), z, .45, 1.8);
+      for (let z = top - .5; z < front; z += 2.1) tower(side * (half + 3.3), z, .62, random(2, 2.8));
+    }
+    // The gate of the keep, where the road comes from.
+    for (const side of [-1, 1]) tower(side * 1.2, top - .35, .42, 1.9);
+    kit.place(new THREE.BoxGeometry(1.7, .5, .4), stoneLook, 0, 1.45, top - .4);
+    for (let x = -.7; x <= .71; x += .35) blocks.push(item(x, 1.8, top - .4, .22, .2, .42, any(grays), 0, 0));
+    const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.2), dark);
+    mouth.position.set(0, .6, top - .5);
+    group.add(mouth);
+    for (let x = -.6; x <= .61; x += .24) kit.place(new THREE.BoxGeometry(.035, .36, .035), iron, x, 1.04, top - .38);
+    // The keep stands behind it.
+    kit.place(new THREE.BoxGeometry(3.6, 2.4, 1.2), stoneLook, 0, 1.2, top - 2.4);
+    for (const side of [-1, 1]) tower(side * 2.1, top - 2.2, .6, 3);
+    for (const x of [-1.1, 0, 1.1]) kit.place(new THREE.BoxGeometry(.2, .42, .05), glow, x, 1.7, top - 1.78);
+    kit.scatter(hewnBlock(), kit.lit(0xffffff), blocks);
+
+    // The Sheriff's colours along the walls, and braziers between them.
+    for (const side of [-1, 1]) {
+      for (let z = top + 1.3; z < front - .5; z += 2.5) {
+        kit.place(new THREE.BoxGeometry(.04, .58, .42), red, side * (half + .02), .48, z);
+        kit.place(new THREE.BoxGeometry(.05, .14, .14), gold, side * (half - .005), .52, z);
+        kit.place(new THREE.BoxGeometry(.07, .05, .5), iron, side * (half + .02), .8, z);
+      }
+      for (let z = top + .7; z < front - .4; z += 2.5) {
+        const x = side * (half + .1);
+        kit.place(new THREE.CylinderGeometry(.11, .06, .14, 8), iron, x, 1.0, z);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(.08, .22, 8), glow);
+        flame.position.set(x, 1.16, z);
+        group.add(flame);
+        this.flames.push({ mesh: flame, phase: random(0, 6) });
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), this.firelight ??= new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xff8a2a, transparent: true, opacity: .22, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(side * (half - .35), .03, z);
+        group.add(halo);
+      }
+    }
+    // Rubble from the siege, off the road, and weeds between the stones.
+    const rubble = [];
+    for (let i = 0; i < 90; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      const size = random(.03, i % 9 ? .08 : .15);
+      rubble.push(item(side * (half - random(.08, .5)), size * .4, random(top + .2, front - .2), size, size * .7, size, any(grays)));
+    }
+    kit.scatter(roughStone(0), kit.lit(0xffffff), rubble);
+    for (let i = 0; i < 160 * kit.thin; i += 1) {
+      const x = random(-half + .05, half - .05);
+      if (Math.abs(x) < .8) continue;
+      kit.clump(x, random(top, front), random(.03, .07), [0x6d7a46, 0x85844f]);
+    }
+    kit.grow();
+    this.addMotes(group, half, top, front, 0xffa040);
+  }
+
+  // Motes drifting up through the air: pollen, spray or embers.
+  addMotes(group, half, top, front, color) {
+    const motes = new Float32Array(70 * 3);
+    for (let i = 0; i < 70; i += 1) motes.set([random(-half - .4, half + .4), random(0, 3), random(top, front)], i * 3);
+    const cloud = new THREE.BufferGeometry();
+    cloud.setAttribute("position", new THREE.BufferAttribute(motes, 3));
+    this.embers = new THREE.Points(cloud, new THREE.PointsMaterial({ color, size: .05, transparent: true, opacity: .75, depthWrite: false }));
+    group.add(this.embers);
+  }
+
+  // Sherwood's own field: lit stone and bark, thousands of blades of grass and full trees that throw shadows.
+  growForest(group, half, top, front) {
+    const depth = front - top;
+    const lit = color => new THREE.MeshLambertMaterial({ color, flatShading: true });
+    // A phone grows fewer blades and leaves.
+    const thin = matchMedia("(pointer: coarse)").matches ? .5 : 1;
+    const place = (geometry, material, x, y, z) => {
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z);
+      mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
       return mesh;
     };
-    const floor = toon({ color: { forest: 0x4f7a3a, river: 0xb59a63, castle: 0x8d8a92 }[realm] });
-    flat(half * 2, front - top, floor, 0, (front + top) / 2, .015);
-    // The ground beyond the walls, in the realm's own colour.
-    const land = toon({ color: { forest: 0x2f5a2a, river: 0x6f9a48, castle: 0x56525c }[realm] });
-    for (const side of [-1, 1]) flat(4.5, front - top + 2, land, side * (half + 2.25), (front + top) / 2 - 1, .012);
+    // Many of one shape, each with its own place, size, turn and shade.
+    const scatter = (geometry, material, items, shadows = true) => {
+      const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+      const matrix = new THREE.Matrix4();
+      const turn = new THREE.Quaternion();
+      const color = new THREE.Color();
+      items.forEach(({ at, size, spin, shade }, index) => {
+        matrix.compose(at, turn.setFromEuler(spin), size);
+        mesh.setMatrixAt(index, matrix);
+        mesh.setColorAt(index, color.set(shade));
+      });
+      mesh.castShadow = shadows;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const any = list => list[Math.floor(Math.random() * list.length)];
+    const item = (x, y, z, sx, sy, sz, shade, rx = 0, ry = random(0, 6), rz = 0) =>
+      ({ at: new THREE.Vector3(x, y, z), size: new THREE.Vector3(sx, sy, sz), spin: new THREE.Euler(rx, ry, rz), shade });
 
-    if (realm === "forest") {
-      const patchy = toon({ color: 0x42682f });
-      for (let i = 0; i < 30; i += 1) {
-        const mark = new THREE.Mesh(new THREE.CircleGeometry(random(.12, .45), 8), patchy);
-        mark.rotation.x = -Math.PI / 2;
-        mark.position.set(random(-half + .5, half - .5), .019 + i * .0001, random(top + .5, front - .5));
-        group.add(mark);
-      }
-      const trunk = toon({ color: 0x6b4423 });
-      const leaves = [0x3f8a3a, 0x2f6e30, 0x5aa146].map(color => toon({ color }));
-      const cap = toon({ color: 0xd8402c });
-      const stalk = toon({ color: 0xf1e6cf });
-      for (const side of [-1, 1]) {
-        let row = 0;
-        for (let z = top + .3; z < front - .3; z += 1.05) {
-          const x = side * (half + random(.75, 1.7));
-          solid(new THREE.CylinderGeometry(.12, .17, .9, 7), trunk, x, .45, z);
-          solid(new THREE.SphereGeometry(random(.42, .62), 9, 7), leaves[row % 3], x, 1.25, z);
-          solid(new THREE.SphereGeometry(random(.24, .34), 8, 6), leaves[(row + 1) % 3], side * (half + .42), .2, z + .5);
-          if (row % 2) {
-            solid(new THREE.CylinderGeometry(.04, .05, .14, 6), stalk, side * (half + .25), .07, z + .15, .015);
-            solid(new THREE.SphereGeometry(.11, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), cap, side * (half + .25), .13, z + .15, .015);
-          }
-          row += 1;
-        }
-      }
-    } else if (realm === "river") {
-      const water = new THREE.MeshBasicMaterial({ color: 0x3f86b8 });
-      const foam = new THREE.MeshBasicMaterial({ color: 0xbfe4f5, transparent: true, opacity: .7, depthWrite: false });
-      const wall = toon({ color: 0xe8d3a6 });
-      const roofs = [0xc0492f, 0x8a5a2b].map(color => toon({ color }));
-      const hay = toon({ color: 0xe0b446 });
-      for (const side of [-1, 1]) {
-        flat(.75, front - top + 2, water, side * (half + .55), (front + top) / 2 - 1, .02);
-        for (let z = top + .4; z < front; z += .9) flat(random(.25, .45), .05, foam, side * (half + random(.4, .7)), z, .024);
-        let row = 0;
-        for (let z = top + .8; z < front - .5; z += 1.8) {
-          const x = side * (half + 1.45);
-          solid(new THREE.BoxGeometry(.85, .7, .95), wall, x, .35, z, .035);
-          const roof = solid(new THREE.ConeGeometry(.78, .55, 4), roofs[row % 2], x, .97, z, .035);
-          roof.rotation.y = Math.PI / 4;
-          solid(new THREE.CylinderGeometry(.22, .25, .3, 10), hay, side * (half + 1.2), .15, z + .9);
-          row += 1;
-        }
-      }
-    } else {
-      const joint = new THREE.MeshBasicMaterial({ color: 0x6d6a73 });
-      for (let z = top + .6; z < front; z += .6) flat(half * 2, .025, joint, 0, z, .019);
-      for (let x = -half + .7; x < half; x += .7) flat(.025, front - top, joint, x, (front + top) / 2, .02);
-      // The road to the keep, in the Sheriff's red.
-      flat(1.1, front - top, toon({ color: 0x8e2f2a }), 0, (front + top) / 2, .022);
-      const stone = toon({ color: 0xa7a3ad });
-      const roof = toon({ color: 0x4a2f63 });
-      const cloth = toon({ color: 0xb3261e });
-      const gold = toon({ color: 0xe8b93c });
-      for (const side of [-1, 1]) {
-        solid(new THREE.BoxGeometry(.3, .75, front - top), stone, side * (half + .3), .37, (front + top) / 2, .035);
-        for (let z = top + .5; z < front - .4; z += 2.3) {
-          solid(new THREE.CylinderGeometry(.42, .48, 1.7, 10), stone, side * (half + .85), .85, z, .04);
-          solid(new THREE.ConeGeometry(.55, .75, 10), roof, side * (half + .85), 2.07, z, .04);
-          solid(new THREE.BoxGeometry(.05, .75, .42), cloth, side * (half + .13), .72, z + 1.1, .02);
-          solid(new THREE.BoxGeometry(.06, .16, .16), gold, side * (half + .12), .78, z + 1.1, .015);
+    // The land around the field.
+    const land = earthLook(mossFloor());
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(9, depth + 9), land);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(side * (half + 4.5), .013, (front + top) / 2 - 3);
+      strip.receiveShadow = true;
+      group.add(strip);
+    }
+
+    // The edges the arrows bounce off: rough boulders and fallen logs.
+    const stones = [];
+    const mosses = [];
+    const boulder = (x, z, size) => {
+      const tall = random(.55, .85);
+      stones.push(item(x, size * tall * .7, z, size, size * tall, size * random(.8, 1.2), any([0x8d887b, 0x777367, 0x9b9585, 0x6c6a61])));
+      if (Math.random() < .55) mosses.push(item(x + random(-.05, .05), size * tall * 1.45, z, size * .6, size * .22, size * .6, any([0x55792f, 0x6b8f3a, 0x48682a])));
+    };
+    const bark = lit(0x5a3c22);
+    const heart = lit(0xb58a58);
+    for (const side of [-1, 1]) {
+      let z = top + .25;
+      for (let i = 0; z < front - .25; i += 1) {
+        if (i % 5 === 3) {
+          const log = place(new THREE.CylinderGeometry(.13, .17, 1.15, 11, 3), bark, side * (half + .16), .15, z + .48);
+          log.rotation.set(Math.PI / 2, 0, random(-.1, .1));
+          for (const end of [-1, 1]) place(new THREE.CylinderGeometry(.12, .12, .03, 11), heart, side * (half + .16), .15, z + .48 + end * .58).rotation.x = Math.PI / 2;
+          z += 1.25;
+        } else {
+          boulder(side * (half + random(.08, .24)), z, random(.18, .34));
+          if (Math.random() < .6) boulder(side * (half + random(-.02, .12)), z + .22, random(.07, .13));
+          z += random(.4, .55);
         }
       }
     }
-    this.scene.add(group);
-    this.placeGroup = group;
+    for (let x = -half; x <= half; x += .42) {
+      if (Math.abs(x) < 1.05) continue;
+      boulder(x + random(-.1, .1), top - .12, random(.18, .36));
+    }
+    for (const side of [-1, 1]) {
+      place(new THREE.CylinderGeometry(.1, .15, 1.1, 9), bark, side, .55, top - .15);
+      place(new THREE.ConeGeometry(.16, .2, 9), heart, side, 1.2, top - .15);
+    }
+    // Pebbles trodden into the road.
+    for (let i = 0; i < 260; i += 1) {
+      const t = Math.random();
+      const size = random(.014, .045);
+      stones.push(item(roadAt(t) + random(-.55, .55), .018, top + t * depth, size, size * .6, size, any([0x8b8371, 0xa69a80, 0x6f6756])));
+    }
+    scatter(roughStone(1), lit(0xffffff), stones);
+    scatter(roughStone(1), lit(0xffffff), mosses, false);
+
+    // Grass: short over the meadow, tall against the edges, none on the road.
+    const blades = [];
+    const clump = (x, z, tall, shades) => {
+      const shade = any(shades);
+      for (let blade = 0; blade < 5; blade += 1) {
+        const height = tall * random(.6, 1.25);
+        blades.push(item(x + random(-.06, .06), height * .5, z + random(-.06, .06), 1, height, 1, shade, random(-.4, .4), random(0, 6), random(-.4, .4)));
+      }
+    };
+    for (let i = 0; i < 1500 * thin && blades.length < 4200 * thin; i += 1) {
+      const t = Math.random();
+      const x = random(-half + .05, half - .05);
+      if (Math.abs(x - roadAt(t)) < .72) continue;
+      clump(x, top + t * depth, Math.abs(x) > half - .6 ? random(.14, .24) : random(.05, .11), [0x6f9c3c, 0x87ad48, 0x5a8533, 0x9bb754]);
+    }
+    for (let i = 0; i < 900 * thin; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      clump(side * (half + random(.35, 2.4)), random(top - 1, front), random(.12, .26), [0x4c7530, 0x618a39, 0x3c6127]);
+    }
+    scatter(new THREE.ConeGeometry(.018, 1, 3), lit(0xffffff), blades, false);
+    const blooms = [];
+    for (let i = 0; i < 60; i += 1) {
+      const t = Math.random();
+      const x = random(-half + .2, half - .2);
+      if (Math.abs(x - roadAt(t)) < .8) continue;
+      blooms.push(item(x, .09, top + t * depth, .032, .022, .032, any([0xf6efd8, 0xf2c94c, 0xd9634c, 0xc9b4f0])));
+    }
+    scatter(new THREE.IcosahedronGeometry(1, 0), lit(0xffffff), blooms, false);
+
+    // Trees and bushes made of many leaf clumps, so the light breaks over them.
+    const trunks = [];
+    const leaves = [];
+    const greens = [[0x2e5c28, 0x3c7030, 0x4a8236], [0x365f24, 0x4d7a2c, 0x689338], [0x23502c, 0x2f6336, 0x3f7a40]];
+    const crown = (x, y, z, reach, count, tones) => {
+      for (let i = 0; i < count; i += 1) {
+        const u = random(-1, 1);
+        const angle = random(0, Math.PI * 2);
+        const ring = Math.sqrt(1 - u * u) * reach * random(.55, 1);
+        const size = reach * random(.28, .46);
+        // Higher leaves catch more sun.
+        leaves.push(item(x + Math.cos(angle) * ring, y + u * reach * .8, z + Math.sin(angle) * ring, size, size * .8, size, tones[u > .35 ? 2 : u > -.3 ? 1 : 0], random(0, 3), random(0, 6), random(0, 3)));
+      }
+    };
+    const tree = (x, z, size) => {
+      const tones = any(greens);
+      trunks.push(item(x, size * .55, z, size, size * 1.1, size, 0x553a22));
+      crown(x, size * 1.45, z, size * .72, Math.round(34 * (.4 + thin * .6)), tones);
+      crown(x + random(-.25, .25), size * 2, z + random(-.25, .25), size * .45, 14, tones);
+    };
+    for (const side of [-1, 1]) {
+      for (let z = top - .3; z < front + .6; z += random(.85, 1.2)) {
+        tree(side * (half + random(1.05, 1.6)), z, random(.72, .98));
+        tree(side * (half + random(2.5, 4.2)), z + .5, random(.9, 1.4));
+        crown(side * (half + random(.55, .75)), .2, z + random(.2, .7), random(.22, .34), 12, any(greens));
+      }
+    }
+    for (let x = -half - 1.6; x <= half + 1.6; x += .85) {
+      if (Math.abs(x) > 1) tree(x, top - random(1, 1.5), random(.8, 1.1));
+      tree(x + .3, top - random(2.6, 3.6), random(1, 1.5));
+    }
+    scatter(new THREE.CylinderGeometry(.09, .15, 1, 8), lit(0xffffff), trunks);
+    scatter(roughStone(0), lit(0xffffff), leaves);
+
+    // Sunlight falling through the leaves.
+    const pool = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffe9a8, transparent: true, opacity: .14, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const [x, t, size] of [[-1.8, .16, 2.3], [1.4, .38, 1.9], [-.6, .62, 2.6], [2.2, .8, 1.7]]) {
+      const light = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 1.35), pool);
+      light.rotation.set(-Math.PI / 2, 0, -.5);
+      light.position.set(x, .03, top + t * depth);
+      group.add(light);
+    }
+    const motes = new Float32Array(70 * 3);
+    for (let i = 0; i < 70; i += 1) motes.set([random(-half - .4, half + .4), random(0, 3), random(top, front)], i * 3);
+    const cloud = new THREE.BufferGeometry();
+    cloud.setAttribute("position", new THREE.BufferAttribute(motes, 3));
+    this.embers = new THREE.Points(cloud, new THREE.PointsMaterial({ color: 0xffefb0, size: .05, transparent: true, opacity: .75, depthWrite: false }));
+    group.add(this.embers);
   }
 
   drawPlace(delta) {
     if (reducedMotion.matches) return;
+    if (this.waterMap) this.waterMap.offset.y += delta / 5200;
     for (const flame of this.flames ?? []) {
       const lick = Math.sin(this.clock / 90 + flame.phase) * .18 + Math.sin(this.clock / 47 + flame.phase * 2) * .1;
       flame.mesh.scale.set(1 - lick * .5, 1 + lick, 1 - lick * .5);
@@ -779,8 +1536,11 @@ class ActionArena extends Arena3D {
   buildPlace(place) {
     if (this.placeGroup) this.scene.remove(this.placeGroup);
     this.placeGroup = null;
+    for (const wall of this.fieldWalls ?? []) wall.visible = !["forest", "river", "castle"].includes(place);
+    for (const part of this.backdrop ?? []) part.visible = !["forest", "river", "castle"].includes(place);
     this.flames = [];
     this.embers = null;
+    this.waterMap = null;
     if (place === "frozen") return this.buildFrozen();
     if (place === "village") return this.buildVillage();
     if (["forest", "river", "castle"].includes(place)) return this.buildRealm(place);
@@ -860,6 +1620,14 @@ class ActionArena extends Arena3D {
         audio.music(this.act);
       }
       // A mouse only aims; the keyboard moves.
+      // With a bow drawn by hand the left button, or any finger away from the stick, holds the string.
+      const onStick = !this.stick && event.clientX < innerWidth * .5 && event.clientY > innerHeight * .5;
+      if (this.game?.bow && (event.pointerType === "mouse" ? event.button === 0 : !(fixed && onStick))) {
+        canvas.setPointerCapture?.(event.pointerId);
+        element("help").style.opacity = 0;
+        this.grabBow(event);
+        return;
+      }
       if (event.pointerType === "mouse") return;
       canvas.setPointerCapture?.(event.pointerId);
       element("help").style.opacity = 0;
@@ -873,6 +1641,11 @@ class ActionArena extends Arena3D {
       } else this.tap = touch;
     });
     canvas.addEventListener("pointermove", event => {
+      if (this.bow && event.pointerId === this.bow.id && !this.bow.mouse) {
+        // Sideways drag turns the aim: 0.4 degrees to the pixel.
+        this.bow.aim = Math.max(50, Math.min(1750, Math.round(this.bow.from - (event.clientX - this.bow.x) * 4)));
+        return;
+      }
       if (event.pointerType === "mouse") {
         this.cursor = this.groundPoint(event);
         return;
@@ -886,6 +1659,10 @@ class ActionArena extends Arena3D {
       push(event);
     });
     const release = event => {
+      if (this.bow?.id === event.pointerId) {
+        this.bow = null;
+        return;
+      }
       const own = this.stick?.id === event.pointerId;
       const touch = own ? this.stick : this.tap?.id === event.pointerId ? this.tap : null;
       if (!touch) return;
@@ -985,7 +1762,37 @@ class ActionArena extends Arena3D {
     return Math.max(50, Math.min(1750, tenths));
   }
 
+  // The start of a draw: a mouse points where it is, a finger starts on the nearest raider.
+  grabBow(event) {
+    const hero = this.game.hero;
+    const mouse = event.pointerType === "mouse";
+    if (mouse) this.cursor = this.groundPoint(event);
+    let near = null;
+    for (const enemy of this.game.enemies) {
+      if (enemy.y > 0 && (!near || enemy.y > near.y)) near = enemy;
+    }
+    const from = near ? this.aimTo(near) : 900;
+    this.bow = { id: event.pointerId, mouse, x: event.clientX, from, aim: from };
+  }
+
+  // The direction of the drawn bow, or -1 while the string is not held. A near miss leans onto the raider.
+  bowAim() {
+    if (!this.bow) return -1;
+    let aim = this.bow.mouse ? (this.cursor ? this.aimTo(this.cursor) : 900) : this.bow.aim;
+    let off = 40;
+    for (const enemy of this.game.enemies) {
+      if (enemy.y < 0) continue;
+      const toward = this.aimTo(enemy);
+      if (Math.abs(toward - aim) < off) {
+        off = Math.abs(toward - aim);
+        this.assisted = toward;
+      }
+    }
+    return off < 40 ? this.assisted : aim;
+  }
+
   aim() {
+    if (this.game.bow) return this.bowAim();
     if (this.cursor) return this.aimTo(this.cursor);
     return this.tapAim !== null && this.game.tick < this.tapUntil ? this.tapAim : -1;
   }
@@ -1046,6 +1853,10 @@ class ActionArena extends Arena3D {
     this.wornLooks = globalThis.VolleyCosmetics.colors(readProgress());
     this.dress(this.wornLooks);
     this.tapAim = null;
+    this.bow = null;
+    bowRun = Boolean(this.game.bow);
+    element("help").textContent = helpText();
+    this.showChain(0, 1);
     this.runKey = `run-${Date.now()}`;
     this.pendingTicks = 0;
     this.freeze = 0;
@@ -1270,9 +2081,67 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     audio.play("blocked");
   }
 
-  event_shoot() {
+  event_shoot({ drawn, perfect }) {
     this.recoil = 1;
-    audio.play("launch");
+    if (drawn === undefined || !this.game.bow) {
+      audio.play("launch");
+      return;
+    }
+    audio.play("twang", drawn);
+    if (!drawn) return;
+    const hero = this.game.hero;
+    this.shakeBy(perfect ? .2 : .12);
+    this.ring(worldX(hero.x), worldZ(hero.y), perfect ? 0xffd35c : 0xffffff, perfect ? 1.3 : .9);
+    if (perfect) {
+      audio.play("bullseye");
+      this.popup(hero.x, hero.y - 30, "PERFECT", "#ffd35c");
+    }
+  }
+
+  event_draw() {
+    audio.play("creak");
+  }
+
+  event_full_draw() {
+    audio.play("ready");
+  }
+
+  // A hit that counts: the world stops for a blink.
+  strike(enemy, color, size) {
+    this.freeze = Math.max(this.freeze, reducedMotion.matches ? 0 : 55);
+    this.shakeBy(.18);
+    this.ring(worldX(enemy.x), worldZ(enemy.y), color, size);
+    this.burst(worldX(enemy.x), worldZ(enemy.y), this.sparkLook, 10, { power: 1.1, height: .5, size: [.04, .09] });
+    audio.play("thud");
+  }
+
+  event_shatter({ enemy }) {
+    this.strike(enemy, 0xffe066, 1.4);
+    this.burst(worldX(enemy.x), worldZ(enemy.y) + .3, this.steelLook, 14, { power: 1.4, height: .8, size: [.05, .12] });
+    this.popup(enemy.x, enemy.y - 26, "SHIELD BROKEN", "#ffe066");
+    audio.play("shatter");
+  }
+
+  event_interrupt({ enemy }) {
+    this.strike(enemy, 0x7fe0ff, 1.5);
+    this.popup(enemy.x, enemy.y - 34, "STOPPED!", "#7fe0ff");
+  }
+
+  event_chain({ chain, scale, up }) {
+    this.showChain(chain, scale);
+    if (up) this.announce(`MARKSMAN x${scale}`, 330, { size: 18, color: "#ffd35c" });
+  }
+
+  // Hits in a row, shown under the top bar from the second one on.
+  showChain(chain, scale) {
+    let box = document.getElementById("chain");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "chain";
+      box.style.cssText = "position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 118px);transform:translateX(-50%);z-index:4;pointer-events:none;font:900 15px/1 system-ui,sans-serif;color:#ffd35c;text-shadow:0 2px 0 #3a1f0c,0 0 6px #3a1f0c;letter-spacing:.04em";
+      document.body.append(box);
+    }
+    box.textContent = chain > 1 ? `${chain} IN A ROW${scale > 1 ? ` · x${scale}` : ""}` : "";
   }
 
   event_hit({ enemy, amount, source, keen }) {
@@ -1283,6 +2152,10 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     }
     this.popup(enemy.x, enemy.y, keen ? `${amount}!` : `-${amount}`, keen ? "#ffd35c" : source === "burn" || source === "oil" ? "#ffb066" : source === "blast" ? "#ffe066" : "#ffffff");
     if (source === "arrow") audio.play("hit", 1);
+    if (this.game.bow && source === "arrow" && amount >= 3) {
+      if (view && enemy.kind !== "boss") view.shove = 1;
+      this.strike(enemy, 0xffffff, .9);
+    }
   }
 
   event_kill({ enemy, streak }) {
@@ -1897,6 +2770,17 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
           if (far < gap) { gap = far; near = enemy; }
         }
         const scared = Boolean(near);
+        // The moment they come through the gate, every raider close enough wheels round at them.
+        if (!data.seen && item.x > 4 && item.x < game.WIDTH - 4) {
+          data.seen = true;
+          const hunters = run.enemies.filter(enemy => enemy.kind !== "catapult" && enemy.y > 0 && Math.hypot(enemy.x - item.x, enemy.y - item.y) < 260);
+          for (const enemy of hunters) {
+            const hunter = this.enemyViews.get(enemy.id);
+            if (hunter) Object.assign(hunter, { preyAt: this.clock + 700, prey: view.position });
+            this.popup(enemy.x, enemy.y - 34, "!", "#ff5a3c");
+            this.burst(worldX(enemy.x), worldZ(enemy.y), this.dustLook ??= toon({ color: 0xcbb58a }), 8, { power: .6, height: .1, size: [.04, .09] });
+          }
+        }
         const stride = this.clock / (scared ? 55 : 95) + item.id;
         const way = item.vx > 0 ? Math.PI / 2 : -Math.PI / 2;
         // Half turned to us, so the face shows.
@@ -2253,6 +3137,11 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (view.drawn > .6 && drawing === 0) view.strike = 1;
       view.drawn = drawing;
       view.strike = Math.max(0, view.strike - delta / 260);
+      // Knocked back by a full draw: thrown off his stride, then he catches up.
+      if (view.shove) {
+        view.shove = Math.max(0, view.shove - delta / 260);
+        view.figure.position.z = -Math.sin(view.shove * Math.PI) * .34;
+      }
       poseSoldier(view, { gait: view.gait, walk: view.walk, moving: stepping, drawing, strike: view.strike, cast: view.cast, punch: view.punch, side: view.side, clock: this.clock, still });
       if (enemy.kind === "boss") this.poseBoss(view, enemy, drawing);
       this.moveKind(view, enemy, delta);
@@ -2406,7 +3295,17 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     const key = this.game.perks.fire ? "arrow-fire" : this.game.perks.pierce ? "arrow-pierce" : this.game.perks.power ? "arrow-gold" : "arrow";
     for (const arrow of this.game.arrows) {
       let mesh = this.arrowViews.get(arrow);
-      if (!mesh) this.arrowViews.set(arrow, mesh = this.makeArrow(key));
+      if (!mesh) {
+        this.arrowViews.set(arrow, mesh = this.makeArrow(key));
+        // A streak behind it: long and gold for a full draw.
+        const long = arrow.drawn ? 1.15 : .6;
+        const streak = new THREE.Mesh(new THREE.ConeGeometry(arrow.drawn ? .085 : .045, long, 8, 1, true),
+          arrow.drawn ? (this.goldStreak ??= streakLook(0xffc93c, .45)) : (this.paleStreak ??= streakLook(0xfff4d0, .22)));
+        streak.rotation.z = Math.PI / 2;
+        streak.position.x = -.22 - long / 2;
+        mesh.add(streak);
+        if (arrow.drawn) mesh.scale.setScalar(1.3);
+      }
       mesh.position.set(worldX(arrow.x + arrow.vx * blend), flight(arrow.y + arrow.vy * blend), worldZ(arrow.y + arrow.vy * blend));
       mesh.rotation.y = Math.atan2(-arrow.vy, arrow.vx);
       if (this.wornLooks?.trail && !reducedMotion.matches && Math.random() < .2) this.burst(worldX(arrow.x), worldZ(arrow.y), this.wornLooks.trailStyle === "snow" && Math.random() < .5 ? this.snowLook : this.wornLooks.trailStyle === "phoenix" && Math.random() < .5 ? this.goldLook : this.trailLook, this.wornLooks.trailStyle ? 2 : 1, { power: .15, height: .75, size: [.04, .08] });
@@ -2855,8 +3754,9 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       if (index % 3 !== drift) continue;
       const dot = this.dots[shown++];
       dot.visible = true;
-      dot.material = bounced ? this.afterLook : this.dotLook;
-      dot.material.opacity = hero.moving ? .3 : .7;
+      const full = this.game.bow && this.game.hero.draw >= game.fullDraw(this.game);
+      dot.material = full ? (this.fullLook ??= new THREE.MeshBasicMaterial({ color: 0xffd35c, transparent: true })) : bounced ? this.afterLook : this.dotLook;
+      dot.material.opacity = full ? 1 : hero.moving && !this.game.bow ? .3 : .7;
       dot.scale.setScalar(1);
       dot.position.set(worldX(x), lift(y) + .03, worldZ(y));
     }
@@ -2887,8 +3787,11 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     const { root, nocked } = this.archer;
     const still = reducedMotion.matches;
     this.recoil = Math.max(0, this.recoil - delta / 110);
-    const target = hero.moving ? 0 : 1 - this.recoil;
+    // Drawn by hand, the string follows the draw, moving or not.
+    const drawn = this.game.bow && hero.draw > 0;
+    const target = drawn ? Math.min(1, hero.draw / game.fullDraw(this.game)) : hero.moving ? 0 : this.game.bow && this.game.input[2] >= 0 ? 0 : 1 - this.recoil;
     this.pull += (target - this.pull) * Math.min(1, delta / 60);
+    this.drawRing(drawn ? hero.draw : 0, root.position);
     this.cheer = Math.max(0, this.cheer - delta);
     if (this.fall) this.fall = Math.min(1, this.fall + delta / 520);
     // The roll is over in the rules within a fifth of a second; it is shown a little longer, so it reads.
@@ -2899,7 +3802,7 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
     root.position.z += (worldZ(hero.y) - root.position.z) * Math.min(1, delta / 40);
     // Facing: where he runs, or the raider he shoots at.
     const [dx, dy] = this.game.input;
-    const facing = hero.moving ? Math.atan2(-dy, dx) : hero.aim;
+    const facing = hero.moving && !drawn ? Math.atan2(-dy, dx) : hero.aim;
     // Fire Rain is loosed at the sky: see drawRain.
     const sky = this.sky && this.clock - this.sky.at < 100 && !hero.moving ? this.sky : null;
     let turn = (sky ? sky.facing : facing - Math.PI / 2) - root.rotation.y;
@@ -2919,11 +3822,29 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
       this.legendRing.material.opacity = Math.max(0, 1 - age / 450);
     }
     // While reloading, the hand goes back to the quiver and no arrow is on the string.
-    nocked.visible = !hero.moving && this.playing && !hero.reload && !this.roll;
+    nocked.visible = (!hero.moving || drawn) && this.playing && !hero.reload && !this.roll;
     this.poseArcher({
       pull: this.pull, run: hero.moving && !this.roll ? this.run : null, reload: hero.reload > 0, roll: this.roll || 0,
       fall: this.fall, recoil: this.recoil, lean: sky ? -.95 * sky.amount : hero.moving ? .18 : 0, clock: this.clock, still
     });
+  }
+
+  // A ring at the archer's feet closes in as he draws: white, then gold while the shot is perfect.
+  drawRing(draw, at) {
+    if (!this.bowRing) {
+      this.bowRing = new THREE.Mesh(new THREE.RingGeometry(.5, .6, 48).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
+      this.scene.add(this.bowRing);
+    }
+    this.bowRing.visible = draw > 0;
+    if (!draw) return;
+    const { min } = game.BOW;
+    const full = game.fullDraw(this.game);
+    const perfect = full + game.BOW.perfect - game.BOW.full;
+    this.bowRing.position.set(at.x, WALK + .05, at.z);
+    this.bowRing.scale.setScalar(2 - Math.min(1, draw / full));
+    this.bowRing.material.color.set(draw < min ? 0x9aa3ad : draw < full ? 0xffffff : draw <= perfect ? 0xffd35c : 0xff9a3c);
+    this.bowRing.material.opacity = draw < full ? .6 : .95;
   }
 
   drawQuiver() {
@@ -3040,9 +3961,14 @@ ${item.name.toUpperCase()}`, 360, { size: 26, color: "#ffd35c", delay: 500 });
 }
 
 const arena = new ActionArena(element("arena"));
-const helpText = () => matchMedia("(pointer: coarse)").matches
+function helpText() {
+  return bowRun
+  ? matchMedia("(pointer: coarse)").matches ? "Stick to move · hold and drag on the right to aim, let go to loose"
+    : `Hold the mouse to draw, let go to loose · WASD to move · ${keyName(boundKeys.dodge)} to dodge`
+  : matchMedia("(pointer: coarse)").matches
   ? "Drag to move · tap to aim · DODGE through danger"
   : `WASD to move · mouse to aim · ${keyName(boundKeys.dodge)} to dodge`;
+}
 // The keys are written under the two buttons.
 function showKeys() {
   element("dashButton").dataset.key = keyName(boundKeys.dodge);

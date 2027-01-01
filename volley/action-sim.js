@@ -5,7 +5,7 @@
   "use strict";
 
   // Raise whenever a rule changes, so an outdated page cannot keep playing a server run.
-  const RULES = 16;
+  const RULES = 17;
   // Rerolls a run starts with. They are free and the same for everyone, so ranked runs stay fair.
   const REROLLS = 2;
   const WIDTH = 420;
@@ -21,6 +21,12 @@
   // The quiver reloads by itself when empty (ticks long). A press while the reload is between
   // `from` and `to` finishes it at once and charges the next shots with +1 damage. One try per reload.
   const QUIVER = { size: 16, ticks: 75, from: 34, to: 52, charged: 5 };
+  // Campaign levels let the archer draw by hand: hold to draw (ticks), let go to loose.
+  // Let go before `min` and nothing happens. A full draw hits harder, goes through one more raider,
+  // splits a shield and breaks off a raider's attack; letting go inside the perfect window adds damage.
+  // Villagers cross at this height, from one side gate to the other.
+  const CROSSING = 370;
+  const BOW = { min: 12, full: 30, perfect: 42, damage: 3, recover: 10, auto: 34, walk: 1.4, stagger: 36, resist: 480 };
   const WAVES = 15;
   const BOSS_EVERY = 5;
   const TICKS_PER_SECOND = 60;
@@ -120,7 +126,13 @@
   // uneven: irregular arrivals. formation: chance of a shield line. reinforce: chance of an extra group.
   // empowered: the share that is enchanted (tougher and faster). miniboss: an old enemy on a random wave.
   const LEVELS = [
-    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, reinforce: [.35, ["spear", "spear"]], barrels: .5, tip: "Stand still to shoot. Move to get out of the way." },
+    // Raiders come in squads with a breath between them; each wave has at most one kind to deal with first.
+    { name: "First Watch", waves: 3, foes: ["spear"], speed: .9, bolt: .6, barrels: .5, tip: "Hold to draw your bow, let go to loose. A full draw splits shields and stops bowmen.",
+      squads: [
+        [["spear", "spear", "spear"], ["spear", "spear", "spear"], ["spear", "spear", "spear"]],
+        [["spear", "spear", "spear"], ["shield", "shield", "shield"], ["spear", "spear", "spear"]],
+        [["spear", "spear", "spear"], ["bowman"], ["spear", "shield", "spear"], ["spear", "spear", "spear"]]
+      ] },
     { name: "Shield Wall", waves: 3, foes: ["spear", "shield"], hp: .8, sides: .25, uneven: true, barrels: .5, chest: .45, tip: "They come out of the trees. Shields turn arrows aside from the front." },
     { name: "Powder Cellar", waves: 4, foes: ["spear", "shield", "sapper"], kinds: { sapper: 1 }, hp: 1.15, reinforce: [.5, ["sapper", "spear", "spear"]], mission: "escort", fire: .6, barrels: .7, tip: "Sappers explode when they fall. Drop them inside a crowd." },
     { name: "The Sheriff", waves: 4, foes: ["spear", "shield", "sapper", "bowman"], boss: "warlord", hp: .6, speed: .9, bolt: .7, count: .75, reinforce: [.35, ["bowman", "spear"]], barrels: .4, chest: .4, climbers: .1, tip: "A red line warns of a shot. DODGE through it." },
@@ -244,14 +256,15 @@
       },
       hero: {
         x: WIDTH / 2, y: 560, hp: hearts, maxHp: hearts, cool: 0, moving: false, aim: Math.PI / 2, hurt: 0,
-        dash: 0, dashCool: 0, dashX: 0, dashY: 0, vx: 0, vy: 0,
+        dash: 0, dashCool: 0, dashX: 0, dashY: 0, vx: 0, vy: 0, draw: 0, recover: 0,
         arrows: QUIVER.size + owned("quiver") * 2, reload: 0, reloadTried: false, charged: 0
       },
       gate, gateMax: gate, wave: 0, waveTimer: 0, queue: [], enemies: [], arrows: [], bolts: [], marks: [], traps: [],
       xp: 0, level: 1, next: 7, offers: [], picks: 0, rerolls: REROLLS, rerolled: 0, perks: {}, combos: [], shots: 0, weapon: null, weaponCool: 0, zones: [],
       score: 0, kills: 0, streak: 0, streakTimer: 0, nextId: 1, inputs: [], input: [0, 0, -1, 0, 0, 0],
       barrels: [], chest: null, villagers: [], cart: level?.mission === "supplies" ? { x: WIDTH / 2, y: 380, hp: 8, max: 8 } : null,
-      fires: [], lane: null, ice: Boolean(level?.ice ?? ground.ice), spree: 0, lastKill: -99
+      fires: [], lane: null, ice: Boolean(level?.ice ?? ground.ice), spree: 0, lastKill: -99,
+      bow: Boolean(level), chain: 0
     };
     startWave(state, []);
     // Perks chosen before the first raider arrives: the opening pick, and one more with Veteran.
@@ -298,12 +311,51 @@
       queue.push({ kind, delay: Math.round(30 + random(state) * Math.max(30, 110 - wave * 5)) });
     }
     const level = LEVELS[state.stage - 1];
-    if (level) shapeWave(state, level, queue);
+    if (level?.squads) squadWave(state, level.squads[wave - 1], queue);
+    else if (level) {
+      shapeWave(state, level, queue);
+      groupWave(state, queue);
+    }
     dressWave(state, level ?? openPlan(wave), queue, events);
     state.queue = queue;
     state.waveTimer = 0;
     state.traps = [];
     events.push({ type: "wave", wave, boss: queue[0]?.kind === "boss" ? BOSS_NAMES[queue[0].variant] : null });
+  }
+
+  // Replaces the drip of raiders with squads. The order of the middle squads changes from run to run.
+  function squadWave(state, squads, queue) {
+    queue.length = 0;
+    const rest = squads.slice(1);
+    for (let index = rest.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(random(state) * (index + 1));
+      [rest[index], rest[other]] = [rest[other], rest[index]];
+    }
+    [squads[0], ...rest].forEach((squad, group) => {
+      const middle = 90 + Math.floor(random(state) * (WIDTH - 180));
+      squad.forEach((kind, index) => queue.push({
+        kind, x: middle + (index - (squad.length - 1) / 2) * 44, delay: index ? 12 : group ? 220 : 60, squad: group
+      }));
+    });
+  }
+
+  // Gathers the drip of raiders into squads of three, keeping about the same time for the whole wave.
+  function groupWave(state, queue) {
+    const loose = order => order.kind !== "boss" && order.x === undefined;
+    for (let at = 0; at < queue.length; at += 1) {
+      if (!loose(queue[at])) continue;
+      let size = 1;
+      while (size < 3 && queue[at + size] && loose(queue[at + size])) size += 1;
+      const squad = queue.slice(at, at + size);
+      const time = squad.reduce((sum, order) => sum + order.delay, 0);
+      const middle = 90 + Math.floor(random(state) * (WIDTH - 180));
+      squad.forEach((order, index) => {
+        order.x = middle + (index - (size - 1) / 2) * 44;
+        order.delay = index ? 12 : Math.max(30, time - 12 * (size - 1));
+        order.squad = at;
+      });
+      at += size - 1;
+    }
   }
 
   // A campaign level's own turns. Everything is drawn from the run's seed, so a run still replays exactly.
@@ -377,7 +429,7 @@
     if (plan.mission === "escort") {
       for (let index = 0; index < 2; index += 1) {
         const side = random(state) < .5 ? -1 : 1;
-        state.villagers.push({ id: state.nextId++, x: side < 0 ? -20 - index * 60 : WIDTH + 20 + index * 60, y: between(230, 420), vx: -side * .65 });
+        state.villagers.push({ id: state.nextId++, x: side < 0 ? -20 - index * 60 : WIDTH + 20 + index * 60, y: between(CROSSING - 12, CROSSING + 12), vx: -side * .65 });
       }
       events.push({ type: "field", what: "villagers" });
     }
@@ -472,7 +524,7 @@
       // Bowmen stop at a range of their own to shoot; runners stop to pick a target, then charge.
       stopAt: order.kind === "bowman" ? 120 + random(state) * 140 : order.kind === "boss" ? 145
         : order.kind === "runner" ? 160 + random(state) * 120 : null,
-      attack: 0, charge: null, windup: 0, empowered: order.empowered === true,
+      attack: 0, charge: null, windup: 0, stagger: 0, resist: 0, empowered: order.empowered === true,
       locked: order.locked === true, target: order.target === true, climbing: false, climbTime: 0, swing: 0
     };
     state.enemies.push(enemy);
@@ -534,9 +586,100 @@
     if (hero.reload > QUIVER.ticks) finishReload(state, false, events);
   }
 
+  // Ticks to a full draw: Quick Draw and a steady arm shorten it.
+  function fullDraw(state) {
+    return Math.max(BOW.min + 4, Math.round(BOW.full / ((1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .08))));
+  }
+
+  // Arrow Storm: every 6th shot (5th at level 2) adds a wide fan.
+  function loosedShot(state, events) {
+    const hero = state.hero;
+    hero.arrows -= 1;
+    if (hero.arrows <= 0) startReload(state, events);
+    state.shots += 1;
+    const storm = perk(state, "storm");
+    if (!storm || state.shots % (7 - storm) !== 0) return;
+    for (const turn of [-.5, -.25, 0, .25, .5]) shootArrow(state, hero.x, hero.y - 10, hero.aim + turn, combo(state, "deadeye") ? { keen: true } : {});
+    events.push({ type: "storm" });
+  }
+
+  // Drawing the bow by hand. `released` is the direction held on the tick before it was let go.
+  function drawBow(state, held, released, events) {
+    const hero = state.hero;
+    if (hero.recover > 0) hero.recover -= 1;
+    if (hero.dash > 0 || hero.reload > 0) {
+      hero.draw = 0;
+      return;
+    }
+    if (held >= 0) {
+      if (hero.recover > 0) return;
+      hero.draw += 1;
+      hero.aim = held * Math.PI / 1800;
+      if (hero.draw === 1) events.push({ type: "draw" });
+      if (hero.draw === fullDraw(state)) events.push({ type: "full-draw" });
+      return;
+    }
+    const draw = hero.draw;
+    hero.draw = 0;
+    // Putting the bow down does not bring an instant shot of his own.
+    if (draw) hero.cool = BOW.auto;
+    if (draw < BOW.min || released < 0) return;
+    const full = draw >= fullDraw(state);
+    const perfect = full && draw <= fullDraw(state) + BOW.perfect - BOW.full;
+    hero.aim = released * Math.PI / 1800;
+    const arrows = 1 + perk(state, "multi");
+    const charged = hero.charged > 0 ? 1 : 0;
+    hero.charged -= charged;
+    for (let index = 0; index < arrows; index += 1) {
+      const spread = (index - Math.floor((arrows - 1) / 2)) * .14;
+      shootArrow(state, hero.x, hero.y - 10, hero.aim + spread, {
+        aimed: true, drawn: full, perfect, lead: spread === 0, bonus: (full ? BOW.damage - 1 : 0) + (perfect ? 1 : 0) + charged,
+        pierce: perk(state, "pierce") + (full ? 1 : 0)
+      });
+    }
+    loosedShot(state, events);
+    hero.recover = BOW.recover;
+    events.push({ type: "shoot", angle: hero.aim, count: arrows, drawn: full, perfect });
+  }
+
+  // Accuracy: only the arrow loosed by hand straight at the aim counts. Hits in a row raise the score of aimed kills.
+  function chainScale(state) {
+    return Math.min(3, 1 + Math.floor(state.chain / 4) * .5);
+  }
+
+  function countShot(state, arrow, landed, events) {
+    if (!arrow.lead || arrow.counted) return;
+    arrow.counted = true;
+    const before = chainScale(state);
+    if (!landed && state.chain === 0) return;
+    state.chain = landed ? state.chain + 1 : 0;
+    events.push({ type: "chain", chain: state.chain, scale: chainScale(state), up: chainScale(state) > before });
+  }
+
+  // A full draw breaks off what a raider was about to do. A boss shrugs it off for a while after.
+  function interrupt(state, enemy, events) {
+    const winding = (enemy.kind === "runner" && enemy.windup > 0 && !enemy.charge)
+      || (enemy.kind === "climber" && enemy.swing > 0)
+      || (enemy.kind === "catapult" && enemy.cool <= 40)
+      || ((enemy.kind === "bowman" || enemy.kind === "boss") && enemy.cool <= 45 && enemy.y > 0);
+    if (!winding || enemy.resist > 0) return;
+    if (enemy.kind === "boss") {
+      enemy.cool += 90;
+      enemy.resist = BOW.resist;
+    } else {
+      enemy.windup = 0;
+      enemy.swing = 0;
+      enemy.cool = enemy.kind === "catapult" ? 210 : 150;
+      enemy.stagger = BOW.stagger;
+    }
+    events.push({ type: "interrupt", enemy });
+  }
+
   function heroShoots(state, events) {
     const hero = state.hero;
     if (hero.cool > 0) hero.cool -= 1;
+    // While the bow is in hand the archer does not shoot on his own.
+    if (state.bow && (hero.draw > 0 || state.input[2] >= 0)) return;
     if (hero.cool > 0 || hero.dash > 0 || hero.reload > 0) return;
     const onTheMove = hero.moving && !perk(state, "ranger");
     if (onTheMove) return;
@@ -545,6 +688,8 @@
     // A chosen direction wins; without one the archer picks the nearest raider.
     const aim = state.input[2];
     hero.aim = aim >= 0 ? aim * Math.PI / 1800 : Math.atan2(hero.y - target.y, target.x - hero.x);
+    // Left alone, the archer shoots slowly: drawing by hand is where the damage is.
+    const pause = state.bow ? BOW.auto : 23;
     const arrows = 1 + perk(state, "multi");
     const charged = hero.charged > 0;
     if (charged) hero.charged -= 1;
@@ -553,18 +698,10 @@
       const spread = (index - Math.floor((arrows - 1) / 2)) * .14;
       shootArrow(state, hero.x, hero.y - 10, hero.aim + spread, charged ? { bonus: 1 } : {});
     }
-    hero.arrows -= 1;
-    if (hero.arrows <= 0) startReload(state, events);
-    state.shots += 1;
-    // Arrow Storm: every 6th shot (5th at level 2) adds a wide fan.
-    const storm = perk(state, "storm");
-    if (storm && state.shots % (7 - storm) === 0) {
-      for (const turn of [-.5, -.25, 0, .25, .5]) shootArrow(state, hero.x, hero.y - 10, hero.aim + turn, combo(state, "deadeye") ? { keen: true } : {});
-      events.push({ type: "storm" });
-    }
+    loosedShot(state, events);
     const rate = (1 + perk(state, "rapid") * .25) * (1 + state.talents.steady * .08);
     const moving = hero.moving && !combo(state, "wind") ? 2 : 1;
-    hero.cool = Math.round(23 / rate * moving);
+    hero.cool = Math.round(pause / rate * moving);
     events.push({ type: "shoot", angle: hero.aim, count: arrows });
   }
 
@@ -595,7 +732,9 @@
     state.streak += 1;
     state.streakTimer = 90;
     const kind = KINDS[enemy.kind];
-    state.score += Math.round(10 * kind.xp * Math.min(5, 1 + Math.floor(state.streak / 5)) * state.mods.score);
+    // A kill by hand is worth twice as much, and more with every hit in a row.
+    const skill = arrow?.aimed ? 2 * chainScale(state) : 1;
+    state.score += Math.round(10 * kind.xp * Math.min(5, 1 + Math.floor(state.streak / 5)) * skill * state.mods.score);
     events.push({ type: "kill", enemy, streak: state.streak, source });
     state.spree = state.tick - state.lastKill <= 12 ? state.spree + 1 : 1;
     state.lastKill = state.tick;
@@ -740,7 +879,8 @@
       if ((barrel.x - arrow.x) ** 2 + (barrel.y - arrow.y) ** 2 > (14 + ARROW.radius) ** 2) continue;
       // Aimed arrows always set it off. The archer's own aim waits until there is a crowd to catch.
       const crowd = state.enemies.filter(enemy => (enemy.x - barrel.x) ** 2 + (enemy.y - barrel.y) ** 2 < (80 + enemy.radius) ** 2).length;
-      if (state.input[2] < 0 && crowd < 2) continue;
+      if (!arrow.aimed && state.input[2] < 0 && crowd < 2) continue;
+      countShot(state, arrow, true, events);
       state.barrels.splice(state.barrels.indexOf(barrel), 1);
       arrow.life = 0;
       blast(state, barrel.x, barrel.y, 85, 5 + Math.floor(state.wave / 2), events, true);
@@ -754,11 +894,18 @@
       const guarded = (enemy.kind === "shield" || (enemy.variant === "warden" && !(enemy.open > 0))) && arrow.vy < 0 && Math.abs(arrow.vx) < -arrow.vy * .9;
       // Shoulder to shoulder, not even a piercing arrow gets through until the line breaks up.
       const wall = guarded && enemy.locked && enemy.y < 360 && state.enemies.filter(other => other.locked).length >= 3;
-      if (guarded && (!arrow.pierce || wall)) {
+      if (guarded && !arrow.drawn && (!arrow.pierce || wall)) {
+        countShot(state, arrow, false, events);
         arrow.vy = -arrow.vy;
         events.push({ type: "blocked", enemy });
         return;
       }
+      if (guarded && arrow.drawn) {
+        enemy.locked = false;
+        events.push({ type: "shatter", enemy });
+      }
+      countShot(state, arrow, true, events);
+      if (arrow.drawn) interrupt(state, enemy, events);
       const damage = (1 + perk(state, "power") + arrow.bonus) * (arrow.keen ? 2 : 1);
       hurt(state, enemy, damage, "arrow", events, arrow);
       if (arrow.pierce > 0) {
@@ -907,6 +1054,12 @@
     if (state.lane && enemy.kind !== "boss") {
       const inside = Math.max(state.lane[0], Math.min(state.lane[1], enemy.x));
       enemy.x += Math.sign(inside - enemy.x) * Math.min(2, Math.abs(inside - enemy.x));
+    }
+    if (enemy.resist > 0) enemy.resist -= 1;
+    // Knocked out of its stride by a drawn arrow.
+    if (enemy.stagger > 0) {
+      enemy.stagger -= 1;
+      return;
     }
     if (enemy.slow > 0) enemy.slow -= 1;
     if (enemy.open > 0) enemy.open -= 1;
@@ -1166,6 +1319,8 @@
     const reloading = reload === 1 && state.input[5] !== 1;
     const pressed = dash === 1 && state.input[3] !== 1;
     const fired = fire === 1 && state.input[4] !== 1;
+    // The direction held until now: letting go of the bow shoots that way.
+    const released = state.input[2];
     if (dx !== state.input[0] || dy !== state.input[1] || aim !== state.input[2] || dash !== state.input[3] || fire !== state.input[4] || reload !== state.input[5]) {
       state.input = [dx, dy, aim, dash, fire, reload];
       state.inputs.push([state.tick, dx, dy, aim, dash, fire, reload]);
@@ -1199,16 +1354,22 @@
       hero.x += hero.vx;
       hero.y += hero.vy;
     } else if (hero.moving) {
-      hero.x += dx / length * HERO.speed;
-      hero.y += dy / length * HERO.speed;
+      const pace = hero.draw > 0 ? BOW.walk : HERO.speed;
+      hero.x += dx / length * pace;
+      hero.y += dy / length * pace;
     }
     hero.x = Math.max(HERO.radius, Math.min(WIDTH - HERO.radius, hero.x));
     hero.y = Math.max(HERO.top, Math.min(HERO.bottom, hero.y));
     if (hero.hurt > 0) hero.hurt -= 1;
     tickReload(state, reloading, events);
+    if (state.bow) drawBow(state, aim, released, events);
     heroShoots(state, events);
 
-    for (const arrow of [...state.arrows]) moveArrow(state, arrow, events);
+    for (const arrow of [...state.arrows]) {
+      moveArrow(state, arrow, events);
+      // A hand-loosed arrow that ends without touching anything breaks the chain.
+      if (arrow.life <= 0) countShot(state, arrow, false, events);
+    }
     state.arrows = state.arrows.filter(arrow => arrow.life > 0);
     for (const enemy of [...state.enemies]) {
       if (state.enemies.includes(enemy)) enemyActs(state, enemy, events);
@@ -1268,6 +1429,8 @@
     // Raiders still to come walk in one by one.
     state.waveTimer += 1;
     if (state.queue.length) {
+      // With the field clear the next squad does not keep the archer waiting.
+      if (state.queue[0].squad > 0 && !state.enemies.length) state.queue[0].delay = Math.min(state.queue[0].delay, 45);
       state.queue[0].delay -= 1;
       if (state.queue[0].delay <= 0) spawn(state, state.queue.shift(), events);
     } else if (!state.enemies.length || state.waveTimer > TICKS_PER_SECOND * (LEVELS[state.stage - 1]?.overlap ?? 40)) {
@@ -1372,7 +1535,7 @@
   }
 
   globalThis.ActionSim = Object.freeze({
-    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, WEAPONS, PLACES, KINDS, PERKS, MISSIONS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
-    TRAP, createGame, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, ruleInfo, tournamentRule, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
+    RULES, WIDTH, HEIGHT, GATE_Y, HERO, GATE_HP, WAVES, DASH, QUIVER, BOW, WEAPONS, PLACES, KINDS, PERKS, MISSIONS, COMBOS, TIERS, DAILY, TALENTS, LEVELS, BOSS_NAMES,
+    TRAP, createGame, fullDraw, step, choose, reroll, canReroll, drawing, nextAttack, replay, nextChunk, dailyRuleFor, ruleInfo, tournamentRule, coinsFor, dashCooldown, weaponCooldown, quiverSize, canContinue, revive, stars
   });
 })();

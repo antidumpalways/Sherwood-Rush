@@ -118,13 +118,11 @@ function labelTexture(text, dots) {
 }
 
 // ---------- Materials ----------
-const steps = new THREE.DataTexture(new Uint8Array([92, 128, 168, 208, 236, 255]), 6, 1, THREE.RedFormat);
-steps.minFilter = steps.magFilter = THREE.NearestFilter;
-steps.needsUpdate = true;
-const toon = options => new THREE.MeshToonMaterial({ gradientMap: steps, ...options });
-const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide });
+const toon = options => new THREE.MeshLambertMaterial({ flatShading: true, ...options });
+// The line shows only when a raider is struck, as a pale flash.
+const outlineMaterial = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide, visible: false });
 const flashOutline = new THREE.MeshBasicMaterial({ color: 0xfff4d6, side: THREE.BackSide });
-const softOutline = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide });
+const softOutline = new THREE.MeshBasicMaterial({ color: 0x3d2619, side: THREE.BackSide, visible: false });
 const softened = root => root.traverse(child => { if (child.name === "outline") child.material = softOutline; });
 
 // The same shape, slightly larger and drawn inside out, makes an ink outline.
@@ -686,12 +684,14 @@ class Arena3D {
     meadow.receiveShadow = true;
     scene.add(field, meadow);
 
-    // Stone walls on three sides: the arrows bounce off them.
+    // Stone walls on three sides: the arrows bounce off them. A realm with its own edges hides them.
+    this.fieldWalls = [];
     const wallLook = toon({ map: stone("#b3a58a") });
     for (const [x, z, width, depth] of [[-COLS / 2 - .18, -ROWS / 2 + .4, .36, ROWS + 1.6], [COLS / 2 + .18, -ROWS / 2 + .4, .36, ROWS + 1.6], [0, -ROWS - .18, COLS + .72, .36]]) {
       const wall = inked(new THREE.Mesh(new THREE.BoxGeometry(width, .5, depth), wallLook), .04);
       wall.position.set(x, .25, z);
       scene.add(wall);
+      this.fieldWalls.push(wall);
     }
 
     // Sherwood all around, drawn as a few instanced shapes.
@@ -706,9 +706,13 @@ class Arena3D {
       const side = i % 2 ? 1 : -1;
       place(side * (COLS / 2 + .9 + Math.random() * 6), 3 - Math.random() * 17, .9 + Math.random() * .8);
     }
-    for (let x = -COLS / 2 - 1; x <= COLS / 2 + 1; x += .9) place(x + Math.random() * .3, -ROWS - 1 - Math.random() * 1.5, 1 + Math.random() * .7);
+    // The back row leaves a gap where the road comes out of the wood.
+    for (let x = -COLS / 2 - 1; x <= COLS / 2 + 1; x += .9) if (Math.abs(x + .15) > .8) place(x + Math.random() * .3, -ROWS - 1 - Math.random() * 1.5, 1 + Math.random() * .7);
     this.leaves = toon({ color: 0x2f5a2a });
-    scene.add(crowd(new THREE.CylinderGeometry(.08, .12, .6, 14), toon({ color: 0x5a3a1c }), trunks, .03));
+    const stems = crowd(new THREE.CylinderGeometry(.08, .12, .6, 14), toon({ color: 0x5a3a1c }), trunks, .03);
+    scene.add(stems);
+    // The flat-shaded wood; a realm that grows its own hides it.
+    this.backdrop = [stems];
     const snow = toon({ color: 0xf2f7fb });
     // At Christmas the tree tops carry snow.
     const shade = new THREE.Color();
@@ -718,14 +722,19 @@ class Arena3D {
       // Darker low down, lighter at the tip.
       if (!(festive && tier === 2)) tints.forEach(([light, warm], index) => pines.children[0].setColorAt(index, shade.setRGB(light * warm, light * (1 + tier * .09), light * .95)));
       scene.add(pines);
+      this.backdrop.push(pines);
     });
 
     // A low fence behind the archer, and torches at both ends of the gate.
     const stakes = [];
     for (let x = -COLS / 2 + .12; x < COLS / 2; x += .3) stakes.push(new THREE.Matrix4().makeTranslation(x, .21, 1.05));
     const fenceLook = toon({ color: 0x9a6a38 });
-    scene.add(crowd(new THREE.CylinderGeometry(.07, .07, .42, 12), fenceLook, stakes, .03));
-    scene.add(crowd(new THREE.ConeGeometry(.07, .14, 12), fenceLook, stakes.map(matrix => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, .28, 0))), .03));
+    // A screen with a palisade of its own hides this one.
+    this.fence = [
+      crowd(new THREE.CylinderGeometry(.07, .07, .42, 12), fenceLook, stakes, .03),
+      crowd(new THREE.ConeGeometry(.07, .14, 12), fenceLook, stakes.map(matrix => matrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, .28, 0))), .03)
+    ];
+    scene.add(...this.fence);
     this.torches = [];
     for (const x of [-COLS / 2 - .2, COLS / 2 + .2]) {
       const pole = inked(new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .9, 14), toon({ color: 0x4a2c12 })), .03);
